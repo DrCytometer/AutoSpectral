@@ -8,3 +8,4 @@
 ^\.positai$
 ^\.claude$
 ^dev$
+^inst/scripts/manuscript_figures$
