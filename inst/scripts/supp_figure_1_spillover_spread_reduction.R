@@ -60,7 +60,7 @@ variants.rds.path <- NULL
 
 spectra <- read.spectra( spectra.file )
 spectral.channel <- colnames( spectra )
-scatter.channel <- read.scatter.parameter( asp )
+scatter.channel <- AutoSpectral:::read.scatter.parameter( asp )
 
 af.spectra <- read.spectra( af.spectra.file, check.collinearity = FALSE )
 

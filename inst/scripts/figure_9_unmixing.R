@@ -8,6 +8,9 @@ asp.dir <- "/Users/oliverburton/Bioinformatics/AutoSpectral"
 devtools::load_all(asp.dir)
 asp <- get.autospectral.param()
 
+# relative to the working directory "Revision/New figure data"
+fig8.omip95.dir <- "../Unmixing comparison/OMIP95 comparison"
+
 control.file <- file.path(
   fig8.omip95.dir, "AutoSpectral", "fcs_control_file.csv"
 )
@@ -21,8 +24,6 @@ apc.e780.ssc <- file.path(control.dir, "APCeF780_FceR1a_SS_Raw.fcs")
 apc.e780.fmo <- file.path(
   fig8.omip95.dir, "AutoSpectral", "RAW Full FMO", "FMO", "APCeF780_FceR1a_FMO_Raw.fcs"
 )
-
-fig8.omip95.dir <- "../Unmixing comparison/OMIP95 comparison"
 
 fig8.omip95.folders <- c(
   Operator1 = file.path( fig8.omip95.dir, "Jay/OMIP95 NO AF EXTRACTION/OMIP95 NO AF EXTRACTION.Expt" ),
