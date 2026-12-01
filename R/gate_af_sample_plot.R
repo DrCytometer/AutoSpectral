@@ -81,17 +81,14 @@ gate.af.sample.plot <- function(
   # 3. Axis geometry (transformed space)
   # ---------------------------------------------------------------------------
 
-  breaks <- asp$ribbon.breaks
   limits <- c( asp$ribbon.plot.min, asp$expr.data.max )
-  axis.labels <- sapply( breaks, function( x ) {
-    if ( x == 0 ) "0" else
-      parse( text = paste0( if ( x < 0 ) "-" else "", "10^", log10( abs( x ) ) ) )
-  } )
+  axis   <- .biexp.axis.breaks( asp$ribbon.breaks, limits )
 
   x.lim.trans <- biexp.trans( limits )
   y.lim.trans <- biexp.trans( limits )
-  x.brk.trans <- biexp.trans( breaks )
-  y.brk.trans <- biexp.trans( breaks )
+  x.brk.trans <- biexp.trans( axis$breaks )
+  y.brk.trans <- biexp.trans( axis$breaks )
+  minor.brk.trans <- biexp.trans( axis$minor.breaks )
 
   # ---------------------------------------------------------------------------
   # 4. Rasterised scatter layer
@@ -188,14 +185,18 @@ gate.af.sample.plot <- function(
 
   gate.plot <- gate.plot +
     scale_x_continuous(
-      name   = x.lab,
-      breaks = x.brk.trans,
-      labels = axis.labels
+      name         = x.lab,
+      breaks       = x.brk.trans,
+      minor_breaks = minor.brk.trans,
+      labels       = axis$labels,
+      guide        = ggplot2::guide_axis( minor.ticks = TRUE )
     ) +
     scale_y_continuous(
-      name   = y.lab,
-      breaks = y.brk.trans,
-      labels = axis.labels
+      name         = y.lab,
+      breaks       = y.brk.trans,
+      minor_breaks = minor.brk.trans,
+      labels       = axis$labels,
+      guide        = ggplot2::guide_axis( minor.ticks = TRUE )
     ) +
     coord_cartesian(
       xlim = x.lim.trans,
@@ -208,6 +209,7 @@ gate.af.sample.plot <- function(
       ),
       legend.position  = "none",
       axis.ticks       = element_line( linewidth = asp$figure.panel.line.size ),
+      axis.minor.ticks.length = ggplot2::rel( 0.55 ),
       axis.text        = element_text( size = asp$figure.axis.text.size ),
       axis.text.x      = element_text( angle = 45, hjust = 1 ),
       axis.title       = element_text( size = asp$figure.axis.title.size ),

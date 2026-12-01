@@ -1,3 +1,10 @@
+# AutoSpectral 1.9.1 (2026-12-01)
+
+## Changes
+
+- added minor log ticks to `create.biplot()`
+
+
 # AutoSpectral 1.9.0 (2026-11-26)
 
 ## Changes

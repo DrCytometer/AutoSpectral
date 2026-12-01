@@ -6,8 +6,9 @@
 # of the package (get.af.spectra(), create.biplot(), spectral.trace(),
 # unmix.autospectral(), unmix.autospectral.joint()) so the panels are
 # stylistically consistent with the package's other manuscript figures.
-# Self-contained -- unlike plot_spectra_standard_workflow.R, it does not
-# depend on private helpers from plot_spectra_automated_steps.R.
+# Unlike plot_spectra_standard_workflow.R, it does not depend on private
+# helpers from plot_spectra_automated_steps.R; the only package internal it
+# uses is .biexp.axis.breaks(), for the biexponential axis ticks of panel B.
 #
 # Panels produced:
 #   A. Autofluorescence spectral trace from get.af.spectra(), run on the
@@ -163,14 +164,8 @@
     df <- df[ sample( seq_len( nrow( df ) ), max.points ), , drop = FALSE ]
   }
   
-  x.breaks <- asp$ribbon.breaks[ asp$ribbon.breaks < x.max ]
-  y.breaks <- asp$ribbon.breaks[ asp$ribbon.breaks < y.max ]
-  x.axis.labels <- sapply( x.breaks, function( v ) {
-    if ( v == 0 ) "0" else parse( text = paste0( "10^", log10( abs( v ) ) ) )
-  } )
-  y.axis.labels <- sapply( y.breaks, function( v ) {
-    if ( v == 0 ) "0" else parse( text = paste0( "10^", log10( abs( v ) ) ) )
-  } )
+  x.axis <- AutoSpectral:::.biexp.axis.breaks( asp$ribbon.breaks, c( x.min, x.max ) )
+  y.axis <- AutoSpectral:::.biexp.axis.breaks( asp$ribbon.breaks, c( y.min, y.max ) )
   
   biexp.trans.x <- biexp.transform(
     channelRange = asp$default.transformation.param$length,
@@ -200,12 +195,16 @@
     scattermore::geom_scattermore( pointsize = pt.size, alpha = 1, na.rm = TRUE ) +
     ggplot2::scale_color_manual( values = pal ) +
     ggplot2::scale_x_continuous(
-      name = x.lab, breaks = biexp.trans.x( x.breaks ),
-      limits = biexp.trans.x( c( x.min, x.max ) ), labels = x.axis.labels
+      name = x.lab, breaks = biexp.trans.x( x.axis$breaks ),
+      minor_breaks = biexp.trans.x( x.axis$minor.breaks ),
+      limits = biexp.trans.x( c( x.min, x.max ) ), labels = x.axis$labels,
+      guide = ggplot2::guide_axis( minor.ticks = TRUE )
     ) +
     ggplot2::scale_y_continuous(
-      name = y.lab, breaks = biexp.trans.y( y.breaks ),
-      limits = biexp.trans.y( c( y.min, y.max ) ), labels = y.axis.labels
+      name = y.lab, breaks = biexp.trans.y( y.axis$breaks ),
+      minor_breaks = biexp.trans.y( y.axis$minor.breaks ),
+      limits = biexp.trans.y( c( y.min, y.max ) ), labels = y.axis$labels,
+      guide = ggplot2::guide_axis( minor.ticks = TRUE )
     ) +
     ggplot2::theme_bw() +
     ggplot2::theme(
@@ -214,6 +213,7 @@
       ),
       legend.position = "none",
       axis.ticks = ggplot2::element_line( linewidth = asp$figure.panel.line.size ),
+      axis.minor.ticks.length = ggplot2::rel( 0.55 ),
       axis.text = ggplot2::element_text( size = asp$figure.axis.text.size ),
       axis.title = ggplot2::element_text( size = asp$figure.axis.title.size ),
       panel.border = ggplot2::element_rect( fill = NA, linewidth = asp$figure.panel.line.size ),

@@ -141,40 +141,9 @@ create.biplot <- function(
   if ( is.null( output.dir ) )
     output.dir <- getwd()
 
-  # If x.min/y.min (whether "auto"-computed or supplied directly) reaches
-  # past whatever ribbon.breaks already covers on the negative side, add
-  # whole-decade ticks (-1e4, -1e5, ...) down to the decade containing
-  # x.min/y.min, so the axis isn't left with its deepest label sitting
-  # well short of where the data (and the curve) actually extend.
-  extend.negative.breaks <- function( breaks, min.value ) {
-
-    if ( !is.finite( min.value ) || min.value >= 0 ) return( breaks )
-
-    neg.breaks <- breaks[ breaks < 0 ]
-    max.decade.present <- if ( length( neg.breaks ) == 0 ) 0 else
-      floor( log10( max( abs( neg.breaks ) ) ) )
-
-    needed.decade <- floor( log10( abs( min.value ) ) )
-
-    if ( needed.decade <= max.decade.present ) return( breaks )
-
-    new.decades <- seq( max.decade.present + 1, needed.decade )
-    sort( c( breaks, -( 10 ^ new.decades ) ) )
-  }
-
-  # set plot limits
-  x.breaks <- extend.negative.breaks( asp$ribbon.breaks, x.min )
-  y.breaks <- extend.negative.breaks( asp$ribbon.breaks, y.min )
-  x.breaks <- x.breaks[ x.breaks < x.max ]
-  y.breaks <- y.breaks[ y.breaks < y.max ]
-  x.axis.labels <- sapply( x.breaks, function( x ) {
-    if ( x == 0 ) "0" else
-      parse( text = paste0( if ( x < 0 ) "-" else "", "10^", log10( abs( x ) ) ) )
-  } )
-  y.axis.labels <- sapply( y.breaks, function( x ) {
-    if ( x == 0 ) "0" else
-      parse( text = paste0( if ( x < 0 ) "-" else "", "10^", log10( abs( x ) ) ) )
-  } )
+  # major breaks, minor (k x 10^n) breaks and labels, in data units
+  x.axis <- .biexp.axis.breaks( asp$ribbon.breaks, c( x.min, x.max ) )
+  y.axis <- .biexp.axis.breaks( asp$ribbon.breaks, c( y.min, y.max ) )
   x.limits <- c( x.min, x.max )
   y.limits <- c( y.min, y.max )
 
@@ -309,15 +278,19 @@ create.biplot <- function(
     ) +
     scale_x_continuous(
       name = x.lab,
-      breaks = biexp.trans.x( x.breaks ),
+      breaks = biexp.trans.x( x.axis$breaks ),
+      minor_breaks = biexp.trans.x( x.axis$minor.breaks ),
       limits = biexp.trans.x( x.limits ),
-      labels = x.axis.labels
+      labels = x.axis$labels,
+      guide = ggplot2::guide_axis( minor.ticks = TRUE )
     ) +
     scale_y_continuous(
       name = y.lab,
-      breaks = biexp.trans.y( y.breaks ),
+      breaks = biexp.trans.y( y.axis$breaks ),
+      minor_breaks = biexp.trans.y( y.axis$minor.breaks ),
       limits = biexp.trans.y( y.limits ),
-      labels = y.axis.labels
+      labels = y.axis$labels,
+      guide = ggplot2::guide_axis( minor.ticks = TRUE )
     ) +
     theme_bw() +
     theme(
@@ -326,6 +299,7 @@ create.biplot <- function(
       ),
       legend.position = "none",
       axis.ticks = element_line( linewidth = asp$figure.panel.line.size ),
+      axis.minor.ticks.length = ggplot2::rel( 0.55 ),
       axis.text = element_text( size = asp$figure.axis.text.size ),
       axis.title = element_text( size = asp$figure.axis.title.size ),
       panel.border = element_rect( fill = NA, linewidth = asp$figure.panel.line.size ),
