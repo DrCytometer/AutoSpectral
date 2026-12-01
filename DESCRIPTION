@@ -1,7 +1,7 @@
 Package: AutoSpectral
 Type: Package
 Title: Tools for Unmixing Spectral Flow Cytometry Data
-Version: 1.9.0
+Version: 1.9.1
 Authors@R: c(
     person(
       "Oliver", "Burton",
@@ -32,7 +32,7 @@ Encoding: UTF-8
 LazyData: true
 Imports:
     MASS,
-    ggplot2,
+    ggplot2 (>= 3.5.0),
     scattermore,
     tripack,
     xml2,

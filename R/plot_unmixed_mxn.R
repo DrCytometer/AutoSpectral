@@ -145,15 +145,16 @@
 
 # -----------------------------------------------------------------------------
 # .axis.setup
-#   Returns named list: breaks (data space), limits (data space), labels.
+#   Returns named list: breaks, minor.breaks, limits (all data space), labels.
 # -----------------------------------------------------------------------------
 .axis.setup <- function( asp, dim.min, dim.max ) {
-  brks   <- asp$ribbon.breaks[ asp$ribbon.breaks < dim.max ]
-  labels <- sapply( brks, function( v ) {
-    if ( v == 0 ) "0" else
-      parse( text = paste0( if ( v < 0 ) "-" else "", "10^", log10( abs( v ) ) ) )
-  } )
-  list( breaks = brks, limits = c( dim.min, dim.max ), labels = labels )
+  axis <- .biexp.axis.breaks( asp$ribbon.breaks, c( dim.min, dim.max ) )
+  list(
+    breaks = axis$breaks,
+    minor.breaks = axis$minor.breaks,
+    limits = c( dim.min, dim.max ),
+    labels = axis$labels
+  )
 }
 
 
@@ -226,16 +227,20 @@
 
   panel <- panel +
     ggplot2::scale_x_continuous(
-      name   = x.dim,
-      breaks = tx( x.axis$breaks ),
-      limits = tx( x.axis$limits ),
-      labels = x.axis$labels
+      name         = x.dim,
+      breaks       = tx( x.axis$breaks ),
+      minor_breaks = tx( x.axis$minor.breaks ),
+      limits       = tx( x.axis$limits ),
+      labels       = x.axis$labels,
+      guide        = ggplot2::guide_axis( minor.ticks = TRUE )
     ) +
     ggplot2::scale_y_continuous(
-      name   = y.dim,
-      breaks = ty( y.axis$breaks ),
-      limits = ty( y.axis$limits ),
-      labels = y.axis$labels
+      name         = y.dim,
+      breaks       = ty( y.axis$breaks ),
+      minor_breaks = ty( y.axis$minor.breaks ),
+      limits       = ty( y.axis$limits ),
+      labels       = y.axis$labels,
+      guide        = ggplot2::guide_axis( minor.ticks = TRUE )
     ) +
     ggplot2::theme_bw() +
     ggplot2::theme(
@@ -247,6 +252,7 @@
       axis.ticks        = ggplot2::element_line(
         linewidth = asp$figure.panel.line.size
       ),
+      axis.minor.ticks.length = ggplot2::rel( 0.55 ),
       axis.text         = ggplot2::element_text(
         size = asp$figure.axis.text.size
       ),
@@ -297,10 +303,12 @@
       na.rm    = TRUE
     ) +
     ggplot2::scale_x_continuous(
-      name   = dim,
-      breaks = tx( x.axis$breaks ),
-      limits = tx( x.axis$limits ),
-      labels = x.axis$labels
+      name         = dim,
+      breaks       = tx( x.axis$breaks ),
+      minor_breaks = tx( x.axis$minor.breaks ),
+      limits       = tx( x.axis$limits ),
+      labels       = x.axis$labels,
+      guide        = ggplot2::guide_axis( minor.ticks = TRUE )
     ) +
     ggplot2::labs( y = NULL ) +
     ggplot2::theme_bw() +
@@ -315,6 +323,7 @@
       axis.ticks.x      = ggplot2::element_line(
         linewidth = asp$figure.panel.line.size
       ),
+      axis.minor.ticks.length = ggplot2::rel( 0.55 ),
       axis.text.x       = ggplot2::element_text(
         size = asp$figure.axis.text.size
       ),

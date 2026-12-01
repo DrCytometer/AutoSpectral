@@ -58,6 +58,7 @@
       ),
       legend.position   = legend.position,
       axis.ticks        = ggplot2::element_line( linewidth = asp$figure.panel.line.size ),
+      axis.minor.ticks.length = ggplot2::rel( 0.55 ),
       axis.text         = ggplot2::element_text( size = asp$figure.axis.text.size ),
       axis.title        = ggplot2::element_text( size = asp$figure.axis.title.size ),
       panel.border      = ggplot2::element_rect( fill = NA, linewidth = asp$figure.panel.line.size ),
@@ -66,22 +67,22 @@
     )
 }
 
-## Shared x/y scale builder (biexp-transformed, asp$ribbon.breaks ticks),
-## matching create.biplot()'s axis presentation.
+## Shared x/y scale builder (biexp-transformed, asp$ribbon.breaks ticks plus
+## k x 10^n minor ticks), matching create.biplot()'s axis presentation.
 .biplot.scales <- function( biexp, asp, x.lab, y.lab ) {
-  breaks <- asp$ribbon.breaks
   limits <- c( asp$ribbon.plot.min, asp$expr.data.max )
-  axis.labels <- sapply( breaks, function( v ) {
-    if ( v == 0 ) "0" else
-      parse( text = paste0( if ( v < 0 ) "-" else "", "10^", log10( abs( v ) ) ) )
-  } )
+  axis <- .biexp.axis.breaks( asp$ribbon.breaks, limits )
 
   list(
     ggplot2::scale_x_continuous(
-      name = x.lab, breaks = biexp( breaks ), limits = biexp( limits ), labels = axis.labels
+      name = x.lab, breaks = biexp( axis$breaks ),
+      minor_breaks = biexp( axis$minor.breaks ), limits = biexp( limits ),
+      labels = axis$labels, guide = ggplot2::guide_axis( minor.ticks = TRUE )
     ),
     ggplot2::scale_y_continuous(
-      name = y.lab, breaks = biexp( breaks ), limits = biexp( limits ), labels = axis.labels
+      name = y.lab, breaks = biexp( axis$breaks ),
+      minor_breaks = biexp( axis$minor.breaks ), limits = biexp( limits ),
+      labels = axis$labels, guide = ggplot2::guide_axis( minor.ticks = TRUE )
     )
   )
 }
@@ -292,12 +293,8 @@
     group  = c( 1L, 1L, 1L, 1L )
   )
 
-  breaks <- asp$ribbon.breaks
   limits <- c( asp$ribbon.plot.min, asp$expr.data.max )
-  axis.labels <- sapply( breaks, function( v ) {
-    if ( v == 0 ) "0" else
-      parse( text = paste0( if ( v < 0 ) "-" else "", "10^", log10( abs( v ) ) ) )
-  } )
+  axis   <- .biexp.axis.breaks( asp$ribbon.breaks, limits )
 
   ggplot2::ggplot( dens.df, ggplot2::aes( x, y ) ) +
     ggplot2::geom_area( fill = fill.color, color = NA, alpha = 0.7, na.rm = TRUE ) +
@@ -311,7 +308,9 @@
       label = "Brightest events selected", size = 3.2, color = line.color
     ) +
     ggplot2::scale_x_continuous(
-      name = x.lab, breaks = biexp( breaks ), limits = biexp( limits ), labels = axis.labels
+      name = x.lab, breaks = biexp( axis$breaks ),
+      minor_breaks = biexp( axis$minor.breaks ), limits = biexp( limits ),
+      labels = axis$labels, guide = ggplot2::guide_axis( minor.ticks = TRUE )
     ) +
     ggplot2::scale_y_continuous( name = "Density" ) +
     ggplot2::coord_cartesian( ylim = c( 0, bar.y * 1.3 ) ) +

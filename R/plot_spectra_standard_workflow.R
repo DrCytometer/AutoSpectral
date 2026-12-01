@@ -263,12 +263,8 @@
   neg.bracket <- make.bracket( negative.range )
   pos.bracket <- make.bracket( positive.range )
 
-  breaks      <- asp$ribbon.breaks
   limits      <- c( x.min.value, asp$expr.data.max )
-  axis.labels <- sapply( breaks, function( v ) {
-    if ( v == 0 ) "0" else
-      parse( text = paste0( if ( v < 0 ) "-" else "", "10^", log10( abs( v ) ) ) )
-  } )
+  axis        <- .biexp.axis.breaks( asp$ribbon.breaks, limits )
 
   ggplot2::ggplot( dens.df, ggplot2::aes( x, y ) ) +
     ggplot2::geom_area( fill = fill.color, color = NA, alpha = 0.7, na.rm = TRUE ) +
@@ -290,7 +286,9 @@
       label = "Positive", size = 3.2, color = positive.bracket.color
     ) +
     ggplot2::scale_x_continuous(
-      name = x.lab, breaks = biexp( breaks ), limits = biexp( limits ), labels = axis.labels
+      name = x.lab, breaks = biexp( axis$breaks ),
+      minor_breaks = biexp( axis$minor.breaks ), limits = biexp( limits ),
+      labels = axis$labels, guide = ggplot2::guide_axis( minor.ticks = TRUE )
     ) +
     ggplot2::scale_y_continuous( name = "Density" ) +
     ggplot2::coord_cartesian( ylim = c( 0, bar.y * 1.3 ) ) +
