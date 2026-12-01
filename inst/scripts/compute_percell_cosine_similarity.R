@@ -17,8 +17,6 @@
 #' of what it lit up across every detector match the textbook shape for
 #' this fluorophore?
 #'
-#' @importFrom lsa cosine
-#'
 #' @param raw.data Numeric matrix, cells in rows and detectors in columns.
 #' @param reference.spectrum Numeric vector, the reference spectrum, in the
 #' same detector order as the columns of `raw.data`.
@@ -30,12 +28,8 @@
 
 per.cell.cosine.similarity <- function( raw.data, reference.spectrum ) {
 
-  reference.spectrum <- as.numeric( reference.spectrum )
-
-  vapply(
-    seq_len( nrow( raw.data ) ),
-    function( i ) lsa::cosine( reference.spectrum, as.numeric( raw.data[ i, ] ) ),
-    numeric( 1 )
+  AutoSpectral:::.cosine.sim.rows(
+    as.matrix( raw.data ), as.numeric( reference.spectrum )
   )
 }
 
@@ -71,8 +65,6 @@ per.cell.cosine.similarity <- function( raw.data, reference.spectrum ) {
 #' cell is allowed to pick whichever measured version of that signature it
 #' actually looks most like, and the reported number is how good that best
 #' match is.
-#'
-#' @importFrom lsa cosine
 #'
 #' @param raw.data Numeric matrix, cells in rows and detectors in columns,
 #' for a single-stained control of `target.fluor`.
@@ -175,7 +167,9 @@ compute.percell.variant.cosine.similarity <- function(
     pos.fluors <- fluorophores[ cell.abundance >= pos.thresholds[ fluorophores ] ]
 
     if ( !( target.fluor %in% pos.fluors ) )
-      return( lsa::cosine( spectra[ target.fluor, ], cell.raw ) )
+      return( AutoSpectral:::.cosine.sim.rows(
+        matrix( cell.raw, nrow = 1 ), spectra[ target.fluor, ]
+      ) )
 
     cell.spectra.final <- spectra
     cell.spectra.curr <- spectra[ pos.fluors, , drop = FALSE ]
@@ -195,7 +189,9 @@ compute.percell.variant.cosine.similarity <- function(
       }
     }
 
-    lsa::cosine( cell.spectra.final[ target.fluor, ], cell.raw )
+    AutoSpectral:::.cosine.sim.rows(
+      matrix( cell.raw, nrow = 1 ), cell.spectra.final[ target.fluor, ]
+    )
   }
 
   similarity <- tryCatch(

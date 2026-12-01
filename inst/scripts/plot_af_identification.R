@@ -422,7 +422,7 @@ af.identification.plot <- function(
     )
   
   if ( is.null( ssc.channel ) ) {
-    scatter.params <- read.scatter.parameter( asp )
+    scatter.params <- AutoSpectral:::read.scatter.parameter( asp )
     ssc.channel <- if ( length( scatter.params ) >= 2 ) scatter.params[ 2 ] else scatter.params[ 1 ]
   }
   
