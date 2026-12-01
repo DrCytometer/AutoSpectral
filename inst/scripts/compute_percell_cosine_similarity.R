@@ -161,6 +161,7 @@ compute.percell.variant.cosine.similarity <- function(
   process.cell <- function( cell ) {
 
     cell.raw <- remaining.raw[ cell, ]
+    cell.raw.mat <- remaining.raw[ cell, , drop = FALSE ]
     cell.abundance <- af.fit$fluorophores[ cell, fluorophores ]
     error.final <- baseline.error[ cell ]
 
@@ -168,7 +169,7 @@ compute.percell.variant.cosine.similarity <- function(
 
     if ( !( target.fluor %in% pos.fluors ) )
       return( AutoSpectral:::.cosine.sim.rows(
-        matrix( cell.raw, nrow = 1 ), spectra[ target.fluor, ]
+        cell.raw.mat, spectra[ target.fluor, ]
       ) )
 
     cell.spectra.final <- spectra
@@ -178,7 +179,7 @@ compute.percell.variant.cosine.similarity <- function(
 
       cell.spectra.curr[ target.fluor, ] <- target.variants[ v, ]
 
-      unmixed.curr <- unmix.ols( matrix( cell.raw, nrow = 1 ), cell.spectra.curr )
+      unmixed.curr <- unmix.ols( cell.raw.mat, cell.spectra.curr )
       error.curr <- sum( abs(
         cell.raw - as.numeric( unmixed.curr %*% cell.spectra.curr )
       ) )
@@ -190,7 +191,7 @@ compute.percell.variant.cosine.similarity <- function(
     }
 
     AutoSpectral:::.cosine.sim.rows(
-      matrix( cell.raw, nrow = 1 ), cell.spectra.final[ target.fluor, ]
+      cell.raw.mat, cell.spectra.final[ target.fluor, ]
     )
   }
 
