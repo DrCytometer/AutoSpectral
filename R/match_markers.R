@@ -4,7 +4,9 @@
 #'
 #' @description
 #' This function matches control filenames to markers in the marker database,
-#' including synonyms, and returns the matched markers
+#' including synonyms, and returns the matched markers. A marker joined to
+#' its neighbours by hyphens (e.g., "AU1" in "transfer-AU1-A647") is matched
+#' only when no marker matches with hyphens treated as part of the name.
 #'
 #' @param control.filenames Vector of control filenames.
 #' @param marker.database Data frame containing marker information.
@@ -19,6 +21,8 @@ match.markers <- function( control.filenames, marker.database, verbose = TRUE ) 
 
   delim.start <- "(?<![A-Za-z0-9-])"
   delim.end   <- "(?![A-Za-z0-9-])"
+  hyphen.delim.start <- "(?<![A-Za-z0-9])"
+  hyphen.delim.end   <- "(?![A-Za-z0-9])"
 
   marker.matches <- list()
 
@@ -44,16 +48,24 @@ match.markers <- function( control.filenames, marker.database, verbose = TRUE ) 
         antigen.escaped <- gsub( " ", "\\\\s*", antigen.escaped )
 
         pattern <- paste0( delim.start, antigen.escaped, delim.end )
+        hyphen.pattern <- paste0( hyphen.delim.start, antigen.escaped, hyphen.delim.end )
 
-        if ( grepl( pattern, filename, ignore.case = TRUE, perl = TRUE ) ) {
+        strict <- grepl( pattern, filename, ignore.case = TRUE, perl = TRUE )
+
+        if ( strict || grepl( hyphen.pattern, filename, ignore.case = TRUE, perl = TRUE ) ) {
           all.matches[[ length( all.matches ) + 1 ]] <- list(
             antigen = antigen,
             marker  = marker.database$marker[ i ],
-            nchar   = nchar( antigen )
+            nchar   = nchar( antigen ),
+            strict  = strict
           )
         }
       }
     }
+
+    # hyphen-separated matches count only when nothing matches strictly
+    strict.matches <- Filter( function( m ) m$strict, all.matches )
+    if ( length( strict.matches ) > 0 ) all.matches <- strict.matches
 
     # decide best match
     if ( length( all.matches ) == 0 ) {
