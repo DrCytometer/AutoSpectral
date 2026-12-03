@@ -197,6 +197,15 @@
 #'   autofluorescence variation in the variant plot. Default is `"red"`.
 #' @param af.line.color Color for the median autofluorescence line in the
 #'   variant plot. Default is `"black"`.
+#' @param envelope Logical, default `TRUE`. Whether to attach the negative
+#'   envelope used by the `"noise"` pipeline's per-cell AF choice
+#'   (`unmix.per.cell.af()`). In plain terms: how wide each fluorophore's
+#'   negative is on these unstained cells once the mean AF is taken out, as
+#'   a function of how much AF a cell has, so a channel that is only off
+#'   zero because of AF and noise is not taken for staining. It is measured
+#'   on a seeded 5,000-event subsample of the unstained events (after the
+#'   contaminant filter), stored with it so it can be measured again under
+#'   other spectra. Ignored by the `joint` and `legacy` pipelines.
 #'
 #' @return A matrix of autofluorescence spectra (spectra in rows, detectors in
 #'   columns). The rows are the population mean of the base spectra, the
@@ -209,6 +218,12 @@
 #'   plotting and summary statistics. The ranking is a one-dimensional
 #'   projection: two spectra that are equally far from the mean, but in
 #'   different directions, receive adjacent ranks.
+#'
+#'   With `envelope = TRUE` the matrix carries an `"af.envelope"` attribute
+#'   (the variance coefficients `null.var`, the spectra they were measured
+#'   with, the unstained subsample and the file name) and a `"built.from"`
+#'   record. With `save = TRUE` an `.rds` file beside the CSV keeps both;
+#'   the CSV holds the spectra only.
 #'
 #' @export
 #'
@@ -258,7 +273,8 @@ get.af.spectra <- function(
     heatmap.color.palette         = "viridis",
     spectral.trace.color.palette  = NULL,
     af.fill.color        = "red",
-    af.line.color        = "black"
+    af.line.color        = "black",
+    envelope             = TRUE
 ) {
 
   # ---------------------------------------------------------------------------
@@ -948,12 +964,30 @@ get.af.spectra <- function(
   af.spectra <- .rank.af.by.angle( af.spectra, mean.af )
 
   # ---------------------------------------------------------------------------
+  # Negative envelope for the noise pipeline's per-cell AF choice
+  # ---------------------------------------------------------------------------
+
+  if ( envelope ) {
+    if ( verbose ) message( "Measuring the negative envelope of the AF profile" )
+    attr( af.spectra, "af.envelope" ) <- .make.af.envelope(
+      unstained.exprs, spectra, af.spectra, unstained.file = file.name )
+    attr( af.spectra, "built.from" ) <- .built.from(
+      spectra, step = "get.af.spectra()",
+      settings = list( unstained = file.name, som.dim = som.dim, dist = dist,
+                       deduplicate = deduplicate, duplication.threshold = duplication.threshold,
+                       refine = refine, remove.contaminants = remove.contaminants,
+                       contaminant.threshold = contaminant.threshold ) )
+  }
+
+  # ---------------------------------------------------------------------------
   # Save and final figures
   # ---------------------------------------------------------------------------
 
   if ( save ) {
     af.file.name <- paste0( file.name, " ", title, " ", run.timestamp, ".csv" )
     utils::write.csv( af.spectra, file = file.path( table.dir, af.file.name ) )
+    if ( envelope )
+      saveRDS( af.spectra, file = file.path( table.dir, sub( "\\.csv$", ".rds", af.file.name ) ) )
   }
 
   if ( figures ) {

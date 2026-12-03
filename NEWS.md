@@ -28,6 +28,19 @@ spectra is refused, naming the step to run again.
   `get.spectral.variants()`.
 - `readFCS( rows = )`: reads the given event indices (for example a seeded
 random subsample) in bounded blocks.
+- Per-cell AF for the noise-model unmixing:
+  - `get.af.spectra( envelope = TRUE )` (the default) attaches the AF
+  profile's negative envelope: how wide each fluorophore's negative is on the
+  unstained cells at a given AF level, with the 5,000 unstained events it was
+  measured on. With `save = TRUE` an `.rds` beside the CSV keeps it. A model
+  built with other spectra measures it again from those events.
+  - `unmix.per.cell.af()`: per-cell AF unmixing with the positivity-weighted
+  AF choice (fluorophores a cell is clearly positive for, judged against the
+  envelope and the spillover spread, count less when choosing its AF), the
+  noise-aware AF abundance, and a refit of events with saturated detectors
+  on their other detectors.
+  - `fit.af.prior()`: the per-sample prior of the noise-aware AF abundance,
+  fitted on a seeded 20,000-event subsample read with `readFCS( rows = )`.
 
 ## Changes
 

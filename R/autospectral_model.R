@@ -131,11 +131,23 @@ set.model.part <- function( model, part, value, name = NULL ) {
     value <- as.matrix( value )
     if ( !identical( colnames( value ), model$detectors ) ) {
       if ( setequal( colnames( value ), model$detectors ) ) {
+        kept <- attributes( value )[ c( "af.envelope", "built.from" ) ]
         value <- value[ , model$detectors, drop = FALSE ]
+        for ( a in names( kept ) ) attr( value, a ) <- kept[[ a ]]
       } else {
         stop( "AF profile `", name, "` does not have the model's detectors; run ",
               .MODEL.PARTS[[ "af.profiles" ]], " again with these spectra.", call. = FALSE )
       }
+    }
+    env <- attr( value, "af.envelope" )
+    if ( is.null( env ) ) {
+      warning( "AF profile `", name, "` has no negative envelope, so the noise pipeline chooses its ",
+               "AF spectra by the joint L2 score. Extract it again with get.af.spectra() to store one.",
+               call. = FALSE )
+    } else if ( !identical( env$fingerprint, model$fingerprint$spectra ) ) {
+      message( "AF profile `", name, "`: negative envelope measured again from its stored unstained ",
+               "events with the model's spectra." )
+      value <- .refresh.af.envelope( value, model$spectra )
     }
     model$af.profiles[[ name ]] <- value
     return( model )
