@@ -22,6 +22,13 @@
 #'   that will be discarded immediately afterward -- useful for wide panels
 #'   (e.g. ID7000, Xenith) where only spectral + a few passthrough channels
 #'   are actually needed.
+#' @param rows Optional integer vector of event (row) indices to read, in any
+#'   order, for example a seeded random subsample of the file. Default
+#'   `NULL`. The file is read in blocks of `block.rows` events around the
+#'   requested rows, so memory stays bounded however large the file is, and
+#'   the rows are returned in the order given. Cannot be combined with
+#'   `start.row` or `end.row`.
+#' @param block.rows Integer, events per block for `rows`. Default `100000`.
 #'
 #' @return If `return.keywords = TRUE`, a list containing two elements:
 #' 1) the expression data in a matrix, and 2) the keywords.
@@ -45,10 +52,18 @@ readFCS <- function(
     return.keywords = FALSE,
     start.row = NULL,
     end.row = NULL,
-    columns = NULL
+    columns = NULL,
+    rows = NULL,
+    block.rows = 100000L
 ) {
 
   fcs.path <- path.expand(fcs.path)
+
+  if (!is.null(rows)) {
+    if (!is.null(start.row) || !is.null(end.row))
+      stop("`rows` cannot be combined with `start.row` or `end.row`.", call. = FALSE)
+    return(.read.fcs.rows(fcs.path, rows, return.keywords, columns, block.rows))
+  }
 
   if (requireNamespace("AutoSpectralRcpp", quietly = TRUE)) {
 
@@ -194,4 +209,37 @@ readFCS <- function(
     return(data.mat)
   }
 
+}
+
+
+# Rows `rows` of an FCS file, read in blocks of `block.rows` events with
+# readFCS( start.row, end.row ), in the order given.
+.read.fcs.rows <- function(fcs.path, rows, return.keywords, columns, block.rows) {
+
+  total <- as.numeric(readFCSheader(fcs.path, keyword = "$TOT")[[1]])
+  rows <- as.integer(rows)
+  if (anyNA(rows) || any(rows < 1L) || any(rows > total))
+    stop("`rows` must be event indices between 1 and ", total, " for ", fcs.path, ".",
+         call. = FALSE)
+
+  wanted <- sort(unique(rows))
+  block <- (wanted - 1L) %/% as.integer(block.rows)
+  parts <- list()
+  keywords <- NULL
+  for (b in unique(block)) {
+    in.block <- wanted[block == b]
+    start <- b * as.integer(block.rows) + 1L
+    end <- min(total, (b + 1) * as.integer(block.rows))
+    got <- readFCS(fcs.path, return.keywords = return.keywords && is.null(keywords),
+                   start.row = start, end.row = end, columns = columns)
+    if (is.list(got) && !is.matrix(got)) {
+      keywords <- got$keywords
+      got <- got$data
+    }
+    parts[[length(parts) + 1L]] <- got[in.block - start + 1L, , drop = FALSE]
+  }
+
+  data.mat <- do.call(rbind, parts)[match(rows, wanted), , drop = FALSE]
+
+  if (return.keywords) list(data = data.mat, keywords = keywords) else data.mat
 }
