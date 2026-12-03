@@ -1,0 +1,561 @@
+# variant_terms.R
+#
+# Spectral variant terms for the noise-model unmixing (M2pg), ported from
+# Honeychrome's variant_terms.py.
+#
+# Simplifications of this version:
+#   * Events are read and ordered with R's random number generator, so the
+#     halves and subsamples are not the ones Honeychrome draws.
+#   * The AF row of the cell design is the first (mean) row of the AF profile
+#     extracted from the noise model's unstained sample, matched by file
+#     name, else of the model's only AF profile, else none.
+#   * Terms are learnt against the base spectra and used unchanged with
+#     corrected spectra.
+#   * A bead-learnt term is applied with thresholds and negatives from the
+#     noise model's unstained cell sample when there is one; its rho_q99 is
+#     read at the beads' brightness.
+#   * The positive beads are those above the negatives' 99.5th percentile;
+#     positive and negative beads within a control are not split apart.
+#   * The two halves use the negatives of the whole control for the ramp
+#     that decides whether a direction matters.
+#   * Viability dyes are not treated apart from the others.
+#   * The terms act only where each event's AF is fixed (with an AF prior)
+#     or without AF.
+
+.TERMS.MAX.EVENTS        <- 40000L
+.TERMS.SATURATED.FRAC    <- 0.999
+.TERMS.POSITIVE.QUANTILE <- 0.995
+.TERMS.MIN.OWN.NEGATIVES <- 2000L
+.TERMS.MIN.POSITIVES     <- 400L
+.TERMS.GROWTH.BINS       <- 6L
+.TERMS.MIN.HALF.BEADS    <- 200L
+.TERMS.MIN.SHARED        <- 3L
+.TERMS.TRIM.QUANTILE     <- 0.999
+.TERMS.MAX.RANK          <- 3L
+.TERMS.RHO.FROM          <- 0.1
+.TERMS.RHO.FULL          <- 1.0
+.TERMS.REPLICATED.SHARE  <- 0.5
+.TERMS.REPLICATED.SCATTERS <- 5.0
+.TERMS.RHO.MIN           <- 5.0
+.TERMS.DYE.QUANTILE      <- 0.99
+.TERMS.EPS               <- 1e-300
+
+
+#' @title Learn the Spectral Variant Terms of the Noise Model
+#'
+#' @description
+#' Learns, for each fluorophore, how its spectrum varies from cell to cell
+#' beyond detector noise, from its single-stained control, so that
+#' `unmix.m2pg( use.variants = TRUE )` can allow for it.
+#'
+#' In plain terms: in cells that are bright for a dye, small cell-to-cell
+#' differences in that dye's spectrum are reported as signal in other
+#' fluorophores, so the negatives of those fluorophores get wider beside
+#' the dye. Each dye's term describes how its spectrum varies. M2pg is then
+#' told that, in an event bright for the dye, the dye's spectrum may differ
+#' along the term's shapes by an amount that grows with the event's
+#' brightness, and gives less weight to whatever part of the event's
+#' detector pattern such a difference could explain. No spectrum is changed
+#' and no variant is chosen per cell; only the weighting changes, and only
+#' in events bright for a dye that has a term.
+#'
+#' The maths. A dye's abundance a is read by least squares against the
+#' spectra (with the unstained sample's mean AF row for cells); its
+#' positives are the events above the 99.5th percentile of the negatives.
+#' \itemize{
+#'   \item Cell control: over 6 quantile bins of a, the covariance of the
+#'     positives (the dye's reference spectrum and its linear trend with a
+#'     removed, the 0.1% most extreme events trimmed, the noise model's
+#'     variance taken off) is regressed on the bin's mean a^2; the slope is
+#'     the covariance of the dye's spectrum per unit abundance squared. What
+#'     does not grow with the dye (the cells' own AF differences, a mismatch
+#'     with the negatives) is the intercept and drops out.
+#'   \item Bead control: the beads have one brightness, so the covariance is
+#'     the positives' excess over the negatives (noise model difference
+#'     taken off) over their mean a^2. With 3 or more bead controls, the
+#'     part all of them share (element-wise median) is removed first: it
+#'     belongs to the beads, not to any dye.
+#'   \item Replicated across halves: the events are split into two halves;
+#'     directions (eigenvectors) come from the first half's covariance and
+#'     are sized in the second. A direction counts when its second-half size
+#'     is at least half its first-half size and more than 5 times the robust
+#'     spread of all directions' second-half sizes, and when it matters at
+#'     the control's own brightness. The 3 that carry most variance into the
+#'     other fluorophores are the term's shapes.
+#'   \item The term is kept when rho_q99 >= 5: the variance it adds to the
+#'     fluorophore it reaches most, at the 99th percentile of the dye's
+#'     positives, over that fluorophore's variance in the negatives.
+#'   \item In use, a term is ramped in linearly in log abundance between
+#'     where it adds 0.1 and 1 times the negatives' variance, and acts only
+#'     above the dye's threshold: prior variance r^2 a^2 T along its shapes.
+#' }
+#'
+#' @param model An `autospectral.model` with the spectra and the noise
+#'   model (and AF profiles, for the AF row of cell controls).
+#' @param flow.control The list from `define.flow.control()`: the gated
+#'   events of every control, its control type and universal negative.
+#' @param asp The AutoSpectral parameter list (`asp$expr.data.max`).
+#' @param control.dir Character, folder of the control FCS files: a
+#'   universal negative or unstained sample that is not in `flow.control`
+#'   is read from there. Default `NULL`.
+#' @param max.events Integer, most events read per control. Default `40000`.
+#' @param seed Integer, seed of the event order. Default `0`.
+#' @param verbose Logical. Default `TRUE`.
+#'
+#' @return A list of class `autospectral.variant.terms`: `dyes` (data
+#'   frame per fluorophore: `fluorophore`, `sample`, `particle`, `events`,
+#'   `shapes`, `dye.q99`, `rho.q99`, `term`, `reason`), `terms` (named by
+#'   fluorophore: `shapes` (L x detectors), `var`, `threshold`, `ramp`),
+#'   `shared.removed`, `inputs` and `controls.fingerprint`, with a
+#'   `built.from` record.
+#'
+#' @seealso [set.model.variant.terms()], [unmix.m2pg()]
+#'
+#' @export
+
+learn.variant.terms <- function(
+    model,
+    flow.control,
+    asp,
+    control.dir = NULL,
+    max.events  = .TERMS.MAX.EVENTS,
+    seed        = 0L,
+    verbose     = TRUE
+) {
+
+  .check.model.class( model )
+  if ( is.null( model$noise.model ) )
+    stop( "The model holds no noise model. Run estimate.noise.model() first.", call. = FALSE )
+  spectra <- model$spectra
+  fluors <- rownames( spectra )
+  n.f <- length( fluors )
+  ceiling <- if ( is.null( asp$expr.data.max ) ) Inf else as.numeric( asp$expr.data.max )
+  cell.noise <- .af.noise.arrays( model$noise.model, "cells", model$detectors )
+  bead.noise <- .af.noise.arrays( model$noise.model, "beads", model$detectors )
+  cell.var <- function( y ) .m2pg.noise.variance( y, cell.noise )
+  bead.var <- function( y ) .m2pg.noise.variance( y, bead.noise )
+  af.row <- .terms.af.row( model )
+  cell.design <- if ( is.null( af.row ) ) spectra else rbind( spectra, AF = af.row )
+
+  set.seed( seed )
+  unstained.name <- if ( is.null( model$noise.model$unstained ) || is.na( model$noise.model$unstained ) )
+    NA_character_ else basename( model$noise.model$unstained )
+  negatives <- list()
+  negative <- function( name ) {
+    key <- if ( is.na( name ) ) ".unstained" else name
+    if ( is.null( negatives[[ key ]] ) ) {
+      file <- if ( is.na( name ) ) unstained.name else name
+      y0 <- if ( is.na( file ) ) NULL else .terms.sample.events( file, flow.control, model, control.dir )
+      if ( !is.null( y0 ) && nrow( y0 ) > max.events ) y0 <- y0[ sort( sample.int( nrow( y0 ), max.events ) ), , drop = FALSE ]
+      negatives[[ key ]] <<- if ( is.null( y0 ) ) FALSE else y0
+    }
+    if ( isFALSE( negatives[[ key ]] ) ) NULL else negatives[[ key ]]
+  }
+
+  controls <- .terms.controls( model, flow.control )
+  dyes <- data.frame( fluorophore = controls$fluorophore, sample = controls$sample, particle = controls$particle,
+                      events = 0L, shapes = 0L, dye.q99 = 0, rho.q99 = 0, term = FALSE, reason = "",
+                      stringsAsFactors = FALSE )
+  terms <- list()
+  beads <- list()
+  for ( i in seq_len( nrow( controls ) ) ) {
+    rec <- controls[ i, ]
+    f <- rec$fluor.idx
+    if ( verbose ) message( "Variant terms: ", rec$fluorophore, " (", i, "/", nrow( controls ), ")" )
+    y <- .terms.read.control( rec$sample, flow.control, model, ceiling, max.events )
+    y0 <- negative( rec$negative )
+    if ( is.null( y ) || is.null( y0 ) || nrow( y0 ) < 2L ) {
+      dyes$reason[ i ] <- if ( is.null( y ) ) "no events" else "no negative"
+      next
+    }
+    dyes$events[ i ] <- nrow( y )
+    if ( rec$particle == "cells" ) {
+      context <- .terms.dye.context( cell.design, f, n.f, y0, y )
+      dyes$dye.q99[ i ] <- .terms.dye.q99( y, context, f )
+      halves <- .terms.cell.covariances( y, context, f, cell.var )
+      if ( is.null( halves ) ) {
+        dyes$reason[ i ] <- "too few positives"
+        next
+      }
+      fin <- .terms.finish( context, context, y, f, halves$first, halves$second, halves$a2.first )
+    } else {
+      context <- .terms.dye.context( spectra, f, n.f, y0, y )
+      dyes$dye.q99[ i ] <- .terms.dye.q99( y, context, f )
+      measured <- .terms.bead.excess( y, y0, context, f, bead.var )
+      if ( is.null( measured ) ) {
+        dyes$reason[ i ] <- "too few positives"
+        next
+      }
+      beads[[ rec$fluorophore ]] <- list( row = i, f = f, y = y, context = context, measured = measured )
+      next
+    }
+    dyes[ i, names( fin$desc ) ] <- fin$desc
+    if ( !is.null( fin$term ) ) terms[[ rec$fluorophore ]] <- fin$term
+  }
+
+  shared.removed <- length( beads ) >= .TERMS.MIN.SHARED
+  if ( length( beads ) ) {
+    shared <- NULL
+    if ( shared.removed )
+      shared <- lapply( 1:2, function( h ) {
+        arr <- simplify2array( lapply( beads, function( b ) b$measured[[ h ]]$c ) )
+        apply( arr, c( 1, 2 ), stats::median )
+      } )
+    unstained <- negative( NA_character_ )
+    for ( nm in names( beads ) ) {
+      b <- beads[[ nm ]]
+      parts <- lapply( 1:2, function( h ) {
+        m <- b$measured[[ h ]]
+        cc <- m$c
+        if ( !is.null( shared ) ) cc <- cc - m$q %*% shared[[ h ]] %*% t( m$q )
+        cc / m$a2
+      } )
+      applied <- b$context
+      if ( !is.null( unstained ) && nrow( unstained ) >= 2L )
+        applied <- .terms.dye.context( cell.design, b$f, n.f, unstained )
+      fin <- .terms.finish( b$context, applied, b$y, b$f, parts[[ 1 ]], parts[[ 2 ]], b$measured[[ 1 ]]$a2 )
+      dyes[ b$row, names( fin$desc ) ] <- fin$desc
+      if ( !is.null( fin$term ) ) terms[[ nm ]] <- fin$term
+    }
+  }
+  for ( nm in names( terms ) ) colnames( terms[[ nm ]]$shapes ) <- model$detectors
+
+  out <- list( dyes = dyes, terms = terms, shared.removed = shared.removed,
+               inputs = .terms.inputs( model ), controls.fingerprint = .settle.control.fingerprint( flow.control ) )
+  class( out ) <- "autospectral.variant.terms"
+  attr( out, "built.from" ) <- .built.from( spectra, step = "set.model.variant.terms()",
+                                            settings = list( max.events = max.events, seed = seed ) )
+  if ( verbose ) message( length( terms ), " of ", nrow( dyes ), " fluorophore(s) have a variant term." )
+  out
+}
+
+
+#' @export
+print.autospectral.variant.terms <- function( x, ... ) {
+  cat( sprintf( "Spectral variant terms: %d of %d fluorophore(s)%s\n", length( x$terms ), nrow( x$dyes ),
+                if ( isTRUE( x$shared.removed ) ) " (shared bead part removed)" else "" ) )
+  print( x$dyes, row.names = FALSE )
+  invisible( x )
+}
+
+
+#' @title Learn the Spectral Variant Terms and Store Them in a Model
+#'
+#' @description
+#' Runs `learn.variant.terms()` and stores the result in the model's
+#' `variant.terms` part, for `unmix.m2pg( use.variants = TRUE )`. Stored
+#' terms are kept while the noise model, the AF row they were learnt with
+#' and the controls are unchanged; otherwise the model stops using them
+#' (with a warning) until this function is run again.
+#'
+#' @inheritParams learn.variant.terms
+#' @param refit Logical, learn again even when the stored terms are current.
+#'   Default `FALSE`.
+#' @param ... Further arguments to `learn.variant.terms()`.
+#'
+#' @return The model with its `variant.terms` part set.
+#'
+#' @seealso [learn.variant.terms()]
+#'
+#' @export
+
+set.model.variant.terms <- function( model, flow.control, asp, control.dir = NULL, refit = FALSE,
+                                     verbose = TRUE, ... ) {
+  .check.model.class( model )
+  stored <- model$variant.terms
+  if ( !refit && !is.null( stored ) && identical( stored$inputs, .terms.inputs( model ) ) &&
+       identical( stored$controls.fingerprint, .settle.control.fingerprint( flow.control ) ) ) {
+    if ( verbose ) message( "The stored variant terms are current." )
+    return( model )
+  }
+  set.model.part( model, "variant.terms",
+                  learn.variant.terms( model, flow.control, asp, control.dir, verbose = verbose, ... ) )
+}
+
+
+# ---------------------------------------------------------------------------
+# Use
+# ---------------------------------------------------------------------------
+
+# The model's variant terms when current, else NULL (with a warning when
+# stored but stale).
+.model.variant.terms <- function( model ) {
+  vt <- model$variant.terms
+  if ( is.null( vt ) || !length( vt$terms ) ) return( NULL )
+  if ( !identical( vt$inputs, .terms.inputs( model ) ) ) {
+    warning( "The variant terms were learnt with another noise model or AF profile; they are not used. ",
+             "Run set.model.variant.terms() again.", call. = FALSE )
+    return( NULL )
+  }
+  vt
+}
+
+# What the terms depend on in the model besides the spectra.
+.terms.inputs <- function( model ) {
+  .object.fingerprint( list( noise = .object.fingerprint( model$noise.model ), af.row = .terms.af.row( model ) ) )
+}
+
+#' @title Prior Variances of the Variant Terms per Event
+#'
+#' @description
+#' Stacked shapes (L x detectors) and each event's prior variance along
+#' them (events x L) at its first-pass abundances `x` (events x
+#' fluorophores): a_f^2 r_f^2 T_f above the dye's threshold, r_f the ramp
+#' in log abundance. NULL when no event is bright enough for any term.
+#'
+#' @noRd
+.variant.event.variances <- function( vt, x, fluors ) {
+  shapes <- list()
+  t2 <- list()
+  for ( nm in names( vt$terms ) ) {
+    f <- match( nm, fluors )
+    if ( is.na( f ) ) next
+    t <- vt$terms[[ nm ]]
+    lo <- t$ramp[ 1 ]
+    hi <- t$ramp[ 2 ]
+    if ( !is.finite( lo ) || !is.finite( hi ) || hi <= lo ) next
+    a <- pmax( x[ , f ], 0 )
+    r <- pmin( pmax( ( log( pmax( a, .TERMS.EPS ) ) - log( lo ) ) / ( log( hi ) - log( lo ) ), 0 ), 1 )
+    a2 <- ifelse( x[ , f ] > t$threshold, a * a, 0 ) * r * r
+    if ( !any( a2 > 0 ) ) next
+    shapes[[ length( shapes ) + 1L ]] <- t$shapes
+    t2[[ length( t2 ) + 1L ]] <- outer( a2, t$var )
+  }
+  if ( !length( shapes ) ) return( NULL )
+  list( shapes = do.call( rbind, shapes ), var = do.call( cbind, t2 ) )
+}
+
+
+# ---------------------------------------------------------------------------
+# Controls and events
+# ---------------------------------------------------------------------------
+
+# One control per fluorophore of the model: sample, particle class and
+# universal negative (NA without a valid one).
+.terms.controls <- function( model, flow.control ) {
+  fluors <- rownames( model$spectra )
+  fc.fluor <- as.character( flow.control$fluorophore )
+  rows <- lapply( fluors, function( f ) {
+    hit <- which( fc.fluor == f )
+    if ( !length( hit ) ) return( NULL )
+    i <- hit[ 1 ]
+    neg <- as.character( flow.control$universal.negative[ i ] )
+    data.frame( fluorophore = f, fluor.idx = match( f, fluors ), sample = as.character( flow.control$sample[ i ] ),
+                particle = if ( grepl( "bead", flow.control$control.type[ i ], ignore.case = TRUE ) ) "beads" else "cells",
+                negative = if ( !is.na( neg ) && grepl( "\\.fcs$", neg, ignore.case = TRUE ) ) neg else NA_character_,
+                stringsAsFactors = FALSE )
+  } )
+  rows <- rows[ !vapply( rows, is.null, logical( 1 ) ) ]
+  if ( !length( rows ) ) stop( "No control in flow.control matches the model's fluorophores.", call. = FALSE )
+  do.call( rbind, rows )
+}
+
+# Up to max.events unsaturated events of a control, in a random order.
+.terms.read.control <- function( sample, flow.control, model, ceiling, max.events ) {
+  idx <- which( flow.control$event.sample == sample )
+  if ( !length( idx ) ) return( NULL )
+  y <- .model.raw( flow.control$expr.data[ idx, , drop = FALSE ], model )
+  top <- max( if ( is.finite( ceiling ) ) ceiling else 0, max( y ) )
+  y <- y[ rowSums( y >= .TERMS.SATURATED.FRAC * top ) == 0, , drop = FALSE ]
+  if ( nrow( y ) > max.events ) y <- y[ sort( sample.int( nrow( y ), max.events ) ), , drop = FALSE ]
+  if ( !nrow( y ) ) return( NULL )
+  y[ sample.int( nrow( y ) ), , drop = FALSE ]
+}
+
+# A negative or unstained sample's events: its gated events in flow.control
+# when it is a control there, else the whole file from control.dir.
+.terms.sample.events <- function( file, flow.control, model, control.dir ) {
+  hit <- which( tolower( basename( as.character( flow.control$filename ) ) ) == tolower( basename( file ) ) )
+  if ( length( hit ) ) {
+    idx <- which( flow.control$event.sample == flow.control$sample[ hit[ 1 ] ] )
+    if ( length( idx ) ) return( .model.raw( flow.control$expr.data[ idx, , drop = FALSE ], model ) )
+  }
+  path <- if ( is.null( control.dir ) ) file else file.path( control.dir, basename( file ) )
+  if ( !file.exists( path ) ) return( NULL )
+  .model.raw( readFCS( path, columns = model$detectors ), model )
+}
+
+# The mean AF row of the noise model's unstained sample's AF profile, else
+# of the model's only profile; NULL without either.
+.terms.af.row <- function( model ) {
+  profiles <- model$af.profiles
+  if ( !length( profiles ) ) return( NULL )
+  unstained <- model$noise.model$unstained
+  p <- if ( is.null( unstained ) || is.na( unstained ) ) NA_character_ else .profile.of.negative( model, unstained )
+  if ( is.na( p ) ) {
+    if ( length( profiles ) != 1L ) return( NULL )
+    p <- names( profiles )[ 1 ]
+  }
+  af <- as.matrix( profiles[[ p ]] )[ 1, model$detectors ]
+  as.numeric( af )
+}
+
+
+# ---------------------------------------------------------------------------
+# Measuring a dye's covariance
+# ---------------------------------------------------------------------------
+
+.terms.robust.sd <- function( x ) {
+  med <- apply( x, 2, stats::median )
+  1.4826 * apply( abs( x - rep( med, each = nrow( x ) ) ), 2, stats::median )
+}
+
+# diag(P Sigma P'): the variance each row of p receives from sigma.
+.terms.leak <- function( p, sigma ) rowSums( ( p %*% sigma ) * p )
+
+# Covariance of the rows of x without the 0.1% furthest from the median in
+# noise units sd.
+.terms.trimmed.cov <- function( x, sd ) {
+  med <- apply( x, 2, stats::median )
+  z <- sqrt( rowSums( ( ( x - rep( med, each = nrow( x ) ) ) / rep( sd, each = nrow( x ) ) )^2 ) )
+  stats::cov( x[ z <= stats::quantile( z, .TERMS.TRIM.QUANTILE, names = FALSE ), , drop = FALSE ] )
+}
+
+# Events with the dye's reference spectrum removed (q) and their linear
+# trend with the abundance a.
+.terms.detrended <- function( y, a, q ) {
+  r <- y %*% t( q )
+  trend <- cbind( 1, a )
+  r - trend %*% qr.coef( qr( trend ), r )
+}
+
+# The covariance of the dye's spectrum per unit abundance squared from how
+# the positives' covariance grows with brightness.
+.terms.growth.covariance <- function( y, a, q, variance ) {
+  r <- .terms.detrended( y, a, q )
+  rank0 <- rank( a, ties.method = "first" ) - 1
+  bin <- pmin( ( rank0 * .TERMS.GROWTH.BINS ) %/% length( a ), .TERMS.GROWTH.BINS - 1L )
+  covs <- vector( "list", .TERMS.GROWTH.BINS )
+  a2 <- numeric( .TERMS.GROWTH.BINS )
+  for ( b in seq_len( .TERMS.GROWTH.BINS ) ) {
+    sel <- bin == b - 1L
+    v <- colMeans( variance( y[ sel, , drop = FALSE ] ) )
+    covs[[ b ]] <- .terms.trimmed.cov( r[ sel, , drop = FALSE ], sqrt( v ) ) - ( q * rep( v, each = nrow( q ) ) ) %*% t( q )
+    a2[ b ] <- mean( a[ sel ]^2 )
+  }
+  da <- a2 - mean( a2 )
+  mean.cov <- Reduce( `+`, covs ) / length( covs )
+  cc <- Reduce( `+`, Map( function( d, m ) d * ( m - mean.cov ), da, covs ) ) / sum( da * da )
+  0.5 * ( cc + t( cc ) )
+}
+
+# The covariance of the dye's spectrum from one-brightness positives y in
+# signal units: their covariance less the negatives' and less the noise
+# model's difference between them.
+.terms.excess.covariance <- function( y, a, y0, q, variance ) {
+  r <- .terms.detrended( y, a, q )
+  v.y <- colMeans( variance( y ) )
+  v.0 <- colMeans( variance( y0 ) )
+  cc <- .terms.trimmed.cov( r, sqrt( v.y ) ) - .terms.trimmed.cov( y0 %*% t( q ), sqrt( v.0 ) ) -
+    ( q * rep( v.y - v.0, each = nrow( q ) ) ) %*% t( q )
+  0.5 * ( cc + t( cc ) )
+}
+
+# The unmixing matrix of the design, the dye's threshold (99.5th percentile
+# of the negatives) and the negatives' variance per row of the design, from
+# the control's own events below the threshold when y has 2,000 of them.
+.terms.dye.context <- function( design, f, n.f, y0, y = NULL ) {
+  design <- as.matrix( design )
+  p <- solve.default( tcrossprod( design ), design )
+  threshold <- stats::quantile( as.vector( y0 %*% p[ f, ] ), .TERMS.POSITIVE.QUANTILE, names = FALSE )
+  if ( !is.null( y ) ) {
+    own <- y[ as.vector( y %*% p[ f, ] ) <= threshold, , drop = FALSE ]
+    if ( nrow( own ) >= .TERMS.MIN.OWN.NEGATIVES ) y0 <- own
+  }
+  list( p = p, threshold = threshold, neg.var = .terms.robust.sd( y0 %*% t( p ) )^2,
+        others = setdiff( seq_len( n.f ), f ), design = design )
+}
+
+# (from, full): the abundances at which a term adds 0.1 and 1 times the
+# negatives' variance to the fluorophore it reaches most.
+.terms.ramp.bounds <- function( context, shapes, var ) {
+  if ( !length( var ) ) return( c( Inf, Inf ) )
+  others <- context$others
+  sigma <- t( shapes ) %*% ( shapes * var )
+  reached <- .terms.leak( context$p[ others, , drop = FALSE ], sigma )
+  ok <- reached > 0
+  if ( !any( ok ) ) return( c( Inf, Inf ) )
+  base <- sqrt( min( context$neg.var[ others ][ ok ] / reached[ ok ] ) )
+  c( sqrt( .TERMS.RHO.FROM ) * base, sqrt( .TERMS.RHO.FULL ) * base )
+}
+
+# Directions from the first half's covariance, sized in the second; those
+# that replicate, matter at the control's brightness and carry most
+# variance into the other fluorophores (at most 3).
+.terms.replicated <- function( c.first, c.second, a2.first, context ) {
+  e <- eigen( c.first, symmetric = TRUE )
+  ord <- order( e$values )
+  ev <- e$values[ ord ]
+  vec <- e$vectors[ , ord, drop = FALSE ]
+  held <- colSums( vec * ( c.second %*% vec ) )
+  spread <- 1.4826 * stats::median( abs( held - stats::median( held ) ) )
+  counts <- ev > 0 & held >= .TERMS.REPLICATED.SHARE * ev & held > .TERMS.REPLICATED.SCATTERS * spread
+  for ( i in which( counts ) ) {
+    start <- .terms.ramp.bounds( context, t( vec[ , i, drop = FALSE ] ), held[ i ] )[ 1 ]
+    counts[ i ] <- start * start <= a2.first
+  }
+  carried <- held * colSums( ( context$p[ context$others, , drop = FALSE ] %*% vec )^2 )
+  keep <- order( carried, decreasing = TRUE )
+  keep <- keep[ counts[ keep ] ][ seq_len( min( .TERMS.MAX.RANK, sum( counts ) ) ) ]
+  list( shapes = t( vec[ , keep, drop = FALSE ] ), var = held[ keep ] )
+}
+
+.terms.halves <- function( y ) list( y[ seq.int( 1L, nrow( y ), by = 2L ), , drop = FALSE ],
+                                     y[ seq.int( 2L, nrow( y ), by = 2L ), , drop = FALSE ] )
+
+# The projector removing the dye's reference spectrum from events.
+.terms.q <- function( context, f ) diag( ncol( context$p ) ) - outer( context$design[ f, ], context$p[ f, ] )
+
+.terms.cell.covariances <- function( y, context, f, variance ) {
+  q <- .terms.q( context, f )
+  out <- list()
+  for ( half in .terms.halves( y ) ) {
+    a <- as.vector( half %*% context$p[ f, ] )
+    pos <- a > context$threshold
+    if ( sum( pos ) < .TERMS.GROWTH.BINS * .TERMS.MIN.POSITIVES ) return( NULL )
+    out[[ length( out ) + 1L ]] <- list( c = .terms.growth.covariance( half[ pos, , drop = FALSE ], a[ pos ], q, variance ),
+                                         a2 = mean( a[ pos ]^2 ) )
+  }
+  list( first = out[[ 1 ]]$c, second = out[[ 2 ]]$c, a2.first = out[[ 1 ]]$a2 )
+}
+
+.terms.bead.excess <- function( y, y0, context, f, variance ) {
+  q <- .terms.q( context, f )
+  out <- list()
+  for ( half in .terms.halves( y ) ) {
+    a <- as.vector( half %*% context$p[ f, ] )
+    pos <- a > context$threshold
+    if ( sum( pos ) < .TERMS.MIN.HALF.BEADS ) return( NULL )
+    out[[ length( out ) + 1L ]] <- list( c = .terms.excess.covariance( half[ pos, , drop = FALSE ], a[ pos ], y0, q, variance ),
+                                         a2 = mean( a[ pos ]^2 ), q = q )
+  }
+  out
+}
+
+.terms.dye.q99 <- function( y, context, f ) {
+  a <- as.vector( y %*% context$p[ f, ] )
+  pos <- a[ a > context$threshold ]
+  if ( length( pos ) ) stats::quantile( pos, .TERMS.DYE.QUANTILE, names = FALSE ) else 0
+}
+
+# The replicated term of one dye, its rho_q99 and whether it is kept:
+# directions judged against the context it was learnt in, threshold, ramp
+# and rho_q99 against the one it is applied in.
+.terms.finish <- function( learnt, applied, y, f, c.first, c.second, a2.first ) {
+  desc <- list( dye.q99 = .terms.dye.q99( y, applied, f ), shapes = 0L, rho.q99 = 0, term = FALSE, reason = "" )
+  rep <- .terms.replicated( c.first, c.second, a2.first, learnt )
+  desc$shapes <- length( rep$var )
+  if ( !length( rep$var ) ) {
+    desc$reason <- "no replicated variation"
+    return( list( desc = desc, term = NULL ) )
+  }
+  ramp <- .terms.ramp.bounds( applied, rep$shapes, rep$var )
+  full <- ramp[ 2 ]
+  desc$rho.q99 <- if ( is.finite( full ) && full > 0 ) ( desc$dye.q99 / full )^2 else 0
+  if ( desc$rho.q99 < .TERMS.RHO.MIN ) {
+    desc$reason <- sprintf( "rho_q99 below %g", .TERMS.RHO.MIN )
+    return( list( desc = desc, term = NULL ) )
+  }
+  desc$term <- TRUE
+  list( desc = desc, term = list( shapes = rep$shapes, var = rep$var, threshold = applied$threshold, ramp = ramp ) )
+}

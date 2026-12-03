@@ -28,7 +28,8 @@ except the prior's SSC channel, which is read when present.}
 
 \item{model}{An \code{autospectral.model} holding the spectra, the AF profile
 and (for the positivity weighting with spread, and the noise-aware
-abundance) the spillover spread and the noise model.}
+abundance) the spillover spread and the noise model. The AF choice
+uses the first-pass spread; the settled spread is for \code{unmix.m2pg()}.}
 
 \item{af.profile}{Character, the name of the AF profile in \code{model}.
 Default: the model's only profile.}

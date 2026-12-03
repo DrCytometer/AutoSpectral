@@ -74,6 +74,29 @@ value), and `unmix.m2pg()` gives less weight to what such a bend could explain.
 The AF abundance and AF Index are unchanged. On by default
 (`af.shape.bend = TRUE`) when the model holds a bend; with `use.rcpp = TRUE`
 the per-cell bend runs in AutoSpectralRcpp (`af.bend.fluorophores.fast()`).
+- Settled spread: the first-pass spread is measured on a plain least-squares
+fit of each control, before any per-cell AF or noise weighting, so it is wider
+than what M2pg leaves. `settle.spillover.spread()` unmixes the single-stained
+controls (the gated events of `define.flow.control()`) with `unmix.m2pg()`,
+measures the spread again on the bright events of each control, puts it in use
+and repeats until it changes by less than 1% at the median (at most 8 rounds;
+a row that swings back and forth goes half of the way from then on). Cell
+controls are unmixed with the AF profile of their universal negative,
+extracted when the model has none, or the model's only profile; bead controls
+without AF. `set.model.settled.spread()` stores it in the model's
+`settled.spread` part; `unmix.m2pg()` then uses it for samples with AF, and AF
+priors and AF shape bends are fitted under it. Samples without AF and the AF
+choice of `unmix.per.cell.af()` keep the first-pass spread.
+- Spectral variant terms: `learn.variant.terms()` learns from each
+fluorophore's single-stained control how its spectrum varies from cell to cell
+beyond detector noise (directions replicated in two halves of the control,
+kept when they add at least 5 times the negatives' variance to another
+fluorophore at the control's brightness); `set.model.variant.terms()` stores
+them in the model's `variant.terms` part. `unmix.m2pg( use.variants = TRUE )`
+runs a second pass that gives less weight to what such a variation could
+explain in events bright for a dye with a term. Off by default; the terms act
+with the AF fixed by an AF prior, or without AF. The discrete spectral
+variants of the `joint` and `legacy` pipelines are unchanged.
 
 ## Changes
 

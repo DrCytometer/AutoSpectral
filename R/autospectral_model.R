@@ -8,8 +8,8 @@
   noise.model    = "estimate.noise.model()",
   af.priors      = "set.model.af.priors()",
   af.bend        = "set.model.af.bend()",
-  variant.terms  = "the variant term step",
-  settled.spread = "the settled spread step",
+  variant.terms  = "set.model.variant.terms()",
+  settled.spread = "set.model.settled.spread()",
   corrections    = "the spectral correction step"
 )
 

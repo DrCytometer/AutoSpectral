@@ -63,7 +63,8 @@
 #'   except the prior's SSC channel, which is read when present.
 #' @param model An `autospectral.model` holding the spectra, the AF profile
 #'   and (for the positivity weighting with spread, and the noise-aware
-#'   abundance) the spillover spread and the noise model.
+#'   abundance) the spillover spread and the noise model. The AF choice
+#'   uses the first-pass spread; the settled spread is for `unmix.m2pg()`.
 #' @param af.profile Character, the name of the AF profile in `model`.
 #'   Default: the model's only profile.
 #' @param asp The AutoSpectral parameter list; `asp$expr.data.max` is the
@@ -123,7 +124,7 @@ unmix.per.cell.af <- function(
   abundance <- match.arg( abundance )
   fast <- .per.cell.af.engine( use.rcpp, threads, asp )
 
-  lib <- .model.af.library( model, af.profile, asp, positivity )
+  lib <- .model.af.library( model, af.profile, asp, positivity, settled = FALSE )
   raw <- .model.raw( raw.data, model )
 
   posterior <- NULL
@@ -190,8 +191,10 @@ unmix.per.cell.af <- function(
   )
 }
 
-# The library of one AF profile in a model, with its runtime envelope.
-.model.af.library <- function( model, af.profile, asp, positivity = TRUE ) {
+# The library of one AF profile in a model, with its runtime envelope. The
+# envelope's spread is the model's settled spread when it holds a current
+# one (settled = TRUE), otherwise the first-pass spread.
+.model.af.library <- function( model, af.profile, asp, positivity = TRUE, settled = TRUE ) {
   profiles <- model$af.profiles
   if ( !length( profiles ) )
     stop( "The model holds no AF profile. Add one with set.model.part( model, \"af.profiles\", af.spectra, name = \"<profile name>\" ).",
@@ -205,7 +208,8 @@ unmix.per.cell.af <- function(
     stop( "The model holds no AF profile called ", af.profile, ".", call. = FALSE )
   af <- .refresh.af.envelope( profiles[[ af.profile ]], model$spectra )
   ceiling <- if ( is.null( asp$expr.data.max ) ) Inf else asp$expr.data.max
-  spread <- if ( is.null( model$spread ) ) NULL else model$spread$spillover.spread
+  spread <- if ( settled && positivity ) .model.settled.spread( model ) else NULL
+  if ( is.null( spread ) && !is.null( model$spread ) ) spread <- model$spread$spillover.spread
   envelope <- if ( positivity ) .runtime.af.envelope( af, model$spectra, spread, ceiling ) else NULL
   if ( positivity && is.null( envelope ) )
     warning( "AF profile ", af.profile, " has no negative envelope; the AF choice uses the joint L2 ",

@@ -17,7 +17,8 @@ unmix.m2pg(
   use.rcpp = FALSE,
   threads = NULL,
   chunk.size = 20000L,
-  af.shape.bend = TRUE
+  af.shape.bend = TRUE,
+  use.variants = FALSE
 )
 }
 \arguments{
@@ -26,8 +27,9 @@ are matched to the model's detectors by name; other columns are ignored,
 except the AF prior's SSC channel, which is read when present.}
 
 \item{model}{An \code{autospectral.model} holding the spectra and the noise
-model, and for AF an AF profile; the spillover spread and (without AF)
-the noise fit's negative variances give the positivity prior.}
+model, and for AF an AF profile; the spillover spread (with AF the
+settled spread when present) and (without AF) the noise fit's negative
+variances give the positivity prior.}
 
 \item{asp}{The AutoSpectral parameter list; \code{asp$expr.data.max} is the
 detector ceiling.}
@@ -66,6 +68,9 @@ code runs, with a warning.}
 \item{af.shape.bend}{Logical, use the model's AF shape bend for the
 profile when the AF is fixed. Default \code{TRUE}; no effect when the model
 holds no bend for the profile.}
+
+\item{use.variants}{Logical, run the second pass with the model's
+spectral variant terms. Default \code{FALSE}.}
 }
 \value{
 Numeric matrix, events x fluorophores, with \code{"AF"} and
@@ -97,8 +102,10 @@ weight.
 / sqrt(2 tau_g^2)) the positivity weight of the current estimate, and
 tau_g^2 the variance of the negative: with AF, the profile's envelope
 at the mean AF abundance plus the spillover spread at the mean-AF
-position; without AF, the noise fit's negative variance without AF
-plus the spillover spread at the OLS position.
+position (the settled spread when the model holds a current one, see
+\code{set.model.settled.spread()}); without AF, the noise fit's negative
+variance without AF plus the first-pass spillover spread at the OLS
+position.
 \item Solve (S W S' + R) x = S W y (with the AF column when the AF is
 solved), then report x_g / (1 - R_g N_gg), N_gg the g-th diagonal
 element of (S W S' + R)^-1: each fluorophore with its own ridge
@@ -120,9 +127,8 @@ fluorophores.
 Simplifications of this version: one AF profile per call; above 200,000
 events the median raw signal of the AF-choice weights comes from a seeded
 random subsample drawn with R's generator (Honeychrome draws its own), so
-those weights match Honeychrome only below that size; the spectral
-variant terms are not yet applied; the weights for clamped data are not
-offered here.
+those weights match Honeychrome only below that size; the weights for
+clamped data are not offered here.
 
 \strong{AF shape bend.} With the AF fixed (an AF prior given) and a bend
 learnt for the profile (\code{set.model.af.bend()}), M2pg is told how far each
@@ -133,6 +139,15 @@ spectrum is estimated and the AF is unchanged. The maths: the bend's prior
 variance T (see \code{learn.af.bend()}) is integrated out of the detector
 covariance, V + E' T E, by the Woodbury identity. Events below the bend's
 threshold, or with a detector at the ceiling, are solved as without it.
+
+\strong{Spectral variant terms.} With \code{use.variants = TRUE} and terms learnt
+for the model (\code{set.model.variant.terms()}), M2pg runs a second pass:
+each event bright for a dye with a term is told how that dye's spectrum
+may vary from cell to cell, along the term's shapes by an amount that
+grows with the event's first-pass abundance, and gives less weight to
+what such a variation could explain. The terms' prior variances are
+stacked under the AF shape bend's and integrated out the same way. They
+act only with the AF fixed (an AF prior given) or without AF.
 }
 \seealso{
 \code{\link[=unmix.per.cell.af]{unmix.per.cell.af()}}, \code{\link[=fit.af.prior]{fit.af.prior()}}, \code{\link[=estimate.noise.model]{estimate.noise.model()}}
