@@ -1,3 +1,40 @@
+# AutoSpectral 2.0.0 (in development)
+
+## New features
+
+- `get.spillover.spread()`: the spillover spread and the unmixed positivity
+thresholds on their own, without looking for spectral variants. Same numbers
+as `get.spectral.variants()` reports (both now share the same code), saved as
+`spillover_spread.rds`.
+- `autospectral.model()`: one object carrying what the noise-model unmixing
+needs (spectra, AF profiles, spillover spread, noise model, per-sample table),
+with `set.model.part()`, `check.autospectral.model()`, `define.sample.table()`
+and `set.model.samples()`. Each part records fingerprints of the spectra,
+control file and settings it was built from, and a part built with other
+spectra is refused, naming the step to run again.
+- `estimate.noise.model()`:
+  - fits one sigma0 per particle class (cells, beads) by default
+  (`sigma0.by.class = TRUE`).
+  - chooses the unstained cell sample automatically (`unstained.sample =
+  "auto"`, or `NULL` without an `AF` row): the one with the lowest mean raw
+  signal among the control file's unstained cell samples.
+  - fits from the bead controls alone when the control file has no unstained
+  cell sample.
+  - returns the negatives' variances without AF (`cell.null.var`,
+  `bead.null.var`) and keeps up to 5,000 held-out negative events
+  (`cell.negatives`, `bead.negatives`) so they can be read again under other
+  spectra.
+  - accepts the result of `get.spillover.spread()` in place of
+  `get.spectral.variants()`.
+- `readFCS( rows = )`: reads the given event indices (for example a seeded
+random subsample) in bounded blocks.
+
+## Changes
+
+- `estimate.noise.model()`: `sigma0.by.class` now defaults to `TRUE`. Pass
+`sigma0.by.class = FALSE` for the 1.9.x model.
+
+
 # AutoSpectral 1.9.1 (2026-12-01)
 
 ## Changes
