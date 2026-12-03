@@ -1,29 +1,29 @@
 fluorophore,synonym1,synonym2,synonym3,synonym4,synonym5,synonym6,synonym7,synonym8,channel.Aurora,channel.NL,channel.ID7000,channel.s8,channel.opteon,channel.mosaic,channel.xenith,channel.A5SE,channel.cytostellar,excitation.laser,nominal.wavelength,is.viability,class,tandem.parent
 2-NBDG,2-NDGB,,,,,,,,B1-A,B1-A,488CH5-A,B2 (515)-A,B508-A,B1-A,FL37-A,B510-A,B2,Blue,540,NA,Small molecule,
 7-AAD,7AAD,7-Aminoactinomycin D,,,,,,,YG4-A,B7-A,561CH18-A,YG5 (655)-A,Y661-A,Y5-A,FL35-A,YG660-A,YG5,YellowGreen,647,TRUE,Small molecule,
-Alexa Fluor 350,AF350,Alx350,Alexa 350,,,,,,UV6-A,V2-A,355CH2-A,UV4 (440)-A,UV440-A,U4-A,FL10-A,UV446-A,UV4,UV,441,NA,Small molecule,
-Alexa Fluor 405,AF405,Alx405,Alexa 405,,,,,,V2-A,V2-A,405CH1-A,V1 (420)-A,V424-A,V1-A,FL16-A,V427-A,V1,Violet,422,NA,Small molecule,
-Alexa Fluor 488,AF488,Alx488,Alexa 488,,,,,,B2-A,B2-A,488CH6-A,B2 (515)-A,B525-A,B1-A,FL37-A,B510-A,B2,Blue,520,NA,Small molecule,
-Alexa Fluor 514,AF514,Alexa 514,Alx514,,,,,,B3-A,B3-A,488CH8-A,B4 (545)-A,B543-A,B3-A,FL36-A,B537-A,B4,Blue,542,NA,Small molecule,
-Alexa Fluor 532,AF532,Alx532,Alexa 532,,,,,,B3-A,B3-A,488CH8-A,B4 (545)-A,B543-A,B3-A,FL36-A,B537-A,B4,Blue,553,NA,Small molecule,
-Alexa Fluor 546,AF546,Alx546,Alexa 546,,,,,,YG1-A,B4-A,561CH11-A,YG1 (575)-A,Y582-A,Y1-A,FL31-A,YG585-A,YG1,YellowGreen,572,NA,Small molecule,
-Alexa Fluor 555,AF555,Alexa 555,Alx555,,,,,,YG1-A,B4-A,561CH11-A,YG1 (575)-A,Y582-A,Y1-A,FL31-A,YG585-A,YG1,YellowGreen,570,NA,Small molecule,
-Alexa Fluor 561,AF561,Alx561,Alexa 561,,,,,,YG1-A,B4-A,561CH11-A,YG1 (575)-A,Y582-A,Y1-A,FL31-A,YG585-A,YG1,YellowGreen,581,NA,Small molecule,
-Alexa Fluor 568,AF568,Alx568,Alexa 568,,,,,,YG3-A,V10-A,561CH13-A,YG3 (605)-A,Y618-A,Y3-A,FL34-A,YG602-A,YG3,YellowGreen,603,NA,Small molecule,
-Alexa Fluor 594,AF594,Alx594,Alexa 594,,,,,,YG3-A,V10-A,561CH14-A,YG4 (625)-A,Y618-A,Y4-A,FL33-A,YG602-A,YG4,YellowGreen,618,NA,Small molecule,
-Alexa Fluor 610,AF610,Alexa 610,Alx610,,,,,,YG3-A,B6-A,561CH14-A,YG4 (625)-A,Y618-A,Y4-A,FL33-A,YG602-A,YG4,YellowGreen,628,NA,Small molecule,
-Alexa Fluor 633,AF633,Alexa 633,Alx633,,,,,,R1-A,R1-A,637CH18-A,R1 (655)-A,R661-A,R1-A,FL46-A,R660-A,R1,Red,647,NA,Small molecule,
-Alexa Fluor 647,AF647,Alx647,Alexa 647,,,,,,R2-A,R2-A,637CH19-A,R2 (675)-A,R681-A,R2-A,FL46-A,R675-A,R2,Red,671,NA,Small molecule,
-Alexa Fluor 660,AF660,Alx660,Alexa 660,,,,,,R3-A,R3-A,637CH21-A,R3 (700)-A,R700-A,R3-A,FL47-A,R675-A,R3,Red,691,NA,Small molecule,
-Alexa Fluor 680,AF680,Alx680,Alexa 680,,,,,,R4-A,R4-A,637CH22-A,R3 (700)-A,R700-A,R3-A,FL47-A,R680-A,R3,Red,704,NA,Small molecule,
-Alexa Fluor 700,AF700,Alx700,Alexa 700,,,,,,R4-A,R4-A,637CH23-A,R4 (725)-A,R717-A,R4-A,FL43-A,R710-A,R4,Red,719,NA,Small molecule,
-Alexa Fluor 750,AF750,Alx750,Alexa 750,,,,,,R7-A,R7-A,637CH29-A,R6 (780)-A,R784-A,R6-A,FL44-A,R780-A,R6,Red,775,NA,Small molecule,
-Alexa Fluor 790,AF790,Alexa 790,Alx790,,,,,,R8-A,R8-A,637CH30-A,R7 (810)-A,R815-A,R7-A,FL48-A,R780-A,R7,Red,805,NA,Small molecule,
+Alexa Fluor 350,AF350,Alx350,Alexa 350,A350,,,,,UV6-A,V2-A,355CH2-A,UV4 (440)-A,UV440-A,U4-A,FL10-A,UV446-A,UV4,UV,441,NA,Small molecule,
+Alexa Fluor 405,AF405,Alx405,Alexa 405,A405,,,,,V2-A,V2-A,405CH1-A,V1 (420)-A,V424-A,V1-A,FL16-A,V427-A,V1,Violet,422,NA,Small molecule,
+Alexa Fluor 488,AF488,Alx488,Alexa 488,A488,,,,,B2-A,B2-A,488CH6-A,B2 (515)-A,B525-A,B1-A,FL37-A,B510-A,B2,Blue,520,NA,Small molecule,
+Alexa Fluor 514,AF514,Alexa 514,Alx514,A514,,,,,B3-A,B3-A,488CH8-A,B4 (545)-A,B543-A,B3-A,FL36-A,B537-A,B4,Blue,542,NA,Small molecule,
+Alexa Fluor 532,AF532,Alx532,Alexa 532,A532,,,,,B3-A,B3-A,488CH8-A,B4 (545)-A,B543-A,B3-A,FL36-A,B537-A,B4,Blue,553,NA,Small molecule,
+Alexa Fluor 546,AF546,Alx546,Alexa 546,A546,,,,,YG1-A,B4-A,561CH11-A,YG1 (575)-A,Y582-A,Y1-A,FL31-A,YG585-A,YG1,YellowGreen,572,NA,Small molecule,
+Alexa Fluor 555,AF555,Alexa 555,Alx555,A555,,,,,YG1-A,B4-A,561CH11-A,YG1 (575)-A,Y582-A,Y1-A,FL31-A,YG585-A,YG1,YellowGreen,570,NA,Small molecule,
+Alexa Fluor 561,AF561,Alx561,Alexa 561,A561,,,,,YG1-A,B4-A,561CH11-A,YG1 (575)-A,Y582-A,Y1-A,FL31-A,YG585-A,YG1,YellowGreen,581,NA,Small molecule,
+Alexa Fluor 568,AF568,Alx568,Alexa 568,A568,,,,,YG3-A,V10-A,561CH13-A,YG3 (605)-A,Y618-A,Y3-A,FL34-A,YG602-A,YG3,YellowGreen,603,NA,Small molecule,
+Alexa Fluor 594,AF594,Alx594,Alexa 594,A594,,,,,YG3-A,V10-A,561CH14-A,YG4 (625)-A,Y618-A,Y4-A,FL33-A,YG602-A,YG4,YellowGreen,618,NA,Small molecule,
+Alexa Fluor 610,AF610,Alexa 610,Alx610,A610,,,,,YG3-A,B6-A,561CH14-A,YG4 (625)-A,Y618-A,Y4-A,FL33-A,YG602-A,YG4,YellowGreen,628,NA,Small molecule,
+Alexa Fluor 633,AF633,Alexa 633,Alx633,A633,,,,,R1-A,R1-A,637CH18-A,R1 (655)-A,R661-A,R1-A,FL46-A,R660-A,R1,Red,647,NA,Small molecule,
+Alexa Fluor 647,AF647,Alx647,Alexa 647,A647,,,,,R2-A,R2-A,637CH19-A,R2 (675)-A,R681-A,R2-A,FL46-A,R675-A,R2,Red,671,NA,Small molecule,
+Alexa Fluor 660,AF660,Alx660,Alexa 660,A660,,,,,R3-A,R3-A,637CH21-A,R3 (700)-A,R700-A,R3-A,FL47-A,R675-A,R3,Red,691,NA,Small molecule,
+Alexa Fluor 680,AF680,Alx680,Alexa 680,A680,,,,,R4-A,R4-A,637CH22-A,R3 (700)-A,R700-A,R3-A,FL47-A,R680-A,R3,Red,704,NA,Small molecule,
+Alexa Fluor 700,AF700,Alx700,Alexa 700,A700,,,,,R4-A,R4-A,637CH23-A,R4 (725)-A,R717-A,R4-A,FL43-A,R710-A,R4,Red,719,NA,Small molecule,
+Alexa Fluor 750,AF750,Alx750,Alexa 750,A750,,,,,R7-A,R7-A,637CH29-A,R6 (780)-A,R784-A,R6-A,FL44-A,R780-A,R6,Red,775,NA,Small molecule,
+Alexa Fluor 790,AF790,Alexa 790,Alx790,A790,,,,,R8-A,R8-A,637CH30-A,R7 (810)-A,R815-A,R7-A,FL48-A,R780-A,R7,Red,805,NA,Small molecule,
 AMCA,,,,,,,,,UV6-A,V2-A,355CH2-A,UV4 (440)-A,UV440-A,U4-A,FL10-A,UV446-A,UV4,UV,450,NA,Small molecule,
 AmCyan,Amcyan,,,,,,,,V5-A,V5-A,405CH4-A,V5 (500)-A,V508-A,V5-A,FL13-A,V510-A,V5,Violet,498,NA,Fluorescent Protein,
 APC,APC,Allophycocyanin,,,,,,,R1-A,R1-A,637CH18-A,R1 (655)-A,R681-A,R1-A,FL46-A,R660-A,R1,Red,660,NA,Protein,
-APC-Alexa Fluor 700,APC-Alexa Fluor 700,APC Alexa Fluor 700,APC-AF700,,,,,,R4-A,R4-A,637CH23-A,R4 (725)-A,R717-A,R4-A,FL43-A,R710-A,R4,Red,720,NA,Protein tandem,APC
-APC-Alexa Fluor 750,APC-Alexa750,APC Alexa Fluor 750,APC-AF750,,,,,,R7-A,R7-A,637CH29-A,R6 (780)-A,R784-A,R6-A,FL44-A,R780-A,R6,Red,750,NA,Protein tandem,APC
+APC-Alexa Fluor 700,APC-Alexa Fluor 700,APC Alexa Fluor 700,APC-AF700,APC-A700,,,,,R4-A,R4-A,637CH23-A,R4 (725)-A,R717-A,R4-A,FL43-A,R710-A,R4,Red,720,NA,Protein tandem,APC
+APC-Alexa Fluor 750,APC-Alexa750,APC Alexa Fluor 750,APC-AF750,APC-A750,,,,,R7-A,R7-A,637CH29-A,R6 (780)-A,R784-A,R6-A,FL44-A,R780-A,R6,Red,750,NA,Protein tandem,APC
 APC-Cy5,,,,,,,,,R2-A,R2-A,637CH18-A,R2 (675)-A,R681-A,R2-A,FL46-A,R675-A,R2,Red,670,NA,Protein tandem,APC
 APC-Cy5.5,APC Cy5.5,APCCy5.5,,,,,,,R3-A,R3-A,637CH21-A,R3 (700)-A,R700-A,R3-A,FL47-A,R710-A,R3,Red,700,NA,Protein tandem,APC
 APC-Cy7,APC Cy7,APCCy7,,,,,,,R7-A,R7-A,637CH29-A,R6 (780)-A,R784-A,R6-A,FL44-A,R780-A,R6,Red,774,NA,Protein tandem,APC
@@ -178,8 +178,8 @@ DyLight 800,DL800,Dylight800,,,,,,,R8-A,R8-A,637CH31-A,R7 (810)-A,R815-A,R7-A,FL
 EBFP,EBFP2,Enhanced Blue Fluorescent Protein,,,,,,,V3-A,V3-A,405CH2-A,V3 (460)-A,V455-A,V3-A,FL17-A,V450-A,V3,Violet,448,NA,Fluorescent Protein,
 ECD,PE-Texas Red-ECD,,,,,,,,YG3-A,B6-A,561CH14-A,YG3 (605)-A,Y618-A,Y3-A,FL34-A,YG602-A,YG3,YellowGreen,615,NA,Protein tandem,PE
 ECFP,CFP,Cyan Fluorescent Protein,,,,,,,B1-A,B1-A,488CH5-A,B2 (515)-A,B508-A,B1-A,FL37-A,B510-A,B2,Blue,475,NA,Fluorescent Protein,
-EdU Alexa 488,EdU-AF488,EdU AF488,EdU-Alexa488,,,,,,B2-A,B2-A,488CH6-A,B2 (515)-A,B525-A,B1-A,FL37-A,B510-A,B2,Blue,520,NA,Small molecule,
-EdU Alexa 647,EdU-AF647,EdU AF647,EdU-Alexa647,,,,,,R2-A,R2-A,637CH19-A,R2 (675)-A,R681-A,R2-A,FL46-A,R675-A,R2,Red,671,NA,Small molecule,
+EdU Alexa 488,EdU-AF488,EdU AF488,EdU-Alexa488,EdU-A488,,,,,B2-A,B2-A,488CH6-A,B2 (515)-A,B525-A,B1-A,FL37-A,B510-A,B2,Blue,520,NA,Small molecule,
+EdU Alexa 647,EdU-AF647,EdU AF647,EdU-Alexa647,EdU-A647,,,,,R2-A,R2-A,637CH19-A,R2 (675)-A,R681-A,R2-A,FL46-A,R675-A,R2,Red,671,NA,Small molecule,
 eFluor 450,e450,eFluor450,eF450,eFlour 450,,,,,V3-A,V3-A,405CH2-A,V2 (440)-A,V440-A,V2-A,FL15-A,V450-A,V2,Violet,445,NA,Small molecule,
 eFluor 506,e506,eFluor506,eF506,eFlour 506,,,,,V7-A,V7-A,405CH4-A,V6 (515)-A,V508-A,V5-A,FL13-A,V510-A,V6,Violet,508,NA,Small molecule,
 eFluor 660,e660,eFluor660,eF660,eFlour 660,,,,,R2-A,R2-A,637CH18-A,R2 (675)-A,R681-A,R2-A,FL46-A,R675-A,R2,Red,668,NA,Small molecule,
@@ -287,10 +287,10 @@ NovaFluor Yellow 810,NY810,NFY810,Nova Yellow 810,,,,,,YG10-A,B14-A,561CH30-A,YG
 Pacific Blue,PB,PacBlue,,,,,,,V3-A,V3-A,405CH2-A,V3 (460)-A,V455-A,V3-A,FL17-A,V450-A,V3,Violet,455,NA,Small molecule,
 Pacific Orange,PO,PacOrange,,,,,,,V8-A,V8-A,405CH7-A,V8 (545)-A,V543-A,V7-A,FL14-A,V540-A,V8,Violet,551,NA,Small molecule,
 PE,Phycoerythrin,R-PE,,,,,,,YG1-A,B4-A,561CH11-A,YG1 (575)-A,Y582-A,Y1-A,FL31-A,YG585-A,YG1,YellowGreen,576,NA,Protein,
-PE-Alexa Fluor 610,PE Alexa Fluor 610,PE-AF610,,,,,,,YG3-A,B6-A,561CH14-A,YG4 (625)-A,Y618-A,Y4-A,FL33-A,YG602-A,YG4,YellowGreen,627,NA,Protein tandem,PE
-PE-Alexa Fluor 647,PE-Alexa647,PE-Alexa 647,PE Alexa Fluor 647,PE-AF647,,,,,YG5-A,B8-A,561CH19-A,YG5 (655)-A,Y661-A,Y5-A,FL35-A,YG670-A,YG5,YellowGreen,666,NA,Protein tandem,PE
-PE-Alexa Fluor 680,PE-Alexa680,PE-Alexa 680,PE Alexa Fluor 680,PE-AF680,,,,,YG7-A,B9-A,561CH22-A,YG7 (700)-A,Y700-A,Y6-A,FL26-A,YG695-A,YG7,YellowGreen,702,NA,Protein tandem,PE
-PE-Alexa Fluor 700,PE Alexa Fluor 700,PE-AF700,,,,,,,YG7-A,B10-A,561CH24-A,YG8 (725)-A,Y717-A,Y7-A,FL25-A,YG730-A,YG8,YellowGreen,719,NA,Protein tandem,PE
+PE-Alexa Fluor 610,PE Alexa Fluor 610,PE-AF610,PE-A610,,,,,,YG3-A,B6-A,561CH14-A,YG4 (625)-A,Y618-A,Y4-A,FL33-A,YG602-A,YG4,YellowGreen,627,NA,Protein tandem,PE
+PE-Alexa Fluor 647,PE-Alexa647,PE-Alexa 647,PE Alexa Fluor 647,PE-AF647,PE-A647,,,,YG5-A,B8-A,561CH19-A,YG5 (655)-A,Y661-A,Y5-A,FL35-A,YG670-A,YG5,YellowGreen,666,NA,Protein tandem,PE
+PE-Alexa Fluor 680,PE-Alexa680,PE-Alexa 680,PE Alexa Fluor 680,PE-AF680,PE-A680,,,,YG7-A,B9-A,561CH22-A,YG7 (700)-A,Y700-A,Y6-A,FL26-A,YG695-A,YG7,YellowGreen,702,NA,Protein tandem,PE
+PE-Alexa Fluor 700,PE Alexa Fluor 700,PE-AF700,PE-A700,,,,,,YG7-A,B10-A,561CH24-A,YG8 (725)-A,Y717-A,Y7-A,FL25-A,YG730-A,YG8,YellowGreen,719,NA,Protein tandem,PE
 PE-CF594,PE CF594,PECF594,,,,,,,YG3-A,B6-A,561CH14-A,YG3 (605)-A,Y618-A,Y3-A,FL34-A,YG602-A,YG3,YellowGreen,594,NA,Protein tandem,PE
 PE-Cy5,PE Cy5,PECy5,,,,,,,YG5-A,B8-A,561CH19-A,YG5 (655)-A,Y661-A,Y5-A,FL35-A,YG670-A,YG5,YellowGreen,670,NA,Protein tandem,PE
 PE-Cy5.5,PE Cy5.5,PECy55,,,,,,,YG7-A,B9-A,561CH21-A,YG7 (700)-A,Y700-A,Y6-A,FL26-A,YG695-A,YG7,YellowGreen,695,NA,Protein tandem,PE
