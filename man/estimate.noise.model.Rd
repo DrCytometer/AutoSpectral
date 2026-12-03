@@ -9,7 +9,7 @@ estimate.noise.model(
   control.def.file,
   asp,
   spectra,
-  spectral.variants,
+  spectral.variants = NULL,
   unstained.sample = NULL,
   output.dir = NULL,
   save = TRUE,
@@ -37,11 +37,12 @@ estimate.noise.model(
   laser.split = FALSE,
   laser.split.min = 0.01,
   per.control.quadratic = FALSE,
-  sigma0.by.class = FALSE,
+  sigma0.by.class = TRUE,
   sigma0.fallback = c("floor", "laser"),
   clamp.mode = c("auto", "off"),
   clamp.weights = c("poisson", "flat"),
   clamp.floor.pe = 10,
+  n.negatives = 5000L,
   n.cells = 10000L,
   som.dim = 5L,
   k.neighbors = 3L,
@@ -65,12 +66,15 @@ files.}
 \item{spectra}{Numeric matrix, reference spectra (fluorophores x
 detectors). An \code{AF} row is ignored.}
 
-\item{spectral.variants}{List returned by \code{get.spectral.variants()}; its
-\code{thresholds} (unmixed positivity thresholds of the unstained cells) are
-used for variant discovery on the cell controls.}
+\item{spectral.variants}{List returned by \code{get.spillover.spread()} or
+\code{get.spectral.variants()}; its \code{thresholds} (unmixed positivity
+thresholds of the unstained cells) are used for variant discovery on the
+cell controls. May be \code{NULL} for a fit from bead controls alone.}
 
-\item{unstained.sample}{Optional path to the unstained cell FCS file, used
-when the control file has no \code{AF} row. Default \code{NULL}.}
+\item{unstained.sample}{\code{NULL} (default): the control file's \code{AF} row,
+else the automatic choice. \code{"auto"}: the unstained cell sample with the
+lowest mean raw signal among the control file's unstained cell samples.
+One or more file paths: the automatic choice among those.}
 
 \item{output.dir}{Folder for \code{noise_model.rds}. Default \code{asp$variant.dir}.}
 
@@ -115,8 +119,10 @@ when on).}
 \item{laser.split.min}{Numeric, the part on a laser and the rest must
 each reach this fraction of the spectrum's peak. Default \code{0.01}.}
 
-\item{per.control.quadratic, sigma0.by.class}{Logical options. Default
-\code{FALSE}.}
+\item{per.control.quadratic}{Logical option. Default \code{FALSE}.}
+
+\item{sigma0.by.class}{Logical, one sigma0 per particle class. Default
+\code{TRUE}.}
 
 \item{sigma0.fallback}{\code{"floor"} (default) or \code{"laser"}.}
 
@@ -127,6 +133,9 @@ the check.}
 
 \item{clamp.floor.pe}{Numeric, floor of the Poisson weights in
 photoelectrons. Default \code{10}.}
+
+\item{n.negatives}{Integer, held-out negative events kept per class for
+the variances without AF under other spectra. Default \code{5000}.}
 
 \item{n.cells, som.dim, k.neighbors, sim.threshold, sim.threshold.floor, af.collinear.threshold}{Variant discovery settings passed to \code{get.fluor.variants()}. Defaults
 \code{10000}, \code{5}, \code{3}, \code{0.985}, \code{0.90}, \code{0.95}.}
@@ -157,8 +166,17 @@ predicted residual variance), \code{groups}, \code{calibration} (from held-out
 events: \code{in.band}, \code{in.band.controls}, the tranche tables and one row per
 source), \code{clamped}, \code{negative.share}, \code{flat.phi}, \code{clamped.weights}
 (\code{kind}, \code{floor}, \code{scale} and a \code{noise.model} list usable in place of
-this one), \code{selection} (event counts per file), \code{sources}, \code{unstained},
-\code{notes} and \code{settings}.
+this one), \code{selection} (event counts per file), \code{sources}, \code{unstained}
+(\code{NA} for a fit from bead controls alone), \code{unstained.levels} (mean raw
+signal of each candidate, when chosen automatically), \code{beads.only},
+\code{cell.null.var} and \code{bead.null.var} (named per fluorophore: the OLS
+variance of the held-out unstained cells and bead negatives; the beads'
+for both in a fit from bead controls alone; \code{bead.null.var} is \code{NULL}
+without bead negatives), \code{cell.negatives} and \code{bead.negatives} (the kept
+held-out events), \code{null.spectra} (the spectra those variances were read
+with), \code{notes} and \code{settings}. It carries a \code{built.from} attribute
+(fingerprints of the spectra, control file and settings) for
+\code{set.model.part()}.
 }
 \description{
 Fits the per-detector noise model
@@ -166,17 +184,25 @@ Fits the per-detector noise model
 used by \code{unmix.gls()} and \code{unmix.af.gls()} from the single-stained
 controls, and checks it on held-out events.
 
-Run it after \code{get.spectral.variants()}, which supplies the unmixed
-positivity thresholds. The steps:
+Run it after \code{get.spillover.spread()} (or \code{get.spectral.variants()}),
+which supplies the unmixed positivity thresholds. The steps:
 \enumerate{
 \item \strong{Event selection.} Every file is read in full and its scatter core
 and singlets kept (\code{selection = "auto"}): a robust ellipse around the
 densest FSC-A x SSC-A mode, then an FSC-A/FSC-H singlet band. Doublets
 and off-core particles add variance that grows with signal, which the
 fit would otherwise read as shot noise.
-\item \strong{Unstained cells} (the \code{AF} row of the control file, or
-\code{unstained.sample}) are split into training and held-out halves; their
+\item \strong{Unstained cells} are split into training and held-out halves; their
 design is the leading right singular vectors of the training events.
+With \code{unstained.sample = NULL} the control file's \code{AF} row is used;
+without one, or with \code{"auto"}, the candidates are every unstained cell
+sample of the control file (the \code{AF} row, the cell controls' universal
+negatives and \code{Negative} rows of type \code{cells}) and the one with the
+lowest mean raw signal (summed over the detectors, on its selected
+events) is used. When the control file has no unstained cell sample at
+all, the model is fitted from the bead controls alone: the bead
+negatives take the unstained cells' place, cell controls are left out,
+and the model has one class (\code{"beads"}), which cells use too.
 \item \strong{Bead negatives} anchor sigma0 on beads: unstained bead samples
 (\code{Negative} rows of type \code{beads}), the bead controls' universal
 negatives, else unstained beads found inside the bead controls.
@@ -207,20 +233,29 @@ and their noise is truncated there. The model is still fitted;
 Poisson weights with a floor of \code{clamp.floor.pe} photoelectrons
 (\code{"poisson"}) or flat weights (\code{"flat"}), scaled to the held-out
 unstained cells.
+\item \strong{Negatives without AF.} The variance of each fluorophore in the
+held-out unstained cells and in the held-out bead negatives, unmixed
+by OLS (squared normalised MAD): the negative's spread for the
+positivity prior of samples unmixed without AF. Up to \code{n.negatives}
+of those events are kept, so the variances can be read again under
+corrected spectra.
 }
 
-Estimator options, all off by default and intended for validation:
+One sigma0 per particle class (cells and beads, kappa shared) is fitted
+by default (\code{sigma0.by.class = TRUE}; a single class when only one is
+present). Estimator options, off by default and intended for validation:
 \code{bead.af.rows} (bead negatives and bead controls take AF rows of the bead
 negative instead of its mean), \code{laser.split} (one design row per laser),
 \code{per.control.quadratic} (one \verb{c_g mu^2} per control, absorbing
-control-specific spread; used in calibration, not for unmixing),
-\code{sigma0.by.class} (one sigma0 for cells and one for beads, kappa shared)
-and \code{sigma0.fallback = "laser"} (a clamped detector takes the median
-sigma0 of its laser's unflagged detectors instead of the clamp).
+control-specific spread; used in calibration, not for unmixing) and
+\code{sigma0.fallback = "laser"} (a clamped detector takes the median sigma0
+of its laser's unflagged detectors instead of the clamp).
 
-Simplifications: one unstained cell sample is used; bead negatives are
-chosen automatically; lasers come from the cytometer database only, and
-the laser options are skipped when any detector's laser is unknown; bead
-controls without a universal-negative file rediscover their variants
-against their internal negative events.
+Simplifications: the automatic choice of the unstained cell sample reads
+every candidate file; bead negatives are chosen automatically; lasers
+come from the cytometer database only, and the laser options are skipped
+when any detector's laser is unknown; bead controls without a
+universal-negative file rediscover their variants against their internal
+negative events; a fit from bead controls alone scales the clamped-data
+and flat weights to the held-out events of its largest bead negative.
 }
