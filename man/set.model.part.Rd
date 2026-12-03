@@ -10,14 +10,14 @@ set.model.part(model, part, value, name = NULL)
 \item{model}{An \code{autospectral.model}.}
 
 \item{part}{Character, one of \code{"af.profiles"}, \code{"spread"},
-\code{"noise.model"}, \code{"af.bend"}, \code{"variant.terms"}, \code{"settled.spread"},
-\code{"corrections"}.}
+\code{"noise.model"}, \code{"af.priors"}, \code{"af.bend"}, \code{"variant.terms"},
+\code{"settled.spread"}, \code{"corrections"}.}
 
-\item{value}{The part. \code{NULL} removes it (or, for \code{"af.profiles"} with a
-\code{name}, that profile).}
+\item{value}{The part. \code{NULL} removes it (or, for \code{"af.profiles"} and
+\code{"af.priors"} with a \code{name}, that entry).}
 
-\item{name}{Character, the AF profile's name. Required for
-\code{"af.profiles"}.}
+\item{name}{Character, the AF profile's name, or for \code{"af.priors"} the
+file name the prior is used for. Required for those two parts.}
 }
 \value{
 The model with the part set.

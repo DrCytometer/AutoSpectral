@@ -127,21 +127,26 @@
 #'   `spectra`).
 #' @param spectra Fluorophore spectra, fluorophores x detectors.
 #' @param af.spectra AF spectra, mean AF first.
-#' @param unstained.file Character, the file the events came from.
+#' @param unstained.file Character, the file's name.
+#' @param unstained.path Character, the file's full path, or `NA` when the
+#'   events were not read from a file.
 #'
 #' @return A list: `null.var` (3 x fluorophores), `fluorophores`, `spectra`
 #'   (the spectra it was measured with), `fingerprint` (of those spectra),
-#'   `sample` (the unstained subsample) and `unstained.file`.
+#'   `sample` (the unstained subsample), `unstained.file` and
+#'   `unstained.path`.
 #'
 #' @noRd
-.make.af.envelope <- function( unstained.raw, spectra, af.spectra, unstained.file = NA_character_ ) {
+.make.af.envelope <- function( unstained.raw, spectra, af.spectra, unstained.file = NA_character_,
+                               unstained.path = NA_character_ ) {
   raw <- as.matrix( unstained.raw[ , colnames( spectra ), drop = FALSE ] )
   storage.mode( raw ) <- "double"
   raw <- raw[ .subsample.idx( nrow( raw ), .AF.ENVELOPE.SAMPLE.EVENTS, .AF.ENVELOPE.SEED ), , drop = FALSE ]
-  .af.envelope.from.sample( raw, spectra, af.spectra, unstained.file )
+  .af.envelope.from.sample( raw, spectra, af.spectra, unstained.file, unstained.path )
 }
 
-.af.envelope.from.sample <- function( sample, spectra, af.spectra, unstained.file ) {
+.af.envelope.from.sample <- function( sample, spectra, af.spectra, unstained.file,
+                                      unstained.path = NA_character_ ) {
   spectra <- spectra[ rownames( spectra ) != "AF", , drop = FALSE ]
   list(
     null.var       = .af.null.variance( sample, spectra, af.spectra ),
@@ -149,8 +154,15 @@
     spectra        = spectra,
     fingerprint    = .spectra.fingerprint( spectra ),
     sample         = sample,
-    unstained.file = unstained.file
+    unstained.file = unstained.file,
+    unstained.path = unstained.path
   )
+}
+
+# The full path of a file that exists, otherwise NA.
+.existing.path <- function( path ) {
+  if ( is.character( path ) && length( path ) == 1L && !is.na( path ) && file.exists( path ) )
+    normalizePath( path ) else NA_character_
 }
 
 
@@ -174,7 +186,8 @@
   if ( identical( env$fingerprint, .spectra.fingerprint( spectra ) ) ) return( af.spectra )
   sample <- env$sample[ , colnames( spectra ), drop = FALSE ]
   attr( af.spectra, "af.envelope" ) <- .af.envelope.from.sample(
-    sample, spectra, af.spectra[ , colnames( spectra ), drop = FALSE ], env$unstained.file )
+    sample, spectra, af.spectra[ , colnames( spectra ), drop = FALSE ], env$unstained.file,
+    if ( is.null( env$unstained.path ) ) NA_character_ else env$unstained.path )
   af.spectra
 }
 
@@ -216,4 +229,78 @@
   }
   list( null.var = null.var, spread = ss, mean.row = 1L, ceiling = as.numeric( ceiling ),
         saturated.frac = .AF.SATURATED.FRAC )
+}
+
+
+#' @title Add the Negative Envelope to an Existing AF Profile
+#'
+#' @description
+#' Adds the negative envelope that the `"noise"` pipeline's per-cell AF
+#' choice needs to an AF profile extracted without one (for example a CSV
+#' saved by AutoSpectral 1.9.x), from the unstained sample the profile was
+#' extracted from. The AF spectra themselves, and with them the AF Index
+#' numbering, are not changed.
+#'
+#' In plain terms: the envelope records how wide each fluorophore's negative
+#' is on the unstained cells once the mean AF is taken out, as a function of
+#' how much AF a cell has, so the per-cell AF choice can tell a channel that
+#' is only off zero because of AF and noise from one that is stained. It is
+#' measured exactly as `get.af.spectra()` measures it: on the unstained
+#' events left after the same contaminant filter, from a seeded 5,000-event
+#' subsample that is stored with it.
+#'
+#' The maths: see `get.af.spectra()`, argument `envelope`. The first row of
+#' `af.spectra` must be the mean AF spectrum, as `get.af.spectra()` orders
+#' the library.
+#'
+#' @param af.spectra AF spectra matrix (variants x detectors), or the path of
+#'   a CSV file saved by `get.af.spectra()`.
+#' @param unstained.sample Path of the unstained FCS file the profile was
+#'   extracted from.
+#' @param spectra Fluorophore spectra, fluorophores x detectors.
+#' @param remove.contaminants Logical, apply `get.af.spectra()`'s contaminant
+#'   filter before measuring. Default `TRUE`; use the setting the profile was
+#'   extracted with.
+#' @param contaminant.threshold Numeric, the filter's cosine similarity
+#'   threshold. Default `0.99`.
+#' @param verbose Logical. Default `TRUE`.
+#'
+#' @return `af.spectra` with an `"af.envelope"` attribute and a
+#'   `"built.from"` record, ready for `set.model.part()`.
+#'
+#' @seealso [get.af.spectra()], [unmix.per.cell.af()]
+#'
+#' @export
+
+add.af.envelope <- function( af.spectra, unstained.sample, spectra, remove.contaminants = TRUE,
+                             contaminant.threshold = 0.99, verbose = TRUE ) {
+
+  if ( is.character( af.spectra ) )
+    af.spectra <- as.matrix( utils::read.csv( af.spectra, row.names = 1, check.names = FALSE ) )
+  if ( !file.exists( unstained.sample ) ) stop( "File not found: ", unstained.sample, call. = FALSE )
+  spectra <- spectra[ rownames( spectra ) != "AF", , drop = FALSE ]
+  missing <- setdiff( colnames( spectra ), colnames( af.spectra ) )
+  if ( length( missing ) )
+    stop( "af.spectra lacks the detectors of spectra: ", paste( missing, collapse = ", " ), ".",
+          call. = FALSE )
+
+  raw <- readFCS( unstained.sample, columns = colnames( spectra ) )
+  if ( remove.contaminants ) {
+    keep <- .filter.contaminant.events( sweep( raw, 2, colMeans( raw ), "-" ), spectra,
+                                        contaminant.threshold )
+    if ( verbose && any( !keep ) )
+      message( sum( !keep ), " event(s) removed by the contaminant filter." )
+    raw <- raw[ keep, , drop = FALSE ]
+  }
+
+  af <- af.spectra[ , colnames( spectra ), drop = FALSE ]
+  attr( af, "af.envelope" ) <- .make.af.envelope( raw, spectra, af, basename( unstained.sample ),
+                                                  .existing.path( unstained.sample ) )
+  attr( af, "built.from" ) <- .built.from(
+    spectra, step = "add.af.envelope()",
+    settings = list( unstained = basename( unstained.sample ), remove.contaminants = remove.contaminants,
+                     contaminant.threshold = contaminant.threshold ) )
+  if ( verbose ) message( "Negative envelope measured on ", min( nrow( raw ), .AF.ENVELOPE.SAMPLE.EVENTS ),
+                          " events of ", basename( unstained.sample ), "." )
+  af
 }

@@ -41,6 +41,15 @@ random subsample) in bounded blocks.
   on their other detectors.
   - `fit.af.prior()`: the per-sample prior of the noise-aware AF abundance,
   fitted on a seeded 20,000-event subsample read with `readFCS( rows = )`.
+  - `set.model.af.priors()`: fits the AF priors of a model's files, or of the
+  files given, and holds them in the model's new `af.priors` part, keyed by
+  file name. A stored prior is used again while its file, AF profile,
+  spillover spread and noise model are unchanged. A file with too few usable
+  events takes the prior of the unstained sample its AF profile was
+  extracted from, whose path the envelope now stores.
+  - `add.af.envelope()`: adds the envelope to an AF profile extracted without
+  one (for example a CSV saved by 1.9.x) from its unstained sample, without
+  changing the AF spectra.
 
 ## Changes
 

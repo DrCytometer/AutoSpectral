@@ -44,8 +44,12 @@ the file name.}
 A list of class \code{autospectral.af.prior} (\code{intercept}, \code{slope},
 \code{tau2}, \code{delta}, \code{tau2.broad}, \code{pi.broad}, \code{choice.shrinkage},
 \code{k.typical}, \code{log.ssc.median}, \code{n.events}, \code{ssc.channel}, \code{particle},
-\code{af.profile}, \code{source}) with a \code{built.from} record, or \code{NULL} with a
-warning when the file has fewer than \code{min.events} usable events.
+\code{af.profile}, \code{source}, \code{file}, \code{inputs}) with a \code{built.from} record, or
+\code{NULL} with a warning when the file has fewer than \code{min.events} usable
+events. \code{inputs} fingerprints what the prior depends on (the file's size
+and time, the AF profile and its envelope, the spillover spread, the
+noise model of the particle class and the detector ceiling), so a stored
+prior can be checked before it is used again (\code{set.model.af.priors()}).
 }
 \description{
 Fits, once per sample, what the noise-aware AF abundance of
@@ -96,5 +100,5 @@ a sample unmixed with corrected spectra uses the prior fitted with the
 base spectra.
 }
 \seealso{
-\code{\link[=unmix.per.cell.af]{unmix.per.cell.af()}}
+\code{\link[=unmix.per.cell.af]{unmix.per.cell.af()}}, \code{\link[=set.model.af.priors]{set.model.af.priors()}}
 }

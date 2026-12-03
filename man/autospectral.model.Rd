@@ -32,7 +32,8 @@ recorded.}
 \value{
 A list of class \code{autospectral.model}: \code{spectra}, \code{detectors},
 \code{cytometer}, \code{fingerprint} (of the spectra), \code{created}, \code{version} and
-one element per part (\code{af.profiles}, \code{spread}, \code{noise.model}, \code{af.bend},
+one element per part (\code{af.profiles}, \code{spread}, \code{noise.model},
+\code{af.priors} (per-file AF priors, see \code{set.model.af.priors()}), \code{af.bend},
 \code{variant.terms}, \code{settled.spread}, \code{corrections}; \code{NULL} until set) and
 \code{samples}.
 }

@@ -970,7 +970,8 @@ get.af.spectra <- function(
   if ( envelope ) {
     if ( verbose ) message( "Measuring the negative envelope of the AF profile" )
     attr( af.spectra, "af.envelope" ) <- .make.af.envelope(
-      unstained.exprs, spectra, af.spectra, unstained.file = file.name )
+      unstained.exprs, spectra, af.spectra, unstained.file = file.name,
+      unstained.path = .existing.path( unstained.sample ) )
     attr( af.spectra, "built.from" ) <- .built.from(
       spectra, step = "get.af.spectra()",
       settings = list( unstained = file.name, som.dim = som.dim, dist = dist,

@@ -80,10 +80,14 @@
 #' @return A list of class `autospectral.af.prior` (`intercept`, `slope`,
 #'   `tau2`, `delta`, `tau2.broad`, `pi.broad`, `choice.shrinkage`,
 #'   `k.typical`, `log.ssc.median`, `n.events`, `ssc.channel`, `particle`,
-#'   `af.profile`, `source`) with a `built.from` record, or `NULL` with a
-#'   warning when the file has fewer than `min.events` usable events.
+#'   `af.profile`, `source`, `file`, `inputs`) with a `built.from` record, or
+#'   `NULL` with a warning when the file has fewer than `min.events` usable
+#'   events. `inputs` fingerprints what the prior depends on (the file's size
+#'   and time, the AF profile and its envelope, the spillover spread, the
+#'   noise model of the particle class and the detector ceiling), so a stored
+#'   prior can be checked before it is used again (`set.model.af.priors()`).
 #'
-#' @seealso [unmix.per.cell.af()]
+#' @seealso [unmix.per.cell.af()], [set.model.af.priors()]
 #'
 #' @export
 
@@ -133,7 +137,9 @@ fit.af.prior <- function(
     ssc.channel = ssc,
     particle    = particle,
     af.profile  = lib$profile.name,
-    source      = basename( fcs.file ) ) )
+    source      = basename( fcs.file ),
+    file        = normalizePath( fcs.file ),
+    inputs      = .af.prior.inputs( fcs.file, lib, noise, ceiling ) ) )
   class( prior ) <- "autospectral.af.prior"
 
   info <- file.info( fcs.file )
@@ -164,6 +170,119 @@ print.autospectral.af.prior <- function( x, ... ) {
   cat( sprintf( "  typical AF %.1f, choice shrinkage %.2f, SSC channel %s\n", x$k.typical,
                 x$choice.shrinkage, x$ssc.channel ) )
   invisible( x )
+}
+
+
+#' @title Fit or Refresh the AF Priors Held in a Model
+#'
+#' @description
+#' Makes sure the model holds a current AF prior (see `fit.af.prior()`) for
+#' each file, fitting the ones that are missing or no longer match what they
+#' were fitted from (the file, its AF profile and envelope, the spillover
+#' spread or the noise model changed). Priors are held in the model's
+#' `af.priors` part, keyed by file name.
+#'
+#' A file with too few usable events (for example a small sample, or one
+#' that is mostly saturated) takes the prior of the unstained sample its AF
+#' profile was extracted from, fitted with the same AF profile, as
+#' Honeychrome does. That needs the unstained file's path, which
+#' `get.af.spectra()` and `add.af.envelope()` store with the envelope. Without
+#' either, the file has no prior and its AF abundance is clamped.
+#'
+#' @param model An `autospectral.model` with AF profiles, spillover spread
+#'   and noise model.
+#' @param asp The AutoSpectral parameter list.
+#' @param files Character, FCS file paths. Default: every cell file in the
+#'   model's sample table with a named AF profile (files set to `"auto"` are
+#'   skipped until their profile is chosen; bead files and files without AF
+#'   have no prior).
+#' @param af.profile Character, the AF profile for `files` not listed in the
+#'   sample table. Default: the model's only profile.
+#' @param refit Logical, fit every prior again. Default `FALSE`.
+#' @param verbose Logical. Default `TRUE`.
+#'
+#' @return The model with its `af.priors` part updated. Each entry is named by
+#'   the file it is used for; an entry taken from the unstained sample keeps
+#'   that sample in its `source`.
+#'
+#' @seealso [fit.af.prior()], [define.sample.table()]
+#'
+#' @export
+
+set.model.af.priors <- function( model, asp, files = NULL, af.profile = NULL, refit = FALSE,
+                                 verbose = TRUE ) {
+
+  .check.model.class( model )
+  s <- model$samples
+  if ( is.null( files ) ) {
+    if ( is.null( s ) )
+      stop( "Give `files`, or add a sample table with set.model.samples().", call. = FALSE )
+    use <- s$particle == "cells" & !is.na( s$af.profile ) & s$af.profile != "auto"
+    if ( verbose && any( s$af.profile %in% "auto" ) )
+      message( sum( s$af.profile %in% "auto" ), " file(s) with AF profile \"auto\" skipped." )
+    files <- s$file[ use ]
+  }
+
+  for ( f in files ) {
+    hit <- if ( is.null( s ) ) NA else match( basename( f ), basename( s$file ) )
+    profile <- if ( !is.na( hit ) ) s$af.profile[ hit ] else af.profile
+    if ( !is.na( hit ) && ( is.na( profile ) || profile == "auto" ) ) next
+    prior <- .model.af.prior( model, f, profile, asp, refit, verbose )
+    model$af.priors[[ basename( f ) ]] <- prior
+  }
+  model
+}
+
+# The model's current prior for a file, fitted (or taken from the AF
+# profile's unstained sample) when it is missing or stale; NULL when none
+# can be had.
+.model.af.prior <- function( model, fcs.file, af.profile, asp, refit = FALSE, verbose = TRUE ) {
+  lib <- .model.af.library( model, af.profile, asp )
+  key <- basename( fcs.file )
+  stored <- model$af.priors[[ key ]]
+  if ( !refit && .af.prior.current( stored, model, lib, asp ) ) return( stored )
+
+  prior <- suppressWarnings( fit.af.prior( fcs.file, model, lib$profile.name, asp, verbose = verbose ) )
+  if ( !is.null( prior ) ) return( prior )
+
+  env <- attr( model$af.profiles[[ lib$profile.name ]], "af.envelope" )
+  ref <- if ( is.null( env$unstained.path ) ) NA_character_ else env$unstained.path
+  if ( is.na( ref ) || !file.exists( ref ) ) {
+    warning( key, ": too few usable events and the AF profile's unstained sample cannot be found; ",
+             "its AF abundance will be clamped. Store the unstained sample's path with add.af.envelope().",
+             call. = FALSE )
+    return( NULL )
+  }
+  ref.stored <- model$af.priors[[ basename( ref ) ]]
+  if ( !refit && .af.prior.current( ref.stored, model, lib, asp ) ) prior <- ref.stored else
+    prior <- fit.af.prior( ref, model, lib$profile.name, asp, particle = "cells", verbose = verbose )
+  if ( verbose && !is.null( prior ) )
+    message( key, ": too few usable events; using the AF prior of ", basename( ref ), "." )
+  prior
+}
+
+# Whether a stored prior still matches what it would be fitted from now.
+.af.prior.current <- function( prior, model, lib, asp ) {
+  if ( is.null( prior ) || !inherits( prior, "autospectral.af.prior" ) ) return( FALSE )
+  stamp <- attr( prior, "built.from" )
+  if ( is.null( stamp ) || !identical( stamp$spectra, model$fingerprint$spectra ) ) return( FALSE )
+  if ( !identical( prior$af.profile, lib$profile.name ) || is.null( prior$file ) ||
+       !file.exists( prior$file ) ) return( FALSE )
+  noise <- .af.noise.arrays( model$noise.model, prior$particle, model$detectors )
+  ceiling <- if ( is.null( asp$expr.data.max ) ) Inf else asp$expr.data.max
+  identical( prior$inputs, .af.prior.inputs( prior$file, lib, noise, ceiling ) )
+}
+
+# Fingerprint of everything a prior depends on besides the spectra.
+.af.prior.inputs <- function( fcs.file, lib, noise, ceiling ) {
+  info <- file.info( fcs.file )
+  .object.fingerprint( list(
+    size    = info$size,
+    mtime   = format( info$mtime, "%Y-%m-%d %H:%M:%OS3" ),
+    profile = lib$profile.fingerprint,
+    spread  = if ( is.null( lib$envelope$spread ) ) NULL else .object.fingerprint( lib$envelope$spread ),
+    noise   = .object.fingerprint( noise ),
+    ceiling = ceiling ) )
 }
 
 

@@ -6,6 +6,7 @@
   af.profiles    = "get.af.spectra()",
   spread         = "get.spillover.spread()",
   noise.model    = "estimate.noise.model()",
+  af.priors      = "set.model.af.priors()",
   af.bend        = "the AF shape bend step",
   variant.terms  = "the variant term step",
   settled.spread = "the settled spread step",
@@ -43,7 +44,8 @@
 #'
 #' @return A list of class `autospectral.model`: `spectra`, `detectors`,
 #'   `cytometer`, `fingerprint` (of the spectra), `created`, `version` and
-#'   one element per part (`af.profiles`, `spread`, `noise.model`, `af.bend`,
+#'   one element per part (`af.profiles`, `spread`, `noise.model`,
+#'   `af.priors` (per-file AF priors, see `set.model.af.priors()`), `af.bend`,
 #'   `variant.terms`, `settled.spread`, `corrections`; `NULL` until set) and
 #'   `samples`.
 #'
@@ -104,12 +106,12 @@ autospectral.model <- function( spectra, asp = NULL, af.profiles = NULL,
 #'
 #' @param model An `autospectral.model`.
 #' @param part Character, one of `"af.profiles"`, `"spread"`,
-#'   `"noise.model"`, `"af.bend"`, `"variant.terms"`, `"settled.spread"`,
-#'   `"corrections"`.
-#' @param value The part. `NULL` removes it (or, for `"af.profiles"` with a
-#'   `name`, that profile).
-#' @param name Character, the AF profile's name. Required for
-#'   `"af.profiles"`.
+#'   `"noise.model"`, `"af.priors"`, `"af.bend"`, `"variant.terms"`,
+#'   `"settled.spread"`, `"corrections"`.
+#' @param value The part. `NULL` removes it (or, for `"af.profiles"` and
+#'   `"af.priors"` with a `name`, that entry).
+#' @param name Character, the AF profile's name, or for `"af.priors"` the
+#'   file name the prior is used for. Required for those two parts.
 #'
 #' @return The model with the part set.
 #'
@@ -150,6 +152,23 @@ set.model.part <- function( model, part, value, name = NULL ) {
       value <- .refresh.af.envelope( value, model$spectra )
     }
     model$af.profiles[[ name ]] <- value
+    return( model )
+  }
+
+  if ( part == "af.priors" ) {
+    if ( is.null( name ) || !nzchar( name ) )
+      stop( "An AF prior needs a `name`, the file it is used for.", call. = FALSE )
+    if ( is.null( model$af.priors ) ) model$af.priors <- list()
+    if ( is.null( value ) ) {
+      model$af.priors[[ basename( name ) ]] <- NULL
+      return( model )
+    }
+    if ( !inherits( value, "autospectral.af.prior" ) )
+      stop( "An AF prior must come from fit.af.prior().", call. = FALSE )
+    if ( !identical( attr( value, "built.from" )$spectra, model$fingerprint$spectra ) )
+      stop( "The AF prior of ", basename( name ), " was fitted with other spectra than the model's. ",
+            "Run set.model.af.priors() again.", call. = FALSE )
+    model$af.priors[[ basename( name ) ]] <- value
     return( model )
   }
 
@@ -217,11 +236,17 @@ check.autospectral.model <- function( model, spectra = NULL, parts = NULL,
 
   report <- lapply( names( .MODEL.PARTS ), function( p ) {
     value <- model[[ p ]]
-    if ( is.null( value ) || ( p == "af.profiles" && length( value ) == 0L ) )
+    if ( is.null( value ) || ( p %in% c( "af.profiles", "af.priors" ) && length( value ) == 0L ) )
       return( data.frame( part = p, status = "absent", step = .MODEL.PARTS[[ p ]],
                           built = NA_character_, stringsAsFactors = FALSE ) )
     if ( p == "af.profiles" ) {
       ok <- vapply( value, function( v ) identical( colnames( v ), model$detectors ), logical( 1 ) )
+      return( data.frame( part = p, status = if ( all( ok ) ) "ok" else "stale",
+                          step = .MODEL.PARTS[[ p ]], built = NA_character_,
+                          stringsAsFactors = FALSE ) )
+    }
+    if ( p == "af.priors" ) {
+      ok <- vapply( value, function( v ) identical( attr( v, "built.from" )$spectra, current ), logical( 1 ) )
       return( data.frame( part = p, status = if ( all( ok ) ) "ok" else "stale",
                           step = .MODEL.PARTS[[ p ]], built = NA_character_,
                           stringsAsFactors = FALSE ) )
@@ -369,7 +394,8 @@ print.autospectral.model <- function( x, ... ) {
   for ( i in seq_len( nrow( report ) ) ) {
     p <- report$part[ i ]
     extra <- if ( p == "af.profiles" && n.prof ) paste0( " (", n.prof, ": ",
-                 paste( names( x$af.profiles ), collapse = ", " ), ")" ) else ""
+                 paste( names( x$af.profiles ), collapse = ", " ), ")" ) else
+      if ( p == "af.priors" && length( x$af.priors ) ) paste0( " (", length( x$af.priors ), " files)" ) else ""
     cat( sprintf( "  %-15s %s%s\n", p, report$status[ i ], extra ) )
   }
   cat( sprintf( "  %-15s %s\n", "samples",
