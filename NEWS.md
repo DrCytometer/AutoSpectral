@@ -38,7 +38,9 @@ random subsample) in bounded blocks.
   AF choice (fluorophores a cell is clearly positive for, judged against the
   envelope and the spillover spread, count less when choosing its AF), the
   noise-aware AF abundance, and a refit of events with saturated detectors
-  on their other detectors.
+  on their other detectors. With `use.rcpp = TRUE` the per-cell work runs in
+  AutoSpectralRcpp (`unmix.per.cell.af.fast()`, OpenMP, `threads`), with the
+  same results; off by default until checked on real panels.
   - `fit.af.prior()`: the per-sample prior of the noise-aware AF abundance,
   fitted on a seeded 20,000-event subsample read with `readFCS( rows = )`.
   - `set.model.af.priors()`: fits the AF priors of a model's files, or of the

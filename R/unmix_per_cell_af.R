@@ -74,7 +74,14 @@
 #'   score.
 #' @param handle.saturation Logical, refit events with saturated detectors.
 #'   Default `TRUE`.
-#' @param chunk.size Integer, events per block. Default `50000`.
+#' @param chunk.size Integer, events per block of the R code. Default
+#'   `50000`.
+#' @param use.rcpp Logical, run the per-cell work in AutoSpectralRcpp
+#'   (`unmix.per.cell.af.fast()`, OpenMP). Default `FALSE`. The results equal
+#'   the R code to rounding; without a version of AutoSpectralRcpp that has
+#'   it, the R code runs, with a warning.
+#' @param threads Integer, OpenMP threads for `use.rcpp = TRUE`. Default
+#'   `asp$worker.process.n` when set, otherwise `1`.
 #'
 #' @return Numeric matrix, events x (fluorophores, `"AF"`, `"AF Index"`),
 #'   as `unmix.autospectral()` returns: AF-corrected OLS abundances, the AF
@@ -95,12 +102,15 @@ unmix.per.cell.af <- function(
     abundance         = c( "noise.aware", "clamped" ),
     positivity        = TRUE,
     handle.saturation = TRUE,
-    chunk.size        = 50000L
+    chunk.size        = 50000L,
+    use.rcpp          = FALSE,
+    threads           = NULL
 ) {
 
   .check.model.class( model )
   particle  <- match.arg( particle )
   abundance <- match.arg( abundance )
+  fast <- .per.cell.af.engine( use.rcpp, threads, asp )
 
   lib <- .model.af.library( model, af.profile, asp, positivity )
   raw <- .model.raw( raw.data, model )
@@ -119,7 +129,7 @@ unmix.per.cell.af <- function(
     }
   }
 
-  res <- .per.cell.af( raw, lib, posterior, log.ssc, handle.saturation, chunk.size )
+  res <- .per.cell.af( raw, lib, posterior, log.ssc, handle.saturation, chunk.size, fast )
 
   out <- cbind( res$fluorophores, AF = res$af, `AF Index` = res$af.index )
   colnames( out ) <- c( rownames( model$spectra ), "AF", "AF Index" )
@@ -208,6 +218,21 @@ unmix.per.cell.af <- function(
   raw <- as.matrix( raw.data[ , model$detectors, drop = FALSE ] )
   storage.mode( raw ) <- "double"
   raw
+}
+
+# The compiled engine and its thread count, or NULL for the R code.
+.per.cell.af.engine <- function( use.rcpp, threads, asp ) {
+  if ( !isTRUE( use.rcpp ) ) return( NULL )
+  if ( !requireNamespace( "AutoSpectralRcpp", quietly = TRUE ) ||
+       !"unmix.per.cell.af.fast" %in% getNamespaceExports( "AutoSpectralRcpp" ) ) {
+    warning( "This version of AutoSpectralRcpp has no unmix.per.cell.af.fast(); the R code is used. ",
+             "Install AutoSpectralRcpp 2.0.0 or later.", call. = FALSE )
+    return( NULL )
+  }
+  if ( is.null( threads ) ) threads <- asp$worker.process.n
+  if ( is.null( threads ) || !is.finite( threads ) ) threads <- 1L
+  if ( threads == 0 ) threads <- parallelly::availableCores()
+  list( threads = as.integer( max( threads, 1L ) ) )
 }
 
 
@@ -307,7 +332,13 @@ unmix.per.cell.af <- function(
 #'
 #' @noRd
 .per.cell.af <- function( raw, lib, posterior = NULL, log.ssc = NULL, handle.saturation = TRUE,
-                          chunk.size = 50000L ) {
+                          chunk.size = 50000L, fast = NULL ) {
+  if ( !is.null( fast ) ) {
+    out <- AutoSpectralRcpp::unmix.per.cell.af.fast( raw, lib, posterior, log.ssc, threads = fast$threads )
+    if ( handle.saturation && !is.null( lib$envelope ) && is.finite( lib$envelope$ceiling ) )
+      out <- .refit.saturated( raw, lib, out, posterior, log.ssc, fast )
+    return( out )
+  }
   n <- nrow( raw )
   fluor.n <- nrow( lib$spectra )
   fluor <- matrix( 0, n, fluor.n, dimnames = list( NULL, rownames( lib$spectra ) ) )
@@ -352,7 +383,7 @@ unmix.per.cell.af <- function(
 #' unidentifiable keeps its first result.
 #'
 #' @noRd
-.refit.saturated <- function( raw, lib, out, posterior, log.ssc ) {
+.refit.saturated <- function( raw, lib, out, posterior, log.ssc, fast = NULL ) {
   env <- lib$envelope
   saturated <- raw >= env$saturated.frac * env$ceiling
   any.sat <- which( rowSums( saturated ) > 0 )
@@ -365,7 +396,8 @@ unmix.per.cell.af <- function(
     sub <- .af.library( lib$spectra[ , keep, drop = FALSE ], lib$af[ , keep, drop = FALSE ], env )
     sub.post <- if ( is.null( posterior ) ) NULL else .af.posterior.subset( posterior, keep )
     res <- .per.cell.af( raw[ rows, keep, drop = FALSE ], sub, sub.post,
-                         if ( is.null( log.ssc ) ) NULL else log.ssc[ rows ], handle.saturation = FALSE )
+                         if ( is.null( log.ssc ) ) NULL else log.ssc[ rows ], handle.saturation = FALSE,
+                         fast = fast )
     out$fluorophores[ rows, ] <- res$fluorophores
     out$af[ rows ] <- res$af
     out$af.index[ rows ] <- res$af.index

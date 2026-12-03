@@ -15,7 +15,9 @@ unmix.per.cell.af(
   abundance = c("noise.aware", "clamped"),
   positivity = TRUE,
   handle.saturation = TRUE,
-  chunk.size = 50000L
+  chunk.size = 50000L,
+  use.rcpp = FALSE,
+  threads = NULL
 )
 }
 \arguments{
@@ -52,7 +54,16 @@ score.}
 \item{handle.saturation}{Logical, refit events with saturated detectors.
 Default \code{TRUE}.}
 
-\item{chunk.size}{Integer, events per block. Default \code{50000}.}
+\item{chunk.size}{Integer, events per block of the R code. Default
+\code{50000}.}
+
+\item{use.rcpp}{Logical, run the per-cell work in AutoSpectralRcpp
+(\code{unmix.per.cell.af.fast()}, OpenMP). Default \code{FALSE}. The results equal
+the R code to rounding; without a version of AutoSpectralRcpp that has
+it, the R code runs, with a warning.}
+
+\item{threads}{Integer, OpenMP threads for \code{use.rcpp = TRUE}. Default
+\code{asp$worker.process.n} when set, otherwise \code{1}.}
 }
 \value{
 Numeric matrix, events x (fluorophores, \code{"AF"}, \code{"AF Index"}),
