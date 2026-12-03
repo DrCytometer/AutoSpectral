@@ -4,6 +4,9 @@
 # Honeychrome's variant_terms.py.
 #
 # Simplifications of this version:
+#   * Each control, universal negative and unstained sample is read whole
+#     (unsaturated events); Honeychrome reads the events inside the base gate
+#     (Singlets, else Cells), and the negatives inside "Neg Unstained".
 #   * Events are read and ordered with R's random number generator, so the
 #     halves and subsamples are not the ones Honeychrome draws.
 #   * The AF row of the cell design is the first (mean) row of the AF profile
@@ -92,18 +95,18 @@
 #'
 #' @param model An `autospectral.model` with the spectra and the noise
 #'   model (and AF profiles, for the AF row of cell controls).
-#' @param flow.control The list from `define.flow.control()`: the gated
-#'   events of every control, its control type and universal negative.
+#' @param control.dir Character, folder of the control FCS files.
+#' @param control.def.file Character, the control definition CSV: each
+#'   fluorophore's control, its control type and universal negative.
 #' @param asp The AutoSpectral parameter list (`asp$expr.data.max`).
-#' @param control.dir Character, folder of the control FCS files: a
-#'   universal negative or unstained sample that is not in `flow.control`
-#'   is read from there. Default `NULL`.
-#' @param max.events Integer, most events read per control. Default `40000`.
+#' @param max.events Integer, most events read per control, negative and
+#'   unstained sample (unsaturated, a random subsample of the whole file).
+#'   Default `40000`.
 #' @param seed Integer, seed of the event order. Default `0`.
 #' @param verbose Logical. Default `TRUE`.
 #'
 #' @return A list of class `autospectral.variant.terms`: `dyes` (data
-#'   frame per fluorophore: `fluorophore`, `sample`, `particle`, `events`,
+#'   frame per fluorophore: `fluorophore`, `file`, `particle`, `events`,
 #'   `shapes`, `dye.q99`, `rho.q99`, `term`, `reason`), `terms` (named by
 #'   fluorophore: `shapes` (L x detectors), `var`, `threshold`, `ramp`),
 #'   `shared.removed`, `inputs` and `controls.fingerprint`, with a
@@ -115,9 +118,9 @@
 
 learn.variant.terms <- function(
     model,
-    flow.control,
+    control.dir,
+    control.def.file,
     asp,
-    control.dir = NULL,
     max.events  = .TERMS.MAX.EVENTS,
     seed        = 0L,
     verbose     = TRUE
@@ -138,22 +141,24 @@ learn.variant.terms <- function(
   cell.design <- if ( is.null( af.row ) ) spectra else rbind( spectra, AF = af.row )
 
   set.seed( seed )
-  unstained.name <- if ( is.null( model$noise.model$unstained ) || is.na( model$noise.model$unstained ) )
-    NA_character_ else basename( model$noise.model$unstained )
+  unstained <- model$noise.model$unstained
+  if ( is.null( unstained ) ) unstained <- NA_character_
   negatives <- list()
   negative <- function( name ) {
     key <- if ( is.na( name ) ) ".unstained" else name
     if ( is.null( negatives[[ key ]] ) ) {
-      file <- if ( is.na( name ) ) unstained.name else name
-      y0 <- if ( is.na( file ) ) NULL else .terms.sample.events( file, flow.control, model, control.dir )
-      if ( !is.null( y0 ) && nrow( y0 ) > max.events ) y0 <- y0[ sort( sample.int( nrow( y0 ), max.events ) ), , drop = FALSE ]
+      path <- if ( is.na( name ) ) unstained else file.path( control.dir, name )
+      if ( !is.na( path ) && !file.exists( path ) ) path <- file.path( control.dir, basename( path ) )
+      y0 <- if ( is.na( path ) || !file.exists( path ) ) NULL else
+        .terms.read.file( path, model, Inf, max.events, shuffle = FALSE, unsaturated = FALSE )
       negatives[[ key ]] <<- if ( is.null( y0 ) ) FALSE else y0
     }
     if ( isFALSE( negatives[[ key ]] ) ) NULL else negatives[[ key ]]
   }
 
-  controls <- .terms.controls( model, flow.control )
-  dyes <- data.frame( fluorophore = controls$fluorophore, sample = controls$sample, particle = controls$particle,
+  controls <- .control.file.controls( model, control.dir, control.def.file, asp, verbose,
+                                      caller = "learn.variant.terms()" )
+  dyes <- data.frame( fluorophore = controls$fluorophore, file = controls$file, particle = controls$particle,
                       events = 0L, shapes = 0L, dye.q99 = 0, rho.q99 = 0, term = FALSE, reason = "",
                       stringsAsFactors = FALSE )
   terms <- list()
@@ -162,7 +167,7 @@ learn.variant.terms <- function(
     rec <- controls[ i, ]
     f <- rec$fluor.idx
     if ( verbose ) message( "Variant terms: ", rec$fluorophore, " (", i, "/", nrow( controls ), ")" )
-    y <- .terms.read.control( rec$sample, flow.control, model, ceiling, max.events )
+    y <- .terms.read.file( file.path( control.dir, rec$file ), model, ceiling, max.events )
     y0 <- negative( rec$negative )
     if ( is.null( y ) || is.null( y0 ) || nrow( y0 ) < 2L ) {
       dyes$reason[ i ] <- if ( is.null( y ) ) "no events" else "no negative"
@@ -221,9 +226,9 @@ learn.variant.terms <- function(
   for ( nm in names( terms ) ) colnames( terms[[ nm ]]$shapes ) <- model$detectors
 
   out <- list( dyes = dyes, terms = terms, shared.removed = shared.removed,
-               inputs = .terms.inputs( model ), controls.fingerprint = .settle.control.fingerprint( flow.control ) )
+               inputs = .terms.inputs( model ), controls.fingerprint = .file.fingerprint( control.def.file ) )
   class( out ) <- "autospectral.variant.terms"
-  attr( out, "built.from" ) <- .built.from( spectra, step = "set.model.variant.terms()",
+  attr( out, "built.from" ) <- .built.from( spectra, control.def.file, step = "set.model.variant.terms()",
                                             settings = list( max.events = max.events, seed = seed ) )
   if ( verbose ) message( length( terms ), " of ", nrow( dyes ), " fluorophore(s) have a variant term." )
   out
@@ -245,7 +250,7 @@ print.autospectral.variant.terms <- function( x, ... ) {
 #' Runs `learn.variant.terms()` and stores the result in the model's
 #' `variant.terms` part, for `unmix.m2pg( use.variants = TRUE )`. Stored
 #' terms are kept while the noise model, the AF row they were learnt with
-#' and the controls are unchanged; otherwise the model stops using them
+#' and the control file are unchanged; otherwise the model stops using them
 #' (with a warning) until this function is run again.
 #'
 #' @inheritParams learn.variant.terms
@@ -259,17 +264,17 @@ print.autospectral.variant.terms <- function( x, ... ) {
 #'
 #' @export
 
-set.model.variant.terms <- function( model, flow.control, asp, control.dir = NULL, refit = FALSE,
+set.model.variant.terms <- function( model, control.dir, control.def.file, asp, refit = FALSE,
                                      verbose = TRUE, ... ) {
   .check.model.class( model )
   stored <- model$variant.terms
   if ( !refit && !is.null( stored ) && identical( stored$inputs, .terms.inputs( model ) ) &&
-       identical( stored$controls.fingerprint, .settle.control.fingerprint( flow.control ) ) ) {
+       identical( stored$controls.fingerprint, .file.fingerprint( control.def.file ) ) ) {
     if ( verbose ) message( "The stored variant terms are current." )
     return( model )
   }
   set.model.part( model, "variant.terms",
-                  learn.variant.terms( model, flow.control, asp, control.dir, verbose = verbose, ... ) )
+                  learn.variant.terms( model, control.dir, control.def.file, asp, verbose = verbose, ... ) )
 }
 
 
@@ -330,49 +335,19 @@ set.model.variant.terms <- function( model, flow.control, asp, control.dir = NUL
 # Controls and events
 # ---------------------------------------------------------------------------
 
-# One control per fluorophore of the model: sample, particle class and
-# universal negative (NA without a valid one).
-.terms.controls <- function( model, flow.control ) {
-  fluors <- rownames( model$spectra )
-  fc.fluor <- as.character( flow.control$fluorophore )
-  rows <- lapply( fluors, function( f ) {
-    hit <- which( fc.fluor == f )
-    if ( !length( hit ) ) return( NULL )
-    i <- hit[ 1 ]
-    neg <- as.character( flow.control$universal.negative[ i ] )
-    data.frame( fluorophore = f, fluor.idx = match( f, fluors ), sample = as.character( flow.control$sample[ i ] ),
-                particle = if ( grepl( "bead", flow.control$control.type[ i ], ignore.case = TRUE ) ) "beads" else "cells",
-                negative = if ( !is.na( neg ) && grepl( "\\.fcs$", neg, ignore.case = TRUE ) ) neg else NA_character_,
-                stringsAsFactors = FALSE )
-  } )
-  rows <- rows[ !vapply( rows, is.null, logical( 1 ) ) ]
-  if ( !length( rows ) ) stop( "No control in flow.control matches the model's fluorophores.", call. = FALSE )
-  do.call( rbind, rows )
-}
-
-# Up to max.events unsaturated events of a control, in a random order.
-.terms.read.control <- function( sample, flow.control, model, ceiling, max.events ) {
-  idx <- which( flow.control$event.sample == sample )
-  if ( !length( idx ) ) return( NULL )
-  y <- .model.raw( flow.control$expr.data[ idx, , drop = FALSE ], model )
-  top <- max( if ( is.finite( ceiling ) ) ceiling else 0, max( y ) )
-  y <- y[ rowSums( y >= .TERMS.SATURATED.FRAC * top ) == 0, , drop = FALSE ]
+# Up to max.events events of an FCS file (a random subsample when it holds
+# more), without saturated events unless unsaturated is FALSE (negatives),
+# in a random order unless shuffle is FALSE.
+.terms.read.file <- function( path, model, ceiling, max.events, shuffle = TRUE, unsaturated = TRUE ) {
+  if ( !file.exists( path ) ) return( NULL )
+  y <- .model.raw( readFCS( path, columns = model$detectors ), model )
+  if ( unsaturated ) {
+    top <- max( if ( is.finite( ceiling ) ) ceiling else 0, max( y ) )
+    y <- y[ rowSums( y >= .TERMS.SATURATED.FRAC * top ) == 0, , drop = FALSE ]
+  }
   if ( nrow( y ) > max.events ) y <- y[ sort( sample.int( nrow( y ), max.events ) ), , drop = FALSE ]
   if ( !nrow( y ) ) return( NULL )
-  y[ sample.int( nrow( y ) ), , drop = FALSE ]
-}
-
-# A negative or unstained sample's events: its gated events in flow.control
-# when it is a control there, else the whole file from control.dir.
-.terms.sample.events <- function( file, flow.control, model, control.dir ) {
-  hit <- which( tolower( basename( as.character( flow.control$filename ) ) ) == tolower( basename( file ) ) )
-  if ( length( hit ) ) {
-    idx <- which( flow.control$event.sample == flow.control$sample[ hit[ 1 ] ] )
-    if ( length( idx ) ) return( .model.raw( flow.control$expr.data[ idx, , drop = FALSE ], model ) )
-  }
-  path <- if ( is.null( control.dir ) ) file else file.path( control.dir, basename( file ) )
-  if ( !file.exists( path ) ) return( NULL )
-  .model.raw( readFCS( path, columns = model$detectors ), model )
+  if ( shuffle ) y[ sample.int( nrow( y ) ), , drop = FALSE ] else y
 }
 
 # The mean AF row of the noise model's unstained sample's AF profile, else

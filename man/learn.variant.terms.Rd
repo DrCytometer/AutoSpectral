@@ -6,9 +6,9 @@
 \usage{
 learn.variant.terms(
   model,
-  flow.control,
+  control.dir,
+  control.def.file,
   asp,
-  control.dir = NULL,
   max.events = .TERMS.MAX.EVENTS,
   seed = 0L,
   verbose = TRUE
@@ -18,16 +18,16 @@ learn.variant.terms(
 \item{model}{An \code{autospectral.model} with the spectra and the noise
 model (and AF profiles, for the AF row of cell controls).}
 
-\item{flow.control}{The list from \code{define.flow.control()}: the gated
-events of every control, its control type and universal negative.}
+\item{control.dir}{Character, folder of the control FCS files.}
+
+\item{control.def.file}{Character, the control definition CSV: each
+fluorophore's control, its control type and universal negative.}
 
 \item{asp}{The AutoSpectral parameter list (\code{asp$expr.data.max}).}
 
-\item{control.dir}{Character, folder of the control FCS files: a
-universal negative or unstained sample that is not in \code{flow.control}
-is read from there. Default \code{NULL}.}
-
-\item{max.events}{Integer, most events read per control. Default \code{40000}.}
+\item{max.events}{Integer, most events read per control, negative and
+unstained sample (unsaturated, a random subsample of the whole file).
+Default \code{40000}.}
 
 \item{seed}{Integer, seed of the event order. Default \code{0}.}
 
@@ -35,7 +35,7 @@ is read from there. Default \code{NULL}.}
 }
 \value{
 A list of class \code{autospectral.variant.terms}: \code{dyes} (data
-frame per fluorophore: \code{fluorophore}, \code{sample}, \code{particle}, \code{events},
+frame per fluorophore: \code{fluorophore}, \code{file}, \code{particle}, \code{events},
 \code{shapes}, \code{dye.q99}, \code{rho.q99}, \code{term}, \code{reason}), \code{terms} (named by
 fluorophore: \code{shapes} (L x detectors), \code{var}, \code{threshold}, \code{ramp}),
 \code{shared.removed}, \code{inputs} and \code{controls.fingerprint}, with a

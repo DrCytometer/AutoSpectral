@@ -6,6 +6,9 @@
 # refit_spread, variance_terms).
 #
 # Simplifications of this version:
+#   * Each control is read whole (unsaturated events), as get.spillover.spread()
+#     reads it; Honeychrome reads the events inside the base gate (Singlets,
+#     else Cells).
 #   * Events are picked with R's random number generator, so the events read
 #     from each control are not the ones Honeychrome reads.
 #   * A cell control is unmixed with the AF profile extracted from its
@@ -52,16 +55,18 @@
 #' unmixing errors easier to see.
 #'
 #' The maths. Round n unmixes each control with the spread of round n - 1
-#' (round 1 with the first-pass spread). For a control of dye f, the events
-#' bright for f (own abundance above 2% of its 99th percentile, at most
-#' 20,000, the same events every round) are cut into 20 quantile bins of
-#' that abundance x. Per bin and target fluorophore g, the variance is the
-#' squared normalised MAD; the line v_g = a_g + b_g x is fitted through the
-#' bins by non-negative least squares, each bin weighted by the inverse of
-#' its variance so dim and bright bins count alike. b_g is the spread of f
-#' into g. The rounds stop when the median relative change of the fitted
-#' rows falls below `settled`, or after `max.rounds`. A row that moves
-#' against its previous direction in more than half of its targets
+#' (round 1 with the first-pass spread). Each control file is read whole,
+#' without saturated events, and at most 80,000 of its events are kept (the
+#' same ones every round). For a control of dye f, the events bright for f
+#' (own abundance above 2% of its 99th percentile, at most 20,000, picked by
+#' a fixed random order) are cut into 20 quantile bins of that abundance x.
+#' Per bin and target fluorophore g, the variance is the squared normalised
+#' MAD; the line v_g = a_g + b_g x is fitted through the bins by
+#' non-negative least squares, each bin weighted by the inverse of its
+#' variance so dim and bright bins count alike. b_g is the spread of f into
+#' g. The rounds stop when the median relative change of the fitted rows
+#' falls below `settled`, or after `max.rounds`. A row that moves against
+#' its previous direction in more than half of its targets
 #' (`half.step = "reversing"`) goes half of the way from then on, which
 #' brings a row swinging between two values to rest in the middle.
 #'
@@ -75,11 +80,8 @@
 #' @param model An `autospectral.model` with the spectra, the first-pass
 #'   spread (`get.spillover.spread()`), the noise model and AF profiles with
 #'   envelopes.
-#' @param flow.control The list from `define.flow.control()`: the gated
-#'   events of every control (`expr.data`) and its control type and
-#'   universal negative.
-#' @param control.dir Character, folder of the control FCS files (for the AF
-#'   priors and any AF extraction).
+#' @param control.dir Character, folder of the control FCS files.
+#' @param control.def.file Character, the control definition CSV.
 #' @param asp The AutoSpectral parameter list.
 #' @param max.rounds Integer, most rounds. Default `8`.
 #' @param settled Numeric, median relative change of the rows below which
@@ -90,7 +92,8 @@
 #'   universal negative when the model has none. Default `TRUE`.
 #' @param prior.lambda Numeric, the positivity prior of `unmix.m2pg()`.
 #'   Default `1`.
-#' @param max.events Integer, bright events per control. Default `20000`.
+#' @param max.events Integer, bright events per control. Default `20000`;
+#'   4 times as many events are kept from each file.
 #' @param seed Integer, seed of each control's events. Default `0`.
 #' @param use.rcpp,threads As in `unmix.m2pg()`.
 #' @param verbose Logical. Default `TRUE`.
@@ -99,7 +102,7 @@
 #'   target), `first.pass` (the matrix the rounds started from), `settled`
 #'   (logical), `rounds` (data frame: `round`, `rows`, `half.stepped`,
 #'   `change.q50`, `change.q95`, `seconds`), `controls` (data frame:
-#'   `fluorophore`, `sample`, `particle`, `af.profile`, `rule`, `events`),
+#'   `fluorophore`, `file`, `particle`, `af.profile`, `rule`, `events`),
 #'   `extracted` (named list of AF profiles extracted on the way, to be
 #'   added to the model; `set.model.settled.spread()` does this), `inputs`
 #'   and `controls.fingerprint`, with a `built.from` record. `NULL` with a
@@ -112,8 +115,8 @@
 
 settle.spillover.spread <- function(
     model,
-    flow.control,
     control.dir,
+    control.def.file,
     asp,
     max.rounds   = .SETTLE.MAX.ROUNDS,
     settled      = .SETTLE.CHANGE,
@@ -138,7 +141,7 @@ settle.spillover.spread <- function(
   fluors <- rownames( model$spectra )
   first <- .align.spread( model$spread$spillover.spread, fluors )
 
-  ctl <- .settle.controls( model, flow.control, control.dir, asp, extract.af, verbose )
+  ctl <- .settle.controls( model, control.dir, control.def.file, asp, extract.af, verbose )
   model <- ctl$model
   usable <- ctl$controls[ ctl$controls$particle == "beads" | !is.na( ctl$controls$af.profile ), , drop = FALSE ]
   if ( !nrow( usable ) ) {
@@ -146,14 +149,18 @@ settle.spillover.spread <- function(
     return( NULL )
   }
 
-  events <- .settle.events( usable, flow.control, model, asp, max.events, seed )
+  counts <- integer( nrow( usable ) )
+  read <- function( i ) {
+    ev <- .settle.read( usable[ i, ], control.dir, model, asp, max.events, seed )
+    counts[ i ] <<- nrow( ev$raw )
+    ev
+  }
   priors <- .settle.priors( usable, model, control.dir, asp )
 
-  unmix <- function( i, spread ) {
+  unmix <- function( i, ev, spread ) {
     m <- model
     m$spread$spillover.spread <- spread
     rec <- usable[ i, ]
-    ev <- events[[ i ]]
     if ( rec$particle == "beads" )
       return( unmix.m2pg( ev$raw, m, asp, particle = "beads", use.af = FALSE, prior.lambda = prior.lambda,
                           use.rcpp = use.rcpp, threads = threads )[ , fluors, drop = FALSE ] )
@@ -162,8 +169,8 @@ settle.spillover.spread <- function(
                 threads = threads )[ , fluors, drop = FALSE ]
   }
 
-  res <- .settle.rounds( usable$fluor.idx, events, unmix, first, max.rounds, settled, half.step, max.events,
-                         verbose, usable$fluorophore )
+  res <- .settle.rounds( usable$fluor.idx, read, unmix, first, max.rounds, settled, half.step, max.events,
+                         verbose )
   if ( is.null( res ) ) {
     warning( "No control gave enough bright events for the settled spread.", call. = FALSE )
     return( NULL )
@@ -171,17 +178,16 @@ settle.spillover.spread <- function(
   dimnames( res$spread ) <- list( fluors, fluors )
   dimnames( first ) <- list( fluors, fluors )
 
-  controls <- ctl$controls[ , c( "fluorophore", "sample", "particle", "af.profile", "rule" ) ]
+  controls <- ctl$controls[ , c( "fluorophore", "file", "particle", "af.profile", "rule" ) ]
   controls$events <- 0L
-  controls$events[ match( usable$sample, controls$sample ) ] <-
-    vapply( events, function( e ) nrow( e$raw ), integer( 1 ) )
+  controls$events[ match( usable$fluorophore, controls$fluorophore ) ] <- counts
 
   out <- list( spread = res$spread, first.pass = first, settled = res$settled, rounds = res$rounds,
                controls = controls, extracted = ctl$extracted, inputs = .settled.inputs( model ),
-               controls.fingerprint = .settle.control.fingerprint( flow.control ) )
+               controls.fingerprint = .settle.control.fingerprint( control.def.file ) )
   class( out ) <- "autospectral.settled.spread"
   attr( out, "built.from" ) <- .built.from(
-    model$spectra, step = "set.model.settled.spread()",
+    model$spectra, control.def.file, step = "set.model.settled.spread()",
     settings = list( max.rounds = max.rounds, settled = settled, half.step = half.step,
                      prior.lambda = prior.lambda, max.events = max.events, seed = seed ) )
   if ( verbose )
@@ -212,9 +218,9 @@ print.autospectral.settled.spread <- function( x, ... ) {
 #' and `set.model.af.bend()` then fit them again).
 #'
 #' A stored settled spread is kept while the noise model, the first-pass
-#' spread, the AF profiles and the controls are unchanged. When one of them
-#' changes, the model stops using it (with a warning) until this function
-#' is run again.
+#' spread, the AF profiles and the control file are unchanged. When one of
+#' them changes, the model stops using it (with a warning) until this
+#' function is run again.
 #'
 #' @inheritParams settle.spillover.spread
 #' @param refit Logical, settle again even when the stored spread is
@@ -229,17 +235,17 @@ print.autospectral.settled.spread <- function( x, ... ) {
 #'
 #' @export
 
-set.model.settled.spread <- function( model, flow.control, control.dir, asp, refit = FALSE, verbose = TRUE,
+set.model.settled.spread <- function( model, control.dir, control.def.file, asp, refit = FALSE, verbose = TRUE,
                                       ... ) {
 
   .check.model.class( model )
   stored <- model$settled.spread
   if ( !refit && !is.null( stored ) && identical( stored$inputs, .settled.inputs( model ) ) &&
-       identical( stored$controls.fingerprint, .settle.control.fingerprint( flow.control ) ) ) {
+       identical( stored$controls.fingerprint, .settle.control.fingerprint( control.def.file ) ) ) {
     if ( verbose ) message( "The stored settled spread is current." )
     return( model )
   }
-  res <- settle.spillover.spread( model, flow.control, control.dir, asp, verbose = verbose, ... )
+  res <- settle.spillover.spread( model, control.dir, control.def.file, asp, verbose = verbose, ... )
   if ( is.null( res ) ) return( model )
   for ( nm in names( res$extracted ) )
     model <- set.model.part( model, "af.profiles", res$extracted[[ nm ]], name = nm )
@@ -275,15 +281,8 @@ set.model.settled.spread <- function( model, flow.control, control.dir, asp, ref
       vapply( profiles[ sort( names( profiles ) ) ], .af.profile.fingerprint, character( 1 ) ) else NULL ) )
 }
 
-# What a settled spread depends on in the controls.
-.settle.control.fingerprint <- function( flow.control ) {
-  .object.fingerprint( list(
-    sample = as.character( flow.control$sample ), fluorophore = as.character( flow.control$fluorophore ),
-    filename = as.character( flow.control$filename ),
-    universal.negative = as.character( flow.control$universal.negative ),
-    control.type = as.character( flow.control$control.type ),
-    events = as.integer( table( flow.control$event.sample ) ) ) )
-}
+# What a settled spread depends on in the controls: the control file.
+.settle.control.fingerprint <- function( control.def.file ) .file.fingerprint( control.def.file )
 
 # A spread matrix on the given fluorophores (source x target): finite,
 # non-negative, zero on the diagonal; fluorophores without a row get zeros.
@@ -303,29 +302,32 @@ set.model.settled.spread <- function( model, flow.control, control.dir, asp, ref
 # Controls, events and priors
 # ---------------------------------------------------------------------------
 
-# One control per fluorophore of the model, with its particle class and AF
-# profile. Extracts the AF profiles of cell controls' universal negatives
-# that have none (extract.af), adding them to the returned model.
-.settle.controls <- function( model, flow.control, control.dir, asp, extract.af, verbose ) {
+# One control per fluorophore of the model from the control file: its file,
+# particle class and universal negative (file name, NA without one).
+.control.file.controls <- function( model, control.dir, control.def.file, asp, verbose, caller ) {
   fluors <- rownames( model$spectra )
-  fc.fluor <- as.character( flow.control$fluorophore )
-  rows <- list()
-  for ( f in fluors ) {
-    hit <- which( fc.fluor == f )
-    if ( !length( hit ) ) next
-    if ( length( hit ) > 1L && verbose )
-      message( f, ": ", length( hit ), " controls; the first (", flow.control$sample[ hit[ 1 ] ], ") is used." )
-    i <- hit[ 1 ]
-    neg <- as.character( flow.control$universal.negative[ i ] )
-    rows[[ length( rows ) + 1L ]] <- data.frame(
-      fluorophore = f, fluor.idx = match( f, fluors ), sample = as.character( flow.control$sample[ i ] ),
-      file = as.character( flow.control$filename[ i ] ),
-      particle = if ( grepl( "bead", flow.control$control.type[ i ], ignore.case = TRUE ) ) "beads" else "cells",
-      negative = if ( !is.na( neg ) && grepl( "\\.fcs$", neg, ignore.case = TRUE ) ) neg else NA_character_,
-      af.profile = NA_character_, rule = NA_character_, stringsAsFactors = FALSE )
-  }
-  if ( !length( rows ) ) stop( "No control in flow.control matches the model's fluorophores.", call. = FALSE )
-  controls <- do.call( rbind, rows )
+  unstained <- model$noise.model$unstained
+  if ( !is.null( unstained ) && ( is.na( unstained ) || !file.exists( unstained ) ) ) unstained <- NULL
+  table <- .spread.control.table( control.dir, control.def.file, asp, model$spectra, fluors, unstained, verbose,
+                                  caller = caller )
+  f.ctl <- intersect( fluors, table$table.fluors )
+  if ( !length( f.ctl ) ) stop( "No control in the control file matches the model's fluorophores.", call. = FALSE )
+  neg <- as.character( table$universal.negative[ f.ctl ] )
+  data.frame(
+    fluorophore = f.ctl, fluor.idx = match( f.ctl, fluors ), file = as.character( table$flow.file.name[ f.ctl ] ),
+    particle = ifelse( grepl( "bead", table$control.type[ f.ctl ], ignore.case = TRUE ), "beads", "cells" ),
+    negative = ifelse( !is.na( neg ) & grepl( "\\.fcs$", neg, ignore.case = TRUE ), neg, NA_character_ ),
+    stringsAsFactors = FALSE )
+}
+
+# The controls of the settled spread, with each cell control's AF profile.
+# Extracts the AF profiles of cell controls' universal negatives that have
+# none (extract.af), adding them to the returned model.
+.settle.controls <- function( model, control.dir, control.def.file, asp, extract.af, verbose ) {
+  controls <- .control.file.controls( model, control.dir, control.def.file, asp, verbose,
+                                      caller = "settle.spillover.spread()" )
+  controls$af.profile <- NA_character_
+  controls$rule <- NA_character_
 
   cells <- controls$particle == "cells"
   extracted <- list()
@@ -378,20 +380,23 @@ set.model.settled.spread <- function( model, flow.control, control.dir, asp, ref
   NA_character_
 }
 
-# Each control's events for every round: its gated events from flow.control,
-# at most 4 x max.events in a random subsample, with a fixed random order
-# (priority) that picks the bright events, and log SSC for the AF prior.
-.settle.events <- function( controls, flow.control, model, asp, max.events, seed ) {
-  ssc <- .ssc.channel( asp, colnames( flow.control$expr.data ) )
-  lapply( seq_len( nrow( controls ) ), function( i ) {
-    idx <- which( flow.control$event.sample == controls$sample[ i ] )
-    set.seed( seed + controls$fluor.idx[ i ] )
-    if ( length( idx ) > 4L * max.events ) idx <- sort( idx[ sample.int( length( idx ), 4L * max.events ) ] )
-    priority <- stats::runif( length( idx ) )
-    raw <- .model.raw( flow.control$expr.data[ idx, , drop = FALSE ], model )
-    log.ssc <- if ( is.na( ssc ) ) NULL else log( pmax( flow.control$expr.data[ idx, ssc ], 1 ) )
-    list( raw = raw, log.ssc = log.ssc, priority = priority )
-  } )
+# One control's events for a round: the unsaturated events of its file, at
+# most 4 x max.events in a seeded random subsample, with a seeded random
+# order (priority) that picks the bright events, and log SSC for the AF
+# prior. The same events and order every round.
+.settle.read <- function( rec, control.dir, model, asp, max.events, seed ) {
+  path <- file.path( control.dir, rec$file )
+  header <- readFCS( path, return.keywords = FALSE, start.row = 1, end.row = 1 )
+  ssc <- .ssc.channel( asp, colnames( header ) )
+  dat <- readFCS( path, columns = c( model$detectors, stats::na.omit( ssc ) ) )
+  raw <- .model.raw( dat, model )
+  ceiling <- if ( is.null( asp$expr.data.max ) ) Inf else as.numeric( asp$expr.data.max )
+  keep <- which( rowSums( raw >= ceiling ) == 0 )
+  set.seed( seed + rec$fluor.idx )
+  if ( length( keep ) > 4L * max.events ) keep <- sort( keep[ sample.int( length( keep ), 4L * max.events ) ] )
+  list( raw = raw[ keep, , drop = FALSE ],
+        log.ssc = if ( is.na( ssc ) ) NULL else log( pmax( dat[ keep, ssc ], 1 ) ),
+        priority = stats::runif( length( keep ) ) )
 }
 
 # Each cell control's AF prior, fitted once under the first-pass spread.
@@ -412,17 +417,18 @@ set.model.settled.spread <- function( model, flow.control, control.dir, asp, ref
 #' @title The Rounds of the Settled Spread
 #'
 #' @description
-#' `unmix( i, spread )` unmixes control i with `spread` and returns events x
-#' fluorophores (NULL to leave it out). Each round refits the rows of the
-#' controls (`.refit.spread()`), half-steps rows that reverse, and stops at
-#' a median relative change below `settled`.
+#' `read( i )` returns control i's events (`raw`, `priority`, and for cells
+#' `log.ssc`); `unmix( i, events, spread )` unmixes them with `spread` and
+#' returns events x fluorophores (NULL to leave the control out). Each round
+#' refits the rows of the controls (`.refit.spread()`), half-steps rows that
+#' reverse, and stops at a median relative change below `settled`.
 #'
 #' @return A list (`spread`, `settled`, `rounds`), or NULL when no control
 #'   could be fitted.
 #'
 #' @noRd
-.settle.rounds <- function( fluor.idx, events, unmix, first, max.rounds, settled, half.step, max.events,
-                            verbose = FALSE, labels = NULL ) {
+.settle.rounds <- function( fluor.idx, read, unmix, first, max.rounds, settled, half.step, max.events,
+                            verbose = FALSE ) {
   latest <- first
   rounds <- list()
   done <- FALSE
@@ -431,7 +437,7 @@ set.model.settled.spread <- function( model, flow.control, control.dir, asp, ref
   for ( n in seq_len( max.rounds ) ) {
     started <- proc.time()[[ "elapsed" ]]
     if ( verbose ) message( "Settled spread, round ", n )
-    fitted <- .refit.spread( fluor.idx, events, function( i ) unmix( i, latest ), latest, max.events )
+    fitted <- .refit.spread( fluor.idx, read, function( i, ev ) unmix( i, ev, latest ), latest, max.events )
     if ( is.null( fitted ) ) return( NULL )
     rows <- which( rowSums( fitted != first ) > 0 | rowSums( latest != first ) > 0 )
     both <- fitted > 0 & latest > 0
@@ -476,24 +482,24 @@ set.model.settled.spread <- function( model, flow.control, control.dir, asp, ref
 #' @title One Round of the Settled Spread
 #'
 #' @description
-#' Each control's row read on its events as `unmix( i )` unmixes them: the
-#' events bright for its own dye (above 2% of the dye's 99th percentile; at
-#' most `max.events`, the first in the control's fixed random order), and
-#' the per-unit term of `.variance.growth()` through them. Rows of controls
-#' with fewer than 1,000 such events, or that `unmix` leaves out, keep
-#' `base`.
+#' Each control's row read on its events (`read( i )`) as `unmix( i, events )`
+#' unmixes them: the events bright for its own dye (above 2% of the dye's
+#' 99th percentile; at most `max.events`, the first in the control's fixed
+#' random order), and the per-unit term of `.variance.growth()` through them.
+#' Rows of controls with fewer than 1,000 events or such bright events, or
+#' that `unmix` leaves out, keep `base`.
 #'
 #' @return The matrix (finite, non-negative, zero diagonal), or NULL when no
 #'   control could be fitted.
 #'
 #' @noRd
-.refit.spread <- function( fluor.idx, events, unmix, base, max.events, min.events = .SETTLE.MIN.EVENTS ) {
+.refit.spread <- function( fluor.idx, read, unmix, base, max.events, min.events = .SETTLE.MIN.EVENTS ) {
   spread <- base
   fitted <- 0L
   for ( i in seq_along( fluor.idx ) ) {
-    ev <- events[[ i ]]
+    ev <- read( i )
     if ( nrow( ev$raw ) < min.events ) next
-    unmixed <- unmix( i )
+    unmixed <- unmix( i, ev )
     if ( is.null( unmixed ) ) next
     f <- fluor.idx[ i ]
     own <- unmixed[ , f ]

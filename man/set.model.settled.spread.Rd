@@ -6,8 +6,8 @@
 \usage{
 set.model.settled.spread(
   model,
-  flow.control,
   control.dir,
+  control.def.file,
   asp,
   refit = FALSE,
   verbose = TRUE,
@@ -19,12 +19,9 @@ set.model.settled.spread(
 spread (\code{get.spillover.spread()}), the noise model and AF profiles with
 envelopes.}
 
-\item{flow.control}{The list from \code{define.flow.control()}: the gated
-events of every control (\code{expr.data}) and its control type and
-universal negative.}
+\item{control.dir}{Character, folder of the control FCS files.}
 
-\item{control.dir}{Character, folder of the control FCS files (for the AF
-priors and any AF extraction).}
+\item{control.def.file}{Character, the control definition CSV.}
 
 \item{asp}{The AutoSpectral parameter list.}
 
@@ -49,9 +46,9 @@ AF priors and AF shape bends are fitted under it (\code{set.model.af.priors()}
 and \code{set.model.af.bend()} then fit them again).
 
 A stored settled spread is kept while the noise model, the first-pass
-spread, the AF profiles and the controls are unchanged. When one of them
-changes, the model stops using it (with a warning) until this function
-is run again.
+spread, the AF profiles and the control file are unchanged. When one of
+them changes, the model stops using it (with a warning) until this
+function is run again.
 }
 \seealso{
 \code{\link[=settle.spillover.spread]{settle.spillover.spread()}}

@@ -6,9 +6,9 @@
 \usage{
 set.model.variant.terms(
   model,
-  flow.control,
+  control.dir,
+  control.def.file,
   asp,
-  control.dir = NULL,
   refit = FALSE,
   verbose = TRUE,
   ...
@@ -18,14 +18,12 @@ set.model.variant.terms(
 \item{model}{An \code{autospectral.model} with the spectra and the noise
 model (and AF profiles, for the AF row of cell controls).}
 
-\item{flow.control}{The list from \code{define.flow.control()}: the gated
-events of every control, its control type and universal negative.}
+\item{control.dir}{Character, folder of the control FCS files.}
+
+\item{control.def.file}{Character, the control definition CSV: each
+fluorophore's control, its control type and universal negative.}
 
 \item{asp}{The AutoSpectral parameter list (\code{asp$expr.data.max}).}
-
-\item{control.dir}{Character, folder of the control FCS files: a
-universal negative or unstained sample that is not in \code{flow.control}
-is read from there. Default \code{NULL}.}
 
 \item{refit}{Logical, learn again even when the stored terms are current.
 Default \code{FALSE}.}
@@ -41,7 +39,7 @@ The model with its \code{variant.terms} part set.
 Runs \code{learn.variant.terms()} and stores the result in the model's
 \code{variant.terms} part, for \code{unmix.m2pg( use.variants = TRUE )}. Stored
 terms are kept while the noise model, the AF row they were learnt with
-and the controls are unchanged; otherwise the model stops using them
+and the control file are unchanged; otherwise the model stops using them
 (with a warning) until this function is run again.
 }
 \seealso{

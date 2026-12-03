@@ -6,8 +6,8 @@
 \usage{
 settle.spillover.spread(
   model,
-  flow.control,
   control.dir,
+  control.def.file,
   asp,
   max.rounds = .SETTLE.MAX.ROUNDS,
   settled = .SETTLE.CHANGE,
@@ -26,12 +26,9 @@ settle.spillover.spread(
 spread (\code{get.spillover.spread()}), the noise model and AF profiles with
 envelopes.}
 
-\item{flow.control}{The list from \code{define.flow.control()}: the gated
-events of every control (\code{expr.data}) and its control type and
-universal negative.}
+\item{control.dir}{Character, folder of the control FCS files.}
 
-\item{control.dir}{Character, folder of the control FCS files (for the AF
-priors and any AF extraction).}
+\item{control.def.file}{Character, the control definition CSV.}
 
 \item{asp}{The AutoSpectral parameter list.}
 
@@ -49,7 +46,8 @@ universal negative when the model has none. Default \code{TRUE}.}
 \item{prior.lambda}{Numeric, the positivity prior of \code{unmix.m2pg()}.
 Default \code{1}.}
 
-\item{max.events}{Integer, bright events per control. Default \code{20000}.}
+\item{max.events}{Integer, bright events per control. Default \code{20000};
+4 times as many events are kept from each file.}
 
 \item{seed}{Integer, seed of each control's events. Default \code{0}.}
 
@@ -62,7 +60,7 @@ A list of class \code{autospectral.settled.spread}: \code{spread} (source x
 target), \code{first.pass} (the matrix the rounds started from), \code{settled}
 (logical), \code{rounds} (data frame: \code{round}, \code{rows}, \code{half.stepped},
 \code{change.q50}, \code{change.q95}, \code{seconds}), \code{controls} (data frame:
-\code{fluorophore}, \code{sample}, \code{particle}, \code{af.profile}, \code{rule}, \code{events}),
+\code{fluorophore}, \code{file}, \code{particle}, \code{af.profile}, \code{rule}, \code{events}),
 \code{extracted} (named list of AF profiles extracted on the way, to be
 added to the model; \code{set.model.settled.spread()} does this), \code{inputs}
 and \code{controls.fingerprint}, with a \code{built.from} record. \code{NULL} with a
@@ -87,16 +85,18 @@ spread gives narrower negatives in cell samples, which makes small
 unmixing errors easier to see.
 
 The maths. Round n unmixes each control with the spread of round n - 1
-(round 1 with the first-pass spread). For a control of dye f, the events
-bright for f (own abundance above 2\% of its 99th percentile, at most
-20,000, the same events every round) are cut into 20 quantile bins of
-that abundance x. Per bin and target fluorophore g, the variance is the
-squared normalised MAD; the line v_g = a_g + b_g x is fitted through the
-bins by non-negative least squares, each bin weighted by the inverse of
-its variance so dim and bright bins count alike. b_g is the spread of f
-into g. The rounds stop when the median relative change of the fitted
-rows falls below \code{settled}, or after \code{max.rounds}. A row that moves
-against its previous direction in more than half of its targets
+(round 1 with the first-pass spread). Each control file is read whole,
+without saturated events, and at most 80,000 of its events are kept (the
+same ones every round). For a control of dye f, the events bright for f
+(own abundance above 2\% of its 99th percentile, at most 20,000, picked by
+a fixed random order) are cut into 20 quantile bins of that abundance x.
+Per bin and target fluorophore g, the variance is the squared normalised
+MAD; the line v_g = a_g + b_g x is fitted through the bins by
+non-negative least squares, each bin weighted by the inverse of its
+variance so dim and bright bins count alike. b_g is the spread of f into
+g. The rounds stop when the median relative change of the fitted rows
+falls below \code{settled}, or after \code{max.rounds}. A row that moves against
+its previous direction in more than half of its targets
 (\code{half.step = "reversing"}) goes half of the way from then on, which
 brings a row swinging between two values to rest in the middle.
 
