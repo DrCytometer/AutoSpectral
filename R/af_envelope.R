@@ -217,18 +217,22 @@
   if ( is.null( env ) ) return( NULL )
   fluors <- rownames( spectra )
   null.var <- env$null.var[ , fluors, drop = FALSE ]
-  ss <- NULL
-  if ( !is.null( spread ) ) {
-    ss <- matrix( 0, length( fluors ), length( fluors ), dimnames = list( fluors, fluors ) )
-    src <- intersect( rownames( spread ), fluors )
-    tgt <- intersect( colnames( spread ), fluors )
-    ss[ src, tgt ] <- spread[ src, tgt, drop = FALSE ]
-    ss[ !is.finite( ss ) | ss < 0 ] <- 0
-    diag( ss ) <- 0
-    if ( !any( ss > 0 ) ) ss <- NULL
-  }
-  list( null.var = null.var, spread = ss, mean.row = 1L, ceiling = as.numeric( ceiling ),
-        saturated.frac = .AF.SATURATED.FRAC )
+  list( null.var = null.var, spread = .spread.matrix( spread, fluors ), mean.row = 1L,
+        ceiling = as.numeric( ceiling ), saturated.frac = .AF.SATURATED.FRAC )
+}
+
+# The spillover spread on the given fluorophores (source x target): finite,
+# non-negative and zero on the diagonal; fluorophores without a measured row
+# get none. NULL without a spread or when nothing spreads.
+.spread.matrix <- function( spread, fluors ) {
+  if ( is.null( spread ) ) return( NULL )
+  ss <- matrix( 0, length( fluors ), length( fluors ), dimnames = list( fluors, fluors ) )
+  src <- intersect( rownames( spread ), fluors )
+  tgt <- intersect( colnames( spread ), fluors )
+  ss[ src, tgt ] <- spread[ src, tgt, drop = FALSE ]
+  ss[ !is.finite( ss ) | ss < 0 ] <- 0
+  diag( ss ) <- 0
+  if ( !any( ss > 0 ) ) NULL else ss
 }
 
 

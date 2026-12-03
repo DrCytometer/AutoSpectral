@@ -221,11 +221,11 @@ unmix.per.cell.af <- function(
 }
 
 # The compiled engine and its thread count, or NULL for the R code.
-.per.cell.af.engine <- function( use.rcpp, threads, asp ) {
+.per.cell.af.engine <- function( use.rcpp, threads, asp, fun = "unmix.per.cell.af.fast" ) {
   if ( !isTRUE( use.rcpp ) ) return( NULL )
   if ( !requireNamespace( "AutoSpectralRcpp", quietly = TRUE ) ||
-       !"unmix.per.cell.af.fast" %in% getNamespaceExports( "AutoSpectralRcpp" ) ) {
-    warning( "This version of AutoSpectralRcpp has no unmix.per.cell.af.fast(); the R code is used. ",
+       !fun %in% getNamespaceExports( "AutoSpectralRcpp" ) ) {
+    warning( "This version of AutoSpectralRcpp has no ", fun, "(); the R code is used. ",
              "Install AutoSpectralRcpp 2.0.0 or later.", call. = FALSE )
     return( NULL )
   }
@@ -326,17 +326,19 @@ unmix.per.cell.af <- function(
 #' noise-aware posterior mean when `posterior` is given) and removes the
 #' AF's in-span projection from the AF-free unmix (Frisch-Waugh-Lovell, as
 #' `unmix.af.fwl()`). With an envelope, events with saturated detectors are
-#' then refitted on their unsaturated detectors.
+#' then refitted on their unsaturated detectors. `saturated` (events x
+#' detectors, logical) replaces the envelope's ceiling test, for events that
+#' were scaled before the call.
 #'
 #' @return A list: `fluorophores`, `af`, `af.index`.
 #'
 #' @noRd
 .per.cell.af <- function( raw, lib, posterior = NULL, log.ssc = NULL, handle.saturation = TRUE,
-                          chunk.size = 50000L, fast = NULL ) {
+                          chunk.size = 50000L, fast = NULL, saturated = NULL ) {
   if ( !is.null( fast ) ) {
     out <- AutoSpectralRcpp::unmix.per.cell.af.fast( raw, lib, posterior, log.ssc, threads = fast$threads )
     if ( handle.saturation && !is.null( lib$envelope ) && is.finite( lib$envelope$ceiling ) )
-      out <- .refit.saturated( raw, lib, out, posterior, log.ssc, fast )
+      out <- .refit.saturated( raw, lib, out, posterior, log.ssc, fast, saturated )
     return( out )
   }
   n <- nrow( raw )
@@ -362,7 +364,7 @@ unmix.per.cell.af <- function(
 
   out <- list( fluorophores = fluor, af = af, af.index = idx )
   if ( handle.saturation && !is.null( lib$envelope ) && is.finite( lib$envelope$ceiling ) )
-    out <- .refit.saturated( raw, lib, out, posterior, log.ssc )
+    out <- .refit.saturated( raw, lib, out, posterior, log.ssc, saturated = saturated )
   out
 }
 
@@ -383,9 +385,9 @@ unmix.per.cell.af <- function(
 #' unidentifiable keeps its first result.
 #'
 #' @noRd
-.refit.saturated <- function( raw, lib, out, posterior, log.ssc, fast = NULL ) {
+.refit.saturated <- function( raw, lib, out, posterior, log.ssc, fast = NULL, saturated = NULL ) {
   env <- lib$envelope
-  saturated <- raw >= env$saturated.frac * env$ceiling
+  if ( is.null( saturated ) ) saturated <- raw >= env$saturated.frac * env$ceiling
   any.sat <- which( rowSums( saturated ) > 0 )
   if ( !length( any.sat ) ) return( out )
   key <- apply( saturated[ any.sat, , drop = FALSE ], 1, function( s ) paste( which( s ), collapse = "," ) )

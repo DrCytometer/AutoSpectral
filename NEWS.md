@@ -52,6 +52,15 @@ random subsample) in bounded blocks.
   - `add.af.envelope()`: adds the envelope to an AF profile extracted without
   one (for example a CSV saved by 1.9.x) from its unstained sample, without
   changing the AF spectra.
+- `unmix.m2pg()`: noise-weighted unmixing with the positivity prior (M2pg),
+the unmixing of the noise-model pipeline. Each detector counts by its expected
+noise at the cell's signal (the noise model of the particle class), with a mild
+pull towards zero for fluorophores inside their negative's spread, removed
+again from what is reported; two rounds. The AF is fixed at its noise-aware
+abundance when an AF prior is given, otherwise chosen and solved with the
+fluorophores; samples without AF use the noise fit's negative variances.
+`use.rcpp = TRUE` runs it in AutoSpectralRcpp (`unmix.m2pg.fast()`), with the
+same results.
 
 ## Changes
 
