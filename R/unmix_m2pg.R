@@ -59,9 +59,19 @@
 #' Simplifications of this version: one AF profile per call; above 200,000
 #' events the median raw signal of the AF-choice weights comes from a seeded
 #' random subsample drawn with R's generator (Honeychrome draws its own), so
-#' those weights match Honeychrome only below that size; the AF shape bend
-#' and the spectral variant terms are not yet applied; the weights for
-#' clamped data are not offered here.
+#' those weights match Honeychrome only below that size; the spectral
+#' variant terms are not yet applied; the weights for clamped data are not
+#' offered here.
+#'
+#' **AF shape bend.** With the AF fixed (an AF prior given) and a bend
+#' learnt for the profile (`set.model.af.bend()`), M2pg is told how far each
+#' high-AF event's AF spectrum may bend along the learnt shapes, and gives
+#' less weight to whatever part of the event such a bend could explain,
+#' instead of reporting it in the fluorophores that resemble AF. No bent
+#' spectrum is estimated and the AF is unchanged. The maths: the bend's prior
+#' variance T (see `learn.af.bend()`) is integrated out of the detector
+#' covariance, V + E' T E, by the Woodbury identity. Events below the bend's
+#' threshold, or with a detector at the ceiling, are solved as without it.
 #'
 #' @param raw.data Numeric matrix of raw events, events x detectors. Columns
 #'   are matched to the model's detectors by name; other columns are ignored,
@@ -93,6 +103,9 @@
 #'   `asp$worker.process.n` when set, otherwise `1`.
 #' @param chunk.size Integer, events per block of the R code. Default
 #'   `20000`.
+#' @param af.shape.bend Logical, use the model's AF shape bend for the
+#'   profile when the AF is fixed. Default `TRUE`; no effect when the model
+#'   holds no bend for the profile.
 #'
 #' @return Numeric matrix, events x fluorophores, with `"AF"` and
 #'   `"AF Index"` (the row of the AF profile) when unmixed with AF.
@@ -113,7 +126,8 @@ unmix.m2pg <- function(
     prior.lambda = 1,
     use.rcpp     = FALSE,
     threads      = NULL,
-    chunk.size   = 20000L
+    chunk.size   = 20000L,
+    af.shape.bend = TRUE
 ) {
 
   .check.model.class( model )
@@ -128,6 +142,8 @@ unmix.m2pg <- function(
   fast.af <- .per.cell.af.engine( use.rcpp, threads, asp )
   fast.m2pg <- .per.cell.af.engine( use.rcpp, threads, asp, fun = "unmix.m2pg.fast" )
   has.af <- isTRUE( use.af ) && length( model$af.profiles ) > 0L
+  shapes <- NULL
+  shape.var <- NULL
 
   if ( has.af ) {
     lib <- .model.af.library( model, af.profile, asp, positivity = TRUE )
@@ -142,6 +158,11 @@ unmix.m2pg <- function(
     start <- .m2pg.af.start( raw, lib, noise, posterior, log.ssc, fast.af )
     tau2 <- .m2pg.negative.variance.af( raw, lib )
     af <- lib$af
+    if ( isTRUE( af.shape.bend ) && start$fixed ) {
+      bend <- .model.af.bend( model, lib )
+      shape.var <- .m2pg.bend.variance( bend, start$alpha, raw, ceiling )
+      if ( !is.null( shape.var ) ) shapes <- bend$shapes
+    }
   } else {
     nv <- .noise.null.variances( model$noise.model, spectra )
     nv <- if ( particle == "beads" && !is.null( nv$beads ) ) nv$beads else nv$cells
@@ -153,7 +174,7 @@ unmix.m2pg <- function(
   }
 
   res <- .m2pg.rounds( raw, spectra, start, af, noise, tau2, prior.lambda, ceiling,
-                       chunk.size = chunk.size, fast = fast.m2pg )
+                       shapes = shapes, shape.var = shape.var, chunk.size = chunk.size, fast = fast.m2pg )
 
   out <- res$x
   colnames( out ) <- rownames( spectra )

@@ -61,6 +61,19 @@ abundance when an AF prior is given, otherwise chosen and solved with the
 fluorophores; samples without AF use the noise fit's negative variances.
 `use.rcpp = TRUE` runs it in AutoSpectralRcpp (`unmix.m2pg.fast()`), with the
 same results.
+- AF shape bend: in high-AF cells the real AF spectrum differs a little from
+every spectrum in the AF profile, which widens the spread of the fluorophores
+whose spectra resemble AF. `learn.af.bend()` learns, on the profile's
+unstained sample, a few shapes along which AF bends and by how much at each AF
+level; `set.model.af.bend()` stores one bend per profile in the model's
+`af.bend` part. With the noise-aware AF abundance, `unmix.per.cell.af()`
+reports the fluorophores of cells above the sample's 70th AF percentile with
+their AF allowed to bend (the bend allowed grows to its full size at the 90th
+percentile; each fluorophore corrected by the bend estimated without its own
+value), and `unmix.m2pg()` gives less weight to what such a bend could explain.
+The AF abundance and AF Index are unchanged. On by default
+(`af.shape.bend = TRUE`) when the model holds a bend; with `use.rcpp = TRUE`
+the per-cell bend runs in AutoSpectralRcpp (`af.bend.fluorophores.fast()`).
 
 ## Changes
 

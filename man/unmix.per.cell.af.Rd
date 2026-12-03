@@ -17,7 +17,8 @@ unmix.per.cell.af(
   handle.saturation = TRUE,
   chunk.size = 50000L,
   use.rcpp = FALSE,
-  threads = NULL
+  threads = NULL,
+  af.shape.bend = TRUE
 )
 }
 \arguments{
@@ -64,6 +65,10 @@ it, the R code runs, with a warning.}
 
 \item{threads}{Integer, OpenMP threads for \code{use.rcpp = TRUE}. Default
 \code{asp$worker.process.n} when set, otherwise \code{1}.}
+
+\item{af.shape.bend}{Logical, apply the model's AF shape bend for the
+profile with the noise-aware abundance. Default \code{TRUE}; no effect when
+the model holds no bend for the profile.}
 }
 \value{
 Numeric matrix, events x (fluorophores, \code{"AF"}, \code{"AF Index"}),
@@ -116,8 +121,15 @@ from the noise model (see \code{fit.af.prior()}).
 grouped by which detectors are saturated, when every fluorophore can still
 be told apart without them. Needs an envelope.
 
+\strong{AF shape bend.} With the noise-aware abundance and a bend learnt for
+the profile (\code{set.model.af.bend()}), the fluorophores of high-AF events
+are reported with their AF allowed to bend a little along the learnt
+shapes (see \code{learn.af.bend()}). The AF abundance and AF Index are
+unchanged.
+
 Simplifications of this version: one AF profile per call; the prior mean
-depends on log SSC only; AF shape bending is not applied here.
+depends on log SSC only; events refitted on their unsaturated detectors
+are not bent.
 }
 \seealso{
 \code{\link[=fit.af.prior]{fit.af.prior()}}, \code{\link[=get.af.spectra]{get.af.spectra()}}, \code{\link[=autospectral.model]{autospectral.model()}}

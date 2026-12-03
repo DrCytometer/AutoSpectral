@@ -7,7 +7,7 @@
   spread         = "get.spillover.spread()",
   noise.model    = "estimate.noise.model()",
   af.priors      = "set.model.af.priors()",
-  af.bend        = "the AF shape bend step",
+  af.bend        = "set.model.af.bend()",
   variant.terms  = "the variant term step",
   settled.spread = "the settled spread step",
   corrections    = "the spectral correction step"

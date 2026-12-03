@@ -16,7 +16,8 @@ unmix.m2pg(
   prior.lambda = 1,
   use.rcpp = FALSE,
   threads = NULL,
-  chunk.size = 20000L
+  chunk.size = 20000L,
+  af.shape.bend = TRUE
 )
 }
 \arguments{
@@ -61,6 +62,10 @@ code runs, with a warning.}
 
 \item{chunk.size}{Integer, events per block of the R code. Default
 \code{20000}.}
+
+\item{af.shape.bend}{Logical, use the model's AF shape bend for the
+profile when the AF is fixed. Default \code{TRUE}; no effect when the model
+holds no bend for the profile.}
 }
 \value{
 Numeric matrix, events x fluorophores, with \code{"AF"} and
@@ -115,9 +120,19 @@ fluorophores.
 Simplifications of this version: one AF profile per call; above 200,000
 events the median raw signal of the AF-choice weights comes from a seeded
 random subsample drawn with R's generator (Honeychrome draws its own), so
-those weights match Honeychrome only below that size; the AF shape bend
-and the spectral variant terms are not yet applied; the weights for
-clamped data are not offered here.
+those weights match Honeychrome only below that size; the spectral
+variant terms are not yet applied; the weights for clamped data are not
+offered here.
+
+\strong{AF shape bend.} With the AF fixed (an AF prior given) and a bend
+learnt for the profile (\code{set.model.af.bend()}), M2pg is told how far each
+high-AF event's AF spectrum may bend along the learnt shapes, and gives
+less weight to whatever part of the event such a bend could explain,
+instead of reporting it in the fluorophores that resemble AF. No bent
+spectrum is estimated and the AF is unchanged. The maths: the bend's prior
+variance T (see \code{learn.af.bend()}) is integrated out of the detector
+covariance, V + E' T E, by the Woodbury identity. Events below the bend's
+threshold, or with a detector at the ceiling, are solved as without it.
 }
 \seealso{
 \code{\link[=unmix.per.cell.af]{unmix.per.cell.af()}}, \code{\link[=fit.af.prior]{fit.af.prior()}}, \code{\link[=estimate.noise.model]{estimate.noise.model()}}

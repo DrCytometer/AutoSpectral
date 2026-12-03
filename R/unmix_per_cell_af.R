@@ -48,8 +48,15 @@
 #' grouped by which detectors are saturated, when every fluorophore can still
 #' be told apart without them. Needs an envelope.
 #'
+#' **AF shape bend.** With the noise-aware abundance and a bend learnt for
+#' the profile (`set.model.af.bend()`), the fluorophores of high-AF events
+#' are reported with their AF allowed to bend a little along the learnt
+#' shapes (see `learn.af.bend()`). The AF abundance and AF Index are
+#' unchanged.
+#'
 #' Simplifications of this version: one AF profile per call; the prior mean
-#' depends on log SSC only; AF shape bending is not applied here.
+#' depends on log SSC only; events refitted on their unsaturated detectors
+#' are not bent.
 #'
 #' @param raw.data Numeric matrix of raw events, events x detectors. Columns
 #'   are matched to the model's detectors by name; other columns are ignored,
@@ -82,6 +89,9 @@
 #'   it, the R code runs, with a warning.
 #' @param threads Integer, OpenMP threads for `use.rcpp = TRUE`. Default
 #'   `asp$worker.process.n` when set, otherwise `1`.
+#' @param af.shape.bend Logical, apply the model's AF shape bend for the
+#'   profile with the noise-aware abundance. Default `TRUE`; no effect when
+#'   the model holds no bend for the profile.
 #'
 #' @return Numeric matrix, events x (fluorophores, `"AF"`, `"AF Index"`),
 #'   as `unmix.autospectral()` returns: AF-corrected OLS abundances, the AF
@@ -104,7 +114,8 @@ unmix.per.cell.af <- function(
     handle.saturation = TRUE,
     chunk.size        = 50000L,
     use.rcpp          = FALSE,
-    threads           = NULL
+    threads           = NULL,
+    af.shape.bend     = TRUE
 ) {
 
   .check.model.class( model )
@@ -129,7 +140,8 @@ unmix.per.cell.af <- function(
     }
   }
 
-  res <- .per.cell.af( raw, lib, posterior, log.ssc, handle.saturation, chunk.size, fast )
+  bend <- if ( isTRUE( af.shape.bend ) && !is.null( posterior ) ) .model.af.bend( model, lib ) else NULL
+  res <- .per.cell.af( raw, lib, posterior, log.ssc, handle.saturation, chunk.size, fast, bend = bend )
 
   out <- cbind( res$fluorophores, AF = res$af, `AF Index` = res$af.index )
   colnames( out ) <- c( rownames( model$spectra ), "AF", "AF Index" )
@@ -334,9 +346,12 @@ unmix.per.cell.af <- function(
 #'
 #' @noRd
 .per.cell.af <- function( raw, lib, posterior = NULL, log.ssc = NULL, handle.saturation = TRUE,
-                          chunk.size = 50000L, fast = NULL, saturated = NULL ) {
+                          chunk.size = 50000L, fast = NULL, saturated = NULL, bend = NULL ) {
   if ( !is.null( fast ) ) {
     out <- AutoSpectralRcpp::unmix.per.cell.af.fast( raw, lib, posterior, log.ssc, threads = fast$threads )
+    if ( !is.null( bend ) && !is.null( posterior ) )
+      out$fluorophores <- .apply.af.bend( raw, out$fluorophores, out$af, out$af.index, lib, posterior, bend,
+                                          fast )
     if ( handle.saturation && !is.null( lib$envelope ) && is.finite( lib$envelope$ceiling ) )
       out <- .refit.saturated( raw, lib, out, posterior, log.ssc, fast, saturated )
     return( out )
@@ -362,6 +377,8 @@ unmix.per.cell.af <- function(
     idx[ rows ] <- best
   }
 
+  if ( !is.null( bend ) && !is.null( posterior ) )
+    fluor <- .apply.af.bend( raw, fluor, af, idx, lib, posterior, bend )
   out <- list( fluorophores = fluor, af = af, af.index = idx )
   if ( handle.saturation && !is.null( lib$envelope ) && is.finite( lib$envelope$ceiling ) )
     out <- .refit.saturated( raw, lib, out, posterior, log.ssc, saturated = saturated )
