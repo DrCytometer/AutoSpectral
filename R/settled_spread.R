@@ -183,7 +183,7 @@ settle.spillover.spread <- function(
   controls$events[ match( usable$fluorophore, controls$fluorophore ) ] <- counts
 
   out <- list( spread = res$spread, first.pass = first, settled = res$settled, rounds = res$rounds,
-               controls = controls, extracted = ctl$extracted, inputs = .settled.inputs( model ),
+               controls = controls, extracted = ctl$extracted, inputs = .settled.inputs( model, controls$af.profile ),
                controls.fingerprint = .settle.control.fingerprint( control.def.file ) )
   class( out ) <- "autospectral.settled.spread"
   attr( out, "built.from" ) <- .built.from(
@@ -218,9 +218,10 @@ print.autospectral.settled.spread <- function( x, ... ) {
 #' and `set.model.af.bend()` then fit them again).
 #'
 #' A stored settled spread is kept while the noise model, the first-pass
-#' spread, the AF profiles and the control file are unchanged. When one of
-#' them changes, the model stops using it (with a warning) until this
-#' function is run again.
+#' spread, the AF profiles its cell controls were unmixed with and the
+#' control file are unchanged; AF profiles added for samples do not affect
+#' it. When one of them changes, the model stops using it (with a warning)
+#' until this function is run again.
 #'
 #' @inheritParams settle.spillover.spread
 #' @param refit Logical, settle again even when the stored spread is
@@ -240,7 +241,8 @@ set.model.settled.spread <- function( model, control.dir, control.def.file, asp,
 
   .check.model.class( model )
   stored <- model$settled.spread
-  if ( !refit && !is.null( stored ) && identical( stored$inputs, .settled.inputs( model ) ) &&
+  if ( !refit && !is.null( stored ) &&
+       identical( stored$inputs, .settled.inputs( model, stored$controls$af.profile ) ) &&
        identical( stored$controls.fingerprint, .settle.control.fingerprint( control.def.file ) ) ) {
     if ( verbose ) message( "The stored settled spread is current." )
     return( model )
@@ -263,7 +265,7 @@ set.model.settled.spread <- function( model, control.dir, control.def.file, asp,
 .model.settled.spread <- function( model ) {
   s <- model$settled.spread
   if ( is.null( s ) ) return( NULL )
-  if ( !identical( s$inputs, .settled.inputs( model ) ) ) {
+  if ( !identical( s$inputs, .settled.inputs( model, s$controls$af.profile ) ) ) {
     warning( "The settled spread was fitted with another noise model, first-pass spread or AF profiles; ",
              "the first-pass spread is used. Run set.model.settled.spread() again.", call. = FALSE )
     return( NULL )
@@ -271,14 +273,19 @@ set.model.settled.spread <- function( model, control.dir, control.def.file, asp,
   s$spread
 }
 
-# What a settled spread depends on in the model.
-.settled.inputs <- function( model ) {
-  profiles <- model$af.profiles
+# What a settled spread depends on in the model: the noise model, the
+# first-pass spread and the AF profiles the cell controls were unmixed with
+# (a profile no longer in the model fingerprints as NA).
+.settled.inputs <- function( model, profiles ) {
+  profiles <- sort( unique( stats::na.omit( as.character( profiles ) ) ) )
   .object.fingerprint( list(
-    noise    = .object.fingerprint( model$noise.model ),
+    noise    = .noise.model.fingerprint( model ),
     spread   = if ( is.null( model$spread ) ) NULL else .object.fingerprint( model$spread$spillover.spread ),
     profiles = if ( length( profiles ) )
-      vapply( profiles[ sort( names( profiles ) ) ], .af.profile.fingerprint, character( 1 ) ) else NULL ) )
+      vapply( profiles, function( p ) {
+        a <- model$af.profiles[[ p ]]
+        if ( is.null( a ) ) NA_character_ else .af.profile.fingerprint( a )
+      }, character( 1 ) ) else NULL ) )
 }
 
 # What a settled spread depends on in the controls: the control file.

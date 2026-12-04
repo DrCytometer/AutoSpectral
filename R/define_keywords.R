@@ -32,6 +32,13 @@
 #' @param include.imaging A logical value indicating whether to include imaging
 #' parameters in the written FCS file. Default is `FALSE` to provide smaller
 #' output files.
+#' @param pipeline Optional character, the AutoSpectral pipeline (`"joint"`,
+#' `"legacy"` or `"noise"`), written as `AUTOSPECTRALPIPELINE`. Default `NULL`
+#' (not written).
+#' @param settings Optional character, what decided the unmixed values (for
+#' the noise pipeline: particle class, AF profile and prior, weights, settled
+#' spread, AF shape bend, variant terms, spectra fingerprint), written as
+#' `UNMIXINGSETTINGS`. Default `NULL` (not written).
 #'
 #' @return The updated keyword list for writing the FCS file.
 #'
@@ -48,7 +55,9 @@ define.keywords <- function(
     file.name,
     weights = NULL,
     spectral.channel = NULL,
-    include.imaging = FALSE
+    include.imaging = FALSE,
+    pipeline = NULL,
+    settings = NULL
 ) {
 
   # Carry over only keywords that stay true for the new file: standard FCS 3.1
@@ -265,6 +274,14 @@ define.keywords <- function(
     '$LAST_MODIFIER' = sprintf("AutoSpectral_%s", utils::packageVersion("AutoSpectral")),
     '$ORIGINALITY' = "DataModified"
   ))
+
+  # record the pipeline and what decided the unmixed values
+  if (!is.null(pipeline)) {
+    new.keywords[["AUTOSPECTRALPIPELINE"]] <- pipeline
+  }
+  if (!is.null(settings)) {
+    new.keywords[["UNMIXINGSETTINGS"]] <- settings
+  }
 
   # add AF spectra if used
   if (!is.null(af.spectra)) {

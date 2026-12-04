@@ -11,7 +11,9 @@
 #     halves and subsamples are not the ones Honeychrome draws.
 #   * The AF row of the cell design is the first (mean) row of the AF profile
 #     extracted from the noise model's unstained sample, matched by file
-#     name, else of the model's only AF profile, else none.
+#     name; that profile is extracted with get.af.spectra() when the model
+#     holds none (extract.af). Without it, the model's only AF profile, else
+#     none.
 #   * Terms are learnt against the base spectra and used unchanged with
 #     corrected spectra.
 #   * A bead-learnt term is applied with thresholds and negatives from the
@@ -103,14 +105,21 @@
 #'   unstained sample (unsaturated, a random subsample of the whole file).
 #'   Default `40000`.
 #' @param seed Integer, seed of the event order. Default `0`.
+#' @param extract.af Logical. The AF row of cell controls is the mean AF of
+#'   the noise model's unstained cell sample, read from the AF profile
+#'   extracted from that sample. When the model holds no such profile,
+#'   extract it with `get.af.spectra()` from `control.dir` (`TRUE`, the
+#'   default); otherwise the model's only AF profile is used, and with
+#'   several profiles the terms are learnt without an AF row.
 #' @param verbose Logical. Default `TRUE`.
 #'
 #' @return A list of class `autospectral.variant.terms`: `dyes` (data
 #'   frame per fluorophore: `fluorophore`, `file`, `particle`, `events`,
 #'   `shapes`, `dye.q99`, `rho.q99`, `term`, `reason`), `terms` (named by
 #'   fluorophore: `shapes` (L x detectors), `var`, `threshold`, `ramp`),
-#'   `shared.removed`, `inputs` and `controls.fingerprint`, with a
-#'   `built.from` record.
+#'   `shared.removed`, `inputs`, `controls.fingerprint` and `extracted`
+#'   (the AF profile extracted on the way, named, to be added to the
+#'   model), with a `built.from` record.
 #'
 #' @seealso [set.model.variant.terms()], [unmix.m2pg()]
 #'
@@ -123,12 +132,19 @@ learn.variant.terms <- function(
     asp,
     max.events  = .TERMS.MAX.EVENTS,
     seed        = 0L,
+    extract.af  = TRUE,
     verbose     = TRUE
 ) {
 
   .check.model.class( model )
   if ( is.null( model$noise.model ) )
     stop( "The model holds no noise model. Run estimate.noise.model() first.", call. = FALSE )
+  extracted <- list()
+  if ( isTRUE( extract.af ) ) {
+    got <- .terms.unstained.profile( model, control.dir, asp, verbose )
+    model <- got$model
+    extracted <- got$extracted
+  }
   spectra <- model$spectra
   fluors <- rownames( spectra )
   n.f <- length( fluors )
@@ -226,7 +242,8 @@ learn.variant.terms <- function(
   for ( nm in names( terms ) ) colnames( terms[[ nm ]]$shapes ) <- model$detectors
 
   out <- list( dyes = dyes, terms = terms, shared.removed = shared.removed,
-               inputs = .terms.inputs( model ), controls.fingerprint = .file.fingerprint( control.def.file ) )
+               inputs = .terms.inputs( model ), controls.fingerprint = .file.fingerprint( control.def.file ),
+               extracted = extracted )
   class( out ) <- "autospectral.variant.terms"
   attr( out, "built.from" ) <- .built.from( spectra, control.def.file, step = "set.model.variant.terms()",
                                             settings = list( max.events = max.events, seed = seed ) )
@@ -248,7 +265,9 @@ print.autospectral.variant.terms <- function( x, ... ) {
 #'
 #' @description
 #' Runs `learn.variant.terms()` and stores the result in the model's
-#' `variant.terms` part, for `unmix.m2pg( use.variants = TRUE )`. Stored
+#' `variant.terms` part, for `unmix.m2pg( use.variants = TRUE )`, with the
+#' AF profile it extracted for the noise model's unstained sample, if any,
+#' added to the model's AF profiles. Stored
 #' terms are kept while the noise model, the AF row they were learnt with
 #' and the control file are unchanged; otherwise the model stops using them
 #' (with a warning) until this function is run again.
@@ -258,7 +277,8 @@ print.autospectral.variant.terms <- function( x, ... ) {
 #'   Default `FALSE`.
 #' @param ... Further arguments to `learn.variant.terms()`.
 #'
-#' @return The model with its `variant.terms` part set.
+#' @return The model with its `variant.terms` part set (and any extracted
+#'   AF profile added).
 #'
 #' @seealso [learn.variant.terms()]
 #'
@@ -273,8 +293,11 @@ set.model.variant.terms <- function( model, control.dir, control.def.file, asp, 
     if ( verbose ) message( "The stored variant terms are current." )
     return( model )
   }
-  set.model.part( model, "variant.terms",
-                  learn.variant.terms( model, control.dir, control.def.file, asp, verbose = verbose, ... ) )
+  res <- learn.variant.terms( model, control.dir, control.def.file, asp, verbose = verbose, ... )
+  for ( nm in names( res$extracted ) )
+    model <- set.model.part( model, "af.profiles", res$extracted[[ nm ]], name = nm )
+  res$extracted <- list()
+  set.model.part( model, "variant.terms", res )
 }
 
 
@@ -297,7 +320,7 @@ set.model.variant.terms <- function( model, control.dir, control.def.file, asp, 
 
 # What the terms depend on in the model besides the spectra.
 .terms.inputs <- function( model ) {
-  .object.fingerprint( list( noise = .object.fingerprint( model$noise.model ), af.row = .terms.af.row( model ) ) )
+  .object.fingerprint( list( noise = .noise.model.fingerprint( model ), af.row = .terms.af.row( model ) ) )
 }
 
 #' @title Prior Variances of the Variant Terms per Event
@@ -348,6 +371,35 @@ set.model.variant.terms <- function( model, control.dir, control.def.file, asp, 
   if ( nrow( y ) > max.events ) y <- y[ sort( sample.int( nrow( y ), max.events ) ), , drop = FALSE ]
   if ( !nrow( y ) ) return( NULL )
   if ( shuffle ) y[ sample.int( nrow( y ) ), , drop = FALSE ] else y
+}
+
+# The noise model's unstained cell sample's AF profile, extracted with
+# get.af.spectra() and added to the model when the model holds none: as in
+# Honeychrome, the terms' AF row is the AF of that sample. Returns the model
+# and the extracted profile (named list, empty when nothing was extracted).
+.terms.unstained.profile <- function( model, control.dir, asp, verbose ) {
+  none <- list( model = model, extracted = list() )
+  unstained <- model$noise.model$unstained
+  if ( is.null( unstained ) || is.na( unstained ) ) return( none )
+  if ( !is.na( .profile.of.negative( model, unstained ) ) ) return( none )
+  path <- unstained
+  if ( !file.exists( path ) ) path <- file.path( control.dir, basename( unstained ) )
+  if ( !file.exists( path ) ) {
+    warning( "The noise model's unstained sample ", basename( unstained ), " is not in control.dir, so its AF ",
+             "profile cannot be extracted for the variant terms.", call. = FALSE )
+    return( none )
+  }
+  if ( verbose ) message( "Extracting AF profiles from ", basename( unstained ),
+                          ", the noise model's unstained sample, for the AF row of the variant terms." )
+  af <- tryCatch( get.af.spectra( path, asp, model$spectra, verbose = verbose ),
+                  error = function( e ) {
+                    warning( "AF extraction from ", basename( unstained ), " failed: ", conditionMessage( e ),
+                             call. = FALSE )
+                    NULL } )
+  if ( is.null( af ) ) return( none )
+  name <- sub( "\\.fcs$", "", basename( unstained ), ignore.case = TRUE )
+  model <- set.model.part( model, "af.profiles", af, name = name )
+  list( model = model, extracted = stats::setNames( list( model$af.profiles[[ name ]] ), name ) )
 }
 
 # The mean AF row of the noise model's unstained sample's AF profile, else

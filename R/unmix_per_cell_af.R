@@ -344,15 +344,21 @@ unmix.per.cell.af <- function(
 #' `unmix.af.fwl()`). With an envelope, events with saturated detectors are
 #' then refitted on their unsaturated detectors. `saturated` (events x
 #' detectors, logical) replaces the envelope's ceiling test, for events that
-#' were scaled before the call.
+#' were scaled before the call. With `return.variance` and the compiled
+#' kernel, the kernel's variance of the negative at the mean AF is returned
+#' too (from all detectors, before any refit).
 #'
-#' @return A list: `fluorophores`, `af`, `af.index`.
+#' @return A list: `fluorophores`, `af`, `af.index`; `refit.rows`, the events
+#'   refitted on their unsaturated detectors (when any); and `null.var`
+#'   (events x fluorophores) when `return.variance` applies.
 #'
 #' @noRd
 .per.cell.af <- function( raw, lib, posterior = NULL, log.ssc = NULL, handle.saturation = TRUE,
-                          chunk.size = 50000L, fast = NULL, saturated = NULL, bend = NULL ) {
+                          chunk.size = 50000L, fast = NULL, saturated = NULL, bend = NULL,
+                          return.variance = FALSE ) {
   if ( !is.null( fast ) ) {
-    out <- AutoSpectralRcpp::unmix.per.cell.af.fast( raw, lib, posterior, log.ssc, threads = fast$threads )
+    out <- AutoSpectralRcpp::unmix.per.cell.af.fast( raw, lib, posterior, log.ssc, threads = fast$threads,
+                                                     return.variance = return.variance )
     if ( !is.null( bend ) && !is.null( posterior ) )
       out$fluorophores <- .apply.af.bend( raw, out$fluorophores, out$af, out$af.index, lib, posterior, bend,
                                           fast )
@@ -424,6 +430,7 @@ unmix.per.cell.af <- function(
     out$fluorophores[ rows, ] <- res$fluorophores
     out$af[ rows ] <- res$af
     out$af.index[ rows ] <- res$af.index
+    out$refit.rows <- c( out$refit.rows, rows )
   }
   out
 }

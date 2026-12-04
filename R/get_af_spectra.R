@@ -730,9 +730,16 @@ get.af.spectra <- function(
         accepted.n <- 0L
 
         # Neighbour search is batched across all problem cells rather than
-        # done per group
+        # done per group; AutoSpectralRcpp's brute-force search gives the same
+        # neighbours as FNN's tree search, much faster in this many detectors
         problem.unit <- pool.unit[ problem.idx, , drop = FALSE ]
-        nn.all       <- FNN::get.knnx( data = pool.unit, query = problem.unit, k = k.neighbors )
+        nn.all       <- if ( requireNamespace( "AutoSpectralRcpp", quietly = TRUE ) &&
+                             "knn.fast" %in% getNamespaceExports( "AutoSpectralRcpp" ) ) {
+          AutoSpectralRcpp::knn.fast( pool.unit, problem.unit, k.neighbors,
+                                      threads = if ( parallel ) threads else 1L )
+        } else {
+          FNN::get.knnx( data = pool.unit, query = problem.unit, k = k.neighbors )
+        }
 
         for ( cl in cluster.ids ) {
 

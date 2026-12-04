@@ -33,11 +33,14 @@ Default \code{FALSE}.}
 \item{...}{Further arguments to \code{learn.variant.terms()}.}
 }
 \value{
-The model with its \code{variant.terms} part set.
+The model with its \code{variant.terms} part set (and any extracted
+AF profile added).
 }
 \description{
 Runs \code{learn.variant.terms()} and stores the result in the model's
-\code{variant.terms} part, for \code{unmix.m2pg( use.variants = TRUE )}. Stored
+\code{variant.terms} part, for \code{unmix.m2pg( use.variants = TRUE )}, with the
+AF profile it extracted for the noise model's unstained sample, if any,
+added to the model's AF profiles. Stored
 terms are kept while the noise model, the AF row they were learnt with
 and the control file are unchanged; otherwise the model stops using them
 (with a warning) until this function is run again.

@@ -47,6 +47,12 @@
 #'   `unmix.fcs()` uses; see `?unmix.fcs` for details on each.
 #' @param parallel,threads,n.variants,pipeline Execution and pipeline
 #'   selection arguments, passed through unchanged; see `?unmix.fcs`.
+#'   With `pipeline = "noise"` the probe runs the noise pipeline with
+#'   `model`; it is skipped as unnecessary when AutoSpectralRcpp 2.0.0 or
+#'   later is installed.
+#' @param model,af.profile,particle,prior.lambda,af.shape.bend,use.variants,noise.weights
+#'   Noise-pipeline arguments, as in `unmix.fcs()`. The file's AF prior is
+#'   taken from the model, or fitted when missing.
 #' @param n.passes,n.af.passes,cell.weight,noise.floor Joint-pipeline
 #'   tuning arguments, passed through unchanged; see `?unmix.fcs`.
 #' @param alpha,collinear.threshold,joint.pair.resolution,refine.af.quantile
@@ -65,15 +71,16 @@
 #' @return Invisibly, a list with `total.events`, `sample.events`,
 #'   `events.per.second`, `estimated.unmix.seconds`,
 #'   `estimated.read.seconds`, `estimated.total.seconds`, and `chunk.n`;
-#'   or `NULL` (invisibly) if `method` is not `"AutoSpectral"` or
-#'   `spectra.variants` is `NULL`, in which case the timing probe is
-#'   skipped as unnecessary and, if `verbose`, a message explains why.
+#'   or `NULL` (invisibly) when the method is fast enough that the timing
+#'   probe is skipped as unnecessary: not `"AutoSpectral"`, `Poisson` or
+#'   `FastPoisson`; `"AutoSpectral"` without `spectra.variants` in the joint
+#'   and legacy pipelines; the noise pipeline with AutoSpectralRcpp.
 #'
 #' @export
 
 estimate.unmix.time <- function(
     fcs.file,
-    spectra,
+    spectra = NULL,
     asp,
     method                 = c( "AutoSpectral", "OLS", "WLS", "Poisson", "FastPoisson" ),
     af.spectra             = NULL,
@@ -83,7 +90,7 @@ estimate.unmix.time <- function(
     parallel               = TRUE,
     threads                = if ( parallel ) 0 else 1,
     n.variants             = NULL,
-    pipeline               = c( "joint", "legacy" ),
+    pipeline               = c( "joint", "legacy", "noise" ),
     n.passes               = 1L,
     n.af.passes            = 1L,
     cell.weight            = if ( asp$cytometer == "ID7000" ) TRUE else FALSE,
@@ -98,14 +105,34 @@ estimate.unmix.time <- function(
     balance.weight         = 0.5,
     sample.events          = 5000,
     chunk.size             = 2e6,
-    verbose                = TRUE
+    verbose                = TRUE,
+    model                  = NULL,
+    af.profile             = NULL,
+    particle               = NULL,
+    prior.lambda           = 1,
+    af.shape.bend          = TRUE,
+    use.variants           = FALSE,
+    noise.weights          = c( "auto", "noise.model", "clamped" )
 ) {
 
   method       <- match.arg( method )
   pipeline.arg <- match.arg( pipeline )
+  use.noise    <- method == "AutoSpectral" && pipeline.arg == "noise"
 
-  if ( !.unmix.method.is.slow( method, spectra.variants ) )
+  sample <- NULL
+  if ( use.noise ) {
+    if ( is.null( model ) )
+      stop( "pipeline = \"noise\" needs `model`; see ?autospectral.model.", call. = FALSE )
+    .noise.pipeline.check( model, spectra )
+    spectra <- model$spectra
+    if ( .noise.rcpp.available( verbose = FALSE ) ) return( invisible( NULL ) )
+    sample <- .noise.sample( model, fcs.file, asp, af.profile, particle, match.arg( noise.weights ),
+                             verbose = verbose )
+  } else if ( is.null( spectra ) ) {
+    stop( "`spectra` must be provided.", call. = FALSE )
+  } else if ( !.unmix.method.is.slow( method, spectra.variants ) ) {
     return( invisible( NULL ) )
+  }
 
   if ( method == "AutoSpectral" && is.null( n.variants ) )
     n.variants <- switch( match.arg( speed ), "fast" = 1L, "medium" = 3L, "slow" = 10L )
@@ -118,6 +145,10 @@ estimate.unmix.time <- function(
   total.events <- as.numeric( import.meta$keywords[[ "$TOT" ]] )
 
   spectral.channel <- colnames( spectra )
+  read.channels <- spectral.channel
+  if ( use.noise && !is.na( sample$ssc.channel ) &&
+       sample$ssc.channel %in% colnames( import.meta$data ) )
+    read.channels <- c( spectral.channel, sample$ssc.channel )
 
   sample.n <- min( sample.events, total.events )
 
@@ -133,13 +164,24 @@ estimate.unmix.time <- function(
     return.keywords = FALSE,
     start.row = mid.start,
     end.row = mid.end,
-    columns = spectral.channel
+    columns = read.channels
   )
   read.elapsed <- as.numeric( Sys.time() - read.start, units = "secs" )
 
   probe.spectral <- probe.data[ , spectral.channel, drop = FALSE ]
 
-  probe <- .probe.unmix.rate(
+  probe <- if ( use.noise ) .probe.noise.rate(
+    raw.data      = probe.data[ , read.channels, drop = FALSE ],
+    model         = model,
+    asp           = asp,
+    sample        = sample,
+    sample.n      = sample.n,
+    prior.lambda  = prior.lambda,
+    af.shape.bend = af.shape.bend,
+    use.variants  = use.variants,
+    use.rcpp      = FALSE,
+    threads       = threads
+  ) else .probe.unmix.rate(
     chunk.spectral         = probe.spectral,
     spectra                = spectra,
     method                 = method,

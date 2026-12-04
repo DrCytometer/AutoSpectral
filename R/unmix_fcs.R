@@ -5,15 +5,58 @@
 #' @description
 #' This function performs spectral unmixing on FCS data using various methods.
 #'
+#' **The noise pipeline** (`method = "AutoSpectral"`, `pipeline = "noise"`)
+#' unmixes with the parts held in an `autospectral.model` (see
+#' `autospectral.model()`): each cell's own AF spectrum with the
+#' positivity-weighted choice and the noise-aware AF abundance, then
+#' noise-weighted unmixing with the positivity prior (`unmix.m2pg()`), with
+#' the AF shape bend and, on request, the spectral variant terms. In plain
+#' terms: every detector counts according to how noisy it is expected to be
+#' for that cell, and AF is judged without letting real staining be taken
+#' for AF.
+#'
+#' How each file is unmixed is decided as Honeychrome decides it:
+#' \itemize{
+#'   \item cells or beads: `particle`, else the model's sample table
+#'     (`set.model.samples()`), else the file name (a name containing "bead"
+#'     and not "cells" is a bead sample);
+#'   \item AF profile: `af.profile` (`NA` for no AF), else the sample table,
+#'     else none for bead samples, else the model's only profile. With
+#'     several profiles and none named, the file is `"auto"` and the call
+#'     stops, naming it: the profile is not chosen automatically;
+#'   \item AF prior: the model's current prior for the file
+#'     (`set.model.af.priors()`), fitted from a random subsample of the file
+#'     when missing or stale (it is not kept; `unmix.folder()` keeps them),
+#'     else the prior of the AF profile's unstained sample;
+#'   \item samples without AF (bead samples, or `af.profile = NA`): M2pg
+#'     without AF, with the negative variances of the noise fit's unstained
+#'     cells or bead negatives;
+#'   \item data clamped at zero (detected by `estimate.noise.model()`): the
+#'     noise fit's weights for clamped data (`noise.weights = "auto"`).
+#' }
+#'
+#' The unmixed file records the method in `UNMIXINGMETHOD` (Honeychrome's
+#' labels), the pipeline in `AUTOSPECTRALPIPELINE` and, for the noise
+#' pipeline, what decided the values in `UNMIXINGSETTINGS` (particle, AF
+#' profile and prior, weights, settled spread, AF shape bend, variant terms,
+#' spectra fingerprint).
+#'
+#' Without `model`, a call left on the default pipeline when the default is
+#' `"noise"` falls back to `"joint"` with a warning; asking for
+#' `pipeline = "noise"` explicitly without a model stops.
+#'
 #' @importFrom lifecycle deprecate_warn
 #' @importFrom parallelly availableCores
 #'
 #' @param fcs.file A character string specifying the path to the FCS file.
 #' @param spectra A matrix containing the spectral data. Fluorophores in rows,
-#'   detectors in columns.
+#'   detectors in columns. Optional with `pipeline = "noise"`, which takes the
+#'   model's spectra; when given, it must be the model's.
 #' @param asp The AutoSpectral parameter list. Prepare using
 #'   `get.autospectral.param`.
-#' @param flow.control A list containing flow cytometry control parameters.
+#' @param flow.control A list containing flow cytometry control parameters,
+#'   used to check voltages against the controls and to name the markers in
+#'   the written file. Optional; default `NULL` skips both.
 #' @param method A character string specifying the unmixing method to use. The
 #'   default as of version 1.0.0 is now `AutoSpectral` to avoid confusion. To use
 #'   AutoSpectral unmixing, you must provide at least `af.spectra` to perform
@@ -84,13 +127,18 @@
 #'   up to `n.variants` (or the max available) variants to be tested. The default
 #'   is `NULL`, in which case `n.variants` will be ignored.
 #' @param chunk.size Numeric, number of events to use per chunk of unmixing. Used
-#'   to manage memory when processing large FCS files. As a rough guide, you will
-#'   need approximately 10x the size of the raw FCS file on disk as available
-#'   memory. Default is set at `2e6` events, assuming ~20GB memory available.
-#' @param pipeline Character, one of `"joint"` (default) or `"legacy"`. Passed
-#'   to `unmix.autospectral.rcpp()`. `"joint"` uses the new covariance-weighted
-#'   joint per-cell pipeline; `"legacy"` reproduces the behaviour of
-#'   AutoSpectral prior to version 1.6.0.
+#'   to manage memory when processing large FCS files: each chunk is unmixed and
+#'   written to the output file before the next is read, so memory use follows
+#'   the chunk, not the file. Default `NULL`: 250,000 events for
+#'   `pipeline = "noise"` (about 1.3 GB for 47 fluorophores on 64 detectors),
+#'   otherwise `2e6`. The result does not depend on the chunk size, except for
+#'   a noise-pipeline cell file without an AF prior, whose AF-choice weights
+#'   come from each chunk.
+#' @param pipeline Character, one of `"joint"` (default), `"legacy"` or
+#'   `"noise"`. `"joint"` uses the covariance-weighted joint per-cell pipeline;
+#'   `"legacy"` reproduces the behaviour of AutoSpectral prior to version
+#'   1.6.0; both are passed to `unmix.autospectral.rcpp()`. `"noise"` is the
+#'   noise-model unmixing described above and needs `model`.
 #' @param n.passes Integer, default `1L`. Number of joint optimisation passes
 #'   per cell. Only used when `pipeline = "joint"`. Set higher for some
 #'   improvement in unmixing with high spillover datasets.
@@ -129,6 +177,28 @@
 #' @param estimate.sample.events Numeric, default `5000`. Number of events
 #'   used for the `estimate.time` probe. Only relevant when `estimate.time
 #'   = TRUE` and the method qualifies; see `estimate.time`.
+#' @param model An `autospectral.model` (see `autospectral.model()`) holding
+#'   at least the noise model and the spillover spread, and the AF profiles
+#'   for AF. Required by `pipeline = "noise"`; not used otherwise.
+#' @param af.profile Character, `pipeline = "noise"` only: the AF profile the
+#'   file is unmixed with, or `NA` for no AF. Default `NULL`: from the model
+#'   (see above).
+#' @param particle `"cells"` or `"beads"`, `pipeline = "noise"` only.
+#'   Default `NULL`: from the model's sample table or the file name.
+#' @param prior.lambda Numeric, `pipeline = "noise"` only: strength of the
+#'   positivity prior. Default `1`; `0` gives plain noise-weighted least
+#'   squares.
+#' @param af.shape.bend Logical, `pipeline = "noise"` only: use the model's AF
+#'   shape bend on high-AF events. Default `TRUE`; no effect without a bend
+#'   in the model.
+#' @param use.variants Logical, `pipeline = "noise"` only: use the model's
+#'   spectral variant terms (`set.model.variant.terms()`). Default `FALSE`.
+#'   The discrete variants of `spectra.variants` are for `"joint"` and
+#'   `"legacy"`.
+#' @param noise.weights `pipeline = "noise"` only: `"auto"` (default) uses the
+#'   weights for clamped data when the noise fit found the data clamped at
+#'   zero and the noise model otherwise; `"noise.model"` or `"clamped"`
+#'   choose.
 #' @param ... Ignored. Used to catch deprecated arguments.
 #'
 #' @return None. The function writes the unmixed FCS data to a file.
@@ -137,9 +207,9 @@
 
 unmix.fcs <- function(
     fcs.file,
-    spectra,
+    spectra = NULL,
     asp,
-    flow.control,
+    flow.control = NULL,
     method = c("AutoSpectral", "OLS", "WLS", "Poisson", "FastPoisson"),
     weighted = FALSE,
     weights = NULL,
@@ -158,8 +228,8 @@ unmix.fcs <- function(
     threads = if ( parallel ) 0 else 1,
     verbose = TRUE,
     n.variants = NULL,
-    chunk.size = 2e6,
-    pipeline  = c( "joint", "legacy" ),
+    chunk.size = NULL,
+    pipeline  = c( "joint", "legacy", "noise" ),
     n.passes  = 1L,
     n.af.passes            = 1L,
     cell.weight            = if (asp$cytometer == "ID7000") TRUE else FALSE,
@@ -170,8 +240,17 @@ unmix.fcs <- function(
     refine.af.quantile     = 0.5,
     estimate.time           = TRUE,
     estimate.sample.events  = 5000,
+    model                  = NULL,
+    af.profile             = NULL,
+    particle               = NULL,
+    prior.lambda           = 1,
+    af.shape.bend          = TRUE,
+    use.variants           = FALSE,
+    noise.weights          = c( "auto", "noise.model", "clamped" ),
     ...
 ) {
+
+  if ( .begin.model.checks() ) on.exit( .end.model.checks(), add = TRUE )
 
   # warn regarding deprecated arguments
   dots <- list( ... )
@@ -193,6 +272,13 @@ unmix.fcs <- function(
         paste( names( dots ), collapse = ", " )
       )
     )
+  }
+
+  # the noise pipeline can take its spectra from the model
+  if ( is.null( spectra ) ) {
+    if ( is.null( model ) ) stop( "`spectra` must be provided.", call. = FALSE )
+    .check.model.class( model )
+    spectra <- model$spectra
   }
 
   # spectral reference matrix must contain exactly one row per fluorophore
@@ -223,6 +309,23 @@ unmix.fcs <- function(
 
   method <- match.arg( method )
   pipeline.arg <- match.arg( pipeline )
+  noise.weights <- match.arg( noise.weights )
+
+  # the noise pipeline needs a model: an explicit request without one stops,
+  # a call left on the default falls back to the joint pipeline
+  if ( method == "AutoSpectral" && pipeline.arg == "noise" && is.null( model ) ) {
+    if ( !missing( pipeline ) )
+      stop( "pipeline = \"noise\" needs `model`, an autospectral.model holding the noise model and the ",
+            "spillover spread. See ?autospectral.model.", call. = FALSE )
+    warning( "No `model` given, so the noise pipeline cannot run; using pipeline = \"joint\". ",
+             "Give `model` (see ?autospectral.model), or pipeline = \"joint\" to keep this behaviour.",
+             call. = FALSE )
+    pipeline.arg <- "joint"
+  }
+  use.noise <- method == "AutoSpectral" && pipeline.arg == "noise"
+  if ( !is.null( model ) && !use.noise )
+    warning( "`model` is used only by method = \"AutoSpectral\" with pipeline = \"noise\"; it is ignored.",
+             call. = FALSE )
 
   if ( verbose ) {
     message(
@@ -232,13 +335,27 @@ unmix.fcs <- function(
         "WLS"          = "Unmixing method: WLS (weighted least squares).",
         "Poisson"      = "Unmixing method: Poisson (IRLS).",
         "FastPoisson"  = "Unmixing method: FastPoisson (IRLS, AutoSpectralRcpp).",
-        "AutoSpectral" = "Unmixing method: AutoSpectral."
+        "AutoSpectral" = paste0( "Unmixing method: AutoSpectral, pipeline ", pipeline.arg, "." )
       )
     )
   }
 
+  # checks on the model for the noise pipeline
+  use.rcpp <- FALSE
+  if ( use.noise ) {
+    if ( !is.null( af.spectra ) )
+      warning( "`af.spectra` is not used by pipeline = \"noise\": the AF profiles come from `model`.",
+               call. = FALSE )
+    if ( !is.null( spectra.variants ) )
+      warning( "`spectra.variants` (discrete variants) is used by pipeline = \"joint\" and \"legacy\" only; ",
+               "the noise pipeline uses the model's variant terms with `use.variants = TRUE`.", call. = FALSE )
+    .noise.pipeline.check( model, spectra )
+    spectra <- model$spectra
+    use.rcpp <- .noise.rcpp.available( verbose )
+  }
+
   # include checks on inputs if AutoSpectral unmixing has been selected
-  if ( method == "AutoSpectral" ) {
+  if ( method == "AutoSpectral" && !use.noise ) {
     # check for af.spectra, stop if not
     if ( is.null( af.spectra ) ) {
       stop(
@@ -423,20 +540,34 @@ unmix.fcs <- function(
   if ( is.null( threads ) ) threads <- asp$worker.process.n
   if ( parallel & threads == 0 ) threads <- parallelly::availableCores()
 
-  # apply unmixing using selected method ---------------
-  # pre-allocate the full results matrix
-  extra.cols <- if ( method == "AutoSpectral" ) 2 else 0
-  cols.n <- length( other.channels ) + nrow( spectra ) + extra.cols
-  final.matrix <- matrix( 0, nrow = total.events, ncol = cols.n )
+  # how this file is unmixed by the noise pipeline, and the SSC channel its
+  # AF prior reads
+  sample <- NULL
+  read.channels <- c( spectral.channel, other.channels )
+  noise.channels <- spectral.channel
+  if ( use.noise ) {
+    sample <- .noise.sample( model, fcs.file, asp, af.profile, particle, noise.weights, verbose )
+    ssc <- sample$ssc.channel
+    if ( !is.na( ssc ) && ssc %in% original.param ) {
+      noise.channels <- c( spectral.channel, ssc )
+      if ( !ssc %in% read.channels ) read.channels <- c( read.channels, ssc )
+    }
+    if ( verbose ) message( .noise.sample.message( sample, af.shape.bend, use.variants, use.rcpp ) )
+  }
 
+  # apply unmixing using selected method ---------------
   # how many chunks do we need?
+  if ( is.null( chunk.size ) ) chunk.size <- if ( use.noise ) 2.5e5 else 2e6
   chunk.n <- ceiling( total.events / chunk.size )
 
-  # track if we've set the column names
-  colnames.set <- FALSE
+  # the output file, written one chunk at a time once the first chunk gives
+  # its columns; removed if the run stops before it is complete
+  stream <- NULL
+  stream.done <- FALSE
+  on.exit( if ( !is.null( stream ) && !stream.done ) unlink( stream$path ), add = TRUE )
 
   # define weights if needed
-  if ( ( weighted || method %in% c( "WLS", "Poisson", "FastPoisson" ) ) && is.null( weights ) ) {
+  if ( !use.noise && ( weighted || method %in% c( "WLS", "Poisson", "FastPoisson" ) ) && is.null( weights ) ) {
     # Poisson-like weighting based on mean expression (variance = mean in a Poisson distribution)
     weight.sample <- readFCS(
       fcs.file,
@@ -467,7 +598,7 @@ unmix.fcs <- function(
       return.keywords = FALSE,
       start.row = s.row,
       end.row = e.row,
-      columns = c( spectral.channel, other.channels )
+      columns = read.channels
     )
     chunk.spectral <- chunk.data[ , spectral.channel, drop = FALSE ]
     chunk.other <- chunk.data[ , other.channels, drop = FALSE ]
@@ -477,9 +608,20 @@ unmix.fcs <- function(
     # a separate probe worthwhile.
     if ( i == 1 && estimate.time && verbose &&
          total.events > estimate.sample.events &&
-         .unmix.method.is.slow( method, spectra.variants ) ) {
+         ( if ( use.noise ) !use.rcpp else .unmix.method.is.slow( method, spectra.variants ) ) ) {
 
-      probe <- .probe.unmix.rate(
+      probe <- if ( use.noise ) .probe.noise.rate(
+        raw.data      = chunk.data[ , noise.channels, drop = FALSE ],
+        model         = model,
+        asp           = asp,
+        sample        = sample,
+        sample.n      = estimate.sample.events,
+        prior.lambda  = prior.lambda,
+        af.shape.bend = af.shape.bend,
+        use.variants  = use.variants,
+        use.rcpp      = use.rcpp,
+        threads       = threads
+      ) else .probe.unmix.rate(
         chunk.spectral         = chunk.spectral,
         spectra                = spectra,
         method                 = method,
@@ -515,7 +657,17 @@ unmix.fcs <- function(
     }
 
     # unmix this chunk of data with the selected unmixing method
-    unmixed.chunk <- .dispatch.unmix.chunk(
+    unmixed.chunk <- if ( use.noise ) .unmix.noise.chunk(
+      raw.data      = chunk.data[ , noise.channels, drop = FALSE ],
+      model         = model,
+      asp           = asp,
+      sample        = sample,
+      prior.lambda  = prior.lambda,
+      af.shape.bend = af.shape.bend,
+      use.variants  = use.variants,
+      use.rcpp      = use.rcpp,
+      threads       = threads
+    ) else .dispatch.unmix.chunk(
       chunk.spectral         = chunk.spectral,
       spectra                = spectra,
       method                 = method,
@@ -543,48 +695,47 @@ unmix.fcs <- function(
       verbose                = verbose
     )
 
-    if ( !colnames.set ) {
-      colnames( final.matrix ) <- c( other.channels, colnames( unmixed.chunk ) )
-      colnames.set <- TRUE
-    }
+    block <- cbind( chunk.other, unmixed.chunk )
 
-    # store in Pre-allocated Matrix
-    final.matrix[ s.row:e.row, colnames(chunk.other) ] <- chunk.other
-    final.matrix[ s.row:e.row, colnames(unmixed.chunk) ] <- unmixed.chunk
+    # fix any NA values (e.g., plate location with S8)
+    if ( anyNA( block ) ) block[ is.na( block ) ] <- 0
+
+    if ( is.null( stream ) ) {
+      # append "-A" to fluorophore and AF channel names
+      col.names <- c( other.channels, colnames( unmixed.chunk ) )
+      col.names <- ifelse( col.names %in% c( rownames( spectra ), "AF" ), paste0( col.names, "-A" ), col.names )
+
+      # keywords: define.keywords() needs the columns, not the data
+      new.keywords <- define.keywords(
+        fcs.keywords = fcs.keywords,
+        final.matrix = matrix( 0, 0, length( col.names ), dimnames = list( NULL, col.names ) ),
+        spectra = spectra,
+        af.spectra = if ( use.noise ) sample$af.spectra else af.spectra,
+        flow.control = flow.control,
+        asp = asp,
+        method = if ( use.noise ) .noise.method.label( sample$weights, prior.lambda ) else method,
+        file.name = file.name,
+        weights = if ( use.noise ) NULL else weights,
+        spectral.channel = spectral.channel,
+        include.imaging = include.imaging,
+        pipeline = if ( method == "AutoSpectral" ) pipeline.arg else NULL,
+        settings = if ( use.noise ) .noise.settings.text( model, sample, af.shape.bend, use.variants ) else NULL
+      )
+
+      if ( verbose ) message( paste( "Writing:", file.name ) )
+      stream <- .fcs.stream.open( new.keywords, total.events, length( col.names ), file.name, output.dir )
+    }
+    stream <- .fcs.stream.add( stream, block )
 
     # cleanup memory immediately
-    rm( chunk.data, chunk.spectral, chunk.other, unmixed.chunk )
+    rm( chunk.data, chunk.spectral, chunk.other, unmixed.chunk, block )
     if (i %% 5 == 0) gc()
   }
 
-  # fix any NA values (e.g., plate location with S8)
-  if ( anyNA( final.matrix ) ) final.matrix[ is.na( final.matrix ) ] <- 0
-
-  # append "-A" to fluorophore and AF channel names
-  colnames( final.matrix ) <- ifelse(
-    colnames( final.matrix ) %in% c( rownames( spectra ), "AF" ),
-    paste0( colnames( final.matrix ), "-A" ),
-    colnames( final.matrix )
-  )
-
-  # update keywords
-  new.keywords <- define.keywords(
-    fcs.keywords = fcs.keywords,
-    final.matrix = final.matrix,
-    spectra = spectra,
-    af.spectra = af.spectra,
-    flow.control = flow.control,
-    asp = asp,
-    method = method,
-    file.name = file.name,
-    weights = weights,
-    spectral.channel = spectral.channel,
-    include.imaging = include.imaging
-  )
-
-  # save file
-  if ( verbose ) message( paste( "Writing:", file.name ) )
-  writeFCS( final.matrix, new.keywords, file.name, output.dir )
+  if ( is.null( stream ) ) stop( "No events were unmixed from ", fcs.file, ".", call. = FALSE )
+  .fcs.stream.close( stream )
+  stream.done <- TRUE
+  invisible( NULL )
 }
 
 

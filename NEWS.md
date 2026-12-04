@@ -2,6 +2,21 @@
 
 ## New features
 
+- `writeFCS()` writes the data offsets in full: a data segment ending on a round
+byte count (such as 120000000) was written as `1.2e+08` and the write stopped
+with "FCS header is 59 bytes".
+- `unmix.fcs()` writes the unmixed file one chunk of events at a time instead
+of holding the whole file in memory (the same file, byte for byte, apart from
+`$LAST_MODIFIED`), and removes a partial file when a run stops. `chunk.size`
+now defaults to `NULL`: 250,000 events for `pipeline = "noise"`, 2e6
+otherwise.
+- Speed: `get.af.spectra()` finds the refinement's nearest neighbours with
+`AutoSpectralRcpp::knn.fast()` when installed (FNN otherwise); with
+AutoSpectralRcpp, `unmix.m2pg()` takes its start and the variance of the
+negative from the per-cell AF kernel instead of unmixing every event again
+in R. `unmix.fcs()` and `unmix.folder()` fingerprint the model's noise
+model once per call, not at every check of the settled spread and variant
+terms. Same results to rounding.
 - `get.spillover.spread()`: the spillover spread and the unmixed positivity
 thresholds on their own, without looking for spectral variants. Same numbers
 as `get.spectral.variants()` reports (both now share the same code), saved as
@@ -97,6 +112,45 @@ runs a second pass that gives less weight to what such a variation could
 explain in events bright for a dye with a term. Off by default; the terms act
 with the AF fixed by an AF prior, or without AF. The discrete spectral
 variants of the `joint` and `legacy` pipelines are unchanged.
+- `unmix.fcs()`, `unmix.folder()`: `pipeline = "noise"` unmixes with an
+`autospectral.model` (`model =`): per-cell AF with the positivity-weighted
+choice and the noise-aware abundance, then `unmix.m2pg()` with the settled
+spread, the AF shape bend and, with `use.variants = TRUE`, the variant terms.
+`joint` stays the default for now. Each file is resolved as Honeychrome
+resolves its samples: cells or beads from `particle`, the model's sample table
+or the file name; its AF profile from `af.profile`, the sample table or the
+model's only profile (bead samples without AF); its AF prior from the model,
+fitted when missing. A file left with AF profile `"auto"` (several profiles,
+none named) stops the call, naming it. Data clamped at zero get the noise fit's
+weights for clamped data (`noise.weights = "auto"`). `unmix.folder()` enters
+the folder's files in the model's sample table (`af.assignment` names their AF
+profiles), fits their AF priors once, and returns the model. Asking for
+`pipeline = "noise"` without a model stops; when `"noise"` becomes the default,
+a call without a model will fall back to `joint` with a warning. `spectra` and
+`flow.control` are optional with a model.
+- `learn.variant.terms( extract.af = TRUE )`: the AF row of the cell
+controls is the mean AF of the noise model's unstained cell sample. When the
+model holds no AF profile extracted from that sample, it is extracted with
+`get.af.spectra()` and `set.model.variant.terms()` adds it to the model, as
+Honeychrome uses the AF profile assigned to that sample. Before, a model with
+several AF profiles and none from that sample learnt the terms without an AF
+row (7C with the Spleen and Lung profiles: 29 terms, against 33 learnt with
+the Spleen profile's AF row).
+- The settled spread is kept current while the AF profiles its cell controls
+were unmixed with are unchanged; AF profiles added for samples (or by the
+variant terms) no longer make it stale. Settled spreads stored before keep
+working.
+- `unmix.m2pg( noise.weights = "clamped" )`: the noise fit's weights for data
+clamped at zero (Poisson weights with a floor, or flat), with the positivity
+prior, without the settled spread, AF shape bend or variant terms.
+- `estimate.unmix.time()` times the noise pipeline (skipped when
+AutoSpectralRcpp 2.0.0 or later is installed); `unmix.fcs()` prints the
+estimate before a noise-pipeline run without it.
+- `define.keywords()`: `pipeline` and `settings` write `AUTOSPECTRALPIPELINE`
+and `UNMIXINGSETTINGS`. Files unmixed by the noise pipeline record Honeychrome's
+method label in `UNMIXINGMETHOD` and, in `UNMIXINGSETTINGS`, the particle
+class, AF profile and prior, weights, settled spread, AF shape bend, variant
+terms and the spectra's fingerprint.
 
 ## Changes
 

@@ -58,11 +58,19 @@
 #' of the median raw signal), and its abundance is solved with the
 #' fluorophores.
 #'
+#' **Data clamped at zero.** Some exports clamp negative values at zero
+#' (Attune Xenith, Bigfoot), so the detectors' noise is truncated there and
+#' the noise model does not describe it. `estimate.noise.model()` detects
+#' this and stores weights for such data: Poisson weights with a floor, or
+#' flat weights. With `noise.weights = "clamped"` M2pg uses those in place
+#' of the noise model, with the positivity prior as usual but without the
+#' settled spread, the AF shape bend or the variant terms. The noise-aware
+#' AF abundance still uses the noise model.
+#'
 #' Simplifications of this version: one AF profile per call; above 200,000
 #' events the median raw signal of the AF-choice weights comes from a seeded
 #' random subsample drawn with R's generator (Honeychrome draws its own), so
-#' those weights match Honeychrome only below that size; the weights for
-#' clamped data are not offered here.
+#' those weights match Honeychrome only below that size.
 #'
 #' **AF shape bend.** With the AF fixed (an AF prior given) and a bend
 #' learnt for the profile (`set.model.af.bend()`), M2pg is told how far each
@@ -119,6 +127,9 @@
 #'   holds no bend for the profile.
 #' @param use.variants Logical, run the second pass with the model's
 #'   spectral variant terms. Default `FALSE`.
+#' @param noise.weights `"noise.model"` (default): the noise model of the
+#'   particle class. `"clamped"`: the noise fit's weights for data clamped
+#'   at zero (`noise.model$clamped.weights`).
 #'
 #' @return Numeric matrix, events x fluorophores, with `"AF"` and
 #'   `"AF Index"` (the row of the AF profile) when unmixed with AF.
@@ -141,17 +152,20 @@ unmix.m2pg <- function(
     threads      = NULL,
     chunk.size   = 20000L,
     af.shape.bend = TRUE,
-    use.variants = FALSE
+    use.variants = FALSE,
+    noise.weights = c( "noise.model", "clamped" )
 ) {
 
   .check.model.class( model )
   particle <- match.arg( particle )
+  clamped <- match.arg( noise.weights ) == "clamped"
   if ( is.null( model$noise.model ) )
     stop( "The model holds no noise model. Fit one with estimate.noise.model() and add it with ",
           "set.model.part( model, \"noise.model\", noise.model ).", call. = FALSE )
   raw <- .model.raw( raw.data, model )
   spectra <- model$spectra
-  noise <- .af.noise.arrays( model$noise.model, particle, model$detectors )
+  noise <- if ( clamped ) .clamped.noise.arrays( model$noise.model, model$detectors ) else
+    .af.noise.arrays( model$noise.model, particle, model$detectors )
   ceiling <- if ( is.null( asp$expr.data.max ) ) Inf else as.numeric( asp$expr.data.max )
   fast.af <- .per.cell.af.engine( use.rcpp, threads, asp )
   fast.m2pg <- .per.cell.af.engine( use.rcpp, threads, asp, fun = "unmix.m2pg.fast" )
@@ -160,7 +174,7 @@ unmix.m2pg <- function(
   shape.var <- NULL
 
   if ( has.af ) {
-    lib <- .model.af.library( model, af.profile, asp, positivity = TRUE )
+    lib <- .model.af.library( model, af.profile, asp, positivity = TRUE, settled = !clamped )
     posterior <- NULL
     if ( !is.null( af.prior ) ) {
       .check.af.prior( af.prior, model, lib$profile.fingerprint )
@@ -170,9 +184,9 @@ unmix.m2pg <- function(
         log.ssc <- log( pmax( as.numeric( raw.data[ , af.prior$ssc.channel ] ), 1 ) )
     }
     start <- .m2pg.af.start( raw, lib, noise, posterior, log.ssc, fast.af )
-    tau2 <- .m2pg.negative.variance.af( raw, lib )
+    tau2 <- if ( is.null( start$tau2 ) ) .m2pg.negative.variance.af( raw, lib ) else start$tau2
     af <- lib$af
-    if ( isTRUE( af.shape.bend ) && start$fixed ) {
+    if ( isTRUE( af.shape.bend ) && start$fixed && !clamped ) {
       bend <- .model.af.bend( model, lib )
       shape.var <- .m2pg.bend.variance( bend, start$alpha, raw, ceiling )
       if ( !is.null( shape.var ) ) shapes <- bend$shapes
@@ -190,7 +204,9 @@ unmix.m2pg <- function(
   res <- .m2pg.rounds( raw, spectra, start, af, noise, tau2, prior.lambda, ceiling,
                        shapes = shapes, shape.var = shape.var, chunk.size = chunk.size, fast = fast.m2pg )
 
-  if ( isTRUE( use.variants ) ) {
+  if ( isTRUE( use.variants ) && clamped ) {
+    warning( "use.variants: the variant terms are not used with the weights for clamped data.", call. = FALSE )
+  } else if ( isTRUE( use.variants ) ) {
     vt <- .model.variant.terms( model )
     if ( is.null( vt ) ) {
       warning( "use.variants: the model holds no current variant terms; M2pg runs without them. ",
@@ -255,15 +271,23 @@ unmix.m2pg <- function(
 #' keep their units. Events with detectors at the ceiling are refitted on
 #' their other detectors, judged on the unscaled events.
 #'
-#' @return A list: `x` (events x fluorophores), `alpha`, `idx` (1-based)
-#'   and `fixed`.
+#' @return A list: `x` (events x fluorophores), `alpha`, `idx` (1-based),
+#'   `fixed` and, with a posterior and the compiled kernel, `tau2`: the
+#'   variance of the negative per event and fluorophore, as
+#'   `.m2pg.negative.variance.af()` gives it.
 #'
 #' @noRd
 .m2pg.af.start <- function( raw, lib, noise, posterior, log.ssc, fast ) {
   if ( !is.null( posterior ) ) {
-    res <- .per.cell.af( raw, lib, posterior, log.ssc, TRUE, fast = fast )
-    x <- ( raw - res$af * lib$af[ res$af.index, , drop = FALSE ] ) %*% t( lib$U )
-    return( list( x = x, alpha = res$af, idx = res$af.index, fixed = TRUE ) )
+    res <- .per.cell.af( raw, lib, posterior, log.ssc, TRUE, fast = fast, return.variance = !is.null( fast ) )
+    # u - k v is ( y - k a ) U'; events refitted on their unsaturated
+    # detectors start from all their detectors with the refit's AF
+    x <- res$fluorophores
+    rows <- res$refit.rows
+    if ( length( rows ) )
+      x[ rows, ] <- ( raw[ rows, , drop = FALSE ] -
+                        res$af[ rows ] * lib$af[ res$af.index[ rows ], , drop = FALSE ] ) %*% t( lib$U )
+    return( list( x = x, alpha = res$af, idx = res$af.index, fixed = TRUE, tau2 = res$null.var ) )
   }
   sw <- sqrt( pmax( .m2pg.af.weights( raw, noise ), 0 ) )
   n.f <- nrow( lib$spectra )
@@ -275,6 +299,19 @@ unmix.m2pg <- function(
   res <- .per.cell.af( raw * rep( sw, each = nrow( raw ) ), lib.w, NULL, NULL, TRUE, fast = fast,
                        saturated = saturated )
   list( x = res$fluorophores, alpha = res$af, idx = res$af.index, fixed = FALSE )
+}
+
+# The weights for clamped data as noise arrays: sigma0^2 the stored read
+# variance, g = 1 / counts per unit (0 for flat weights), no square term.
+.clamped.noise.arrays <- function( noise.model, detectors ) {
+  cw <- noise.model$clamped.weights$noise.model
+  if ( is.null( cw ) )
+    stop( "The model's noise fit holds no weights for clamped data. Fit it again with ",
+          "estimate.noise.model().", call. = FALSE )
+  cpu <- as.numeric( cw$counts.per.unit[ detectors ] )
+  list( sigma0.sq = as.numeric( cw$read.var[ detectors ] ),
+        g = ifelse( is.finite( cpu ) & cpu > 0, 1 / cpu, 0 ),
+        c = numeric( length( detectors ) ) )
 }
 
 # Variance of the negative per event and fluorophore with AF: the

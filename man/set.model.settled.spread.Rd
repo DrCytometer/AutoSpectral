@@ -46,9 +46,10 @@ AF priors and AF shape bends are fitted under it (\code{set.model.af.priors()}
 and \code{set.model.af.bend()} then fit them again).
 
 A stored settled spread is kept while the noise model, the first-pass
-spread, the AF profiles and the control file are unchanged. When one of
-them changes, the model stops using it (with a warning) until this
-function is run again.
+spread, the AF profiles its cell controls were unmixed with and the
+control file are unchanged; AF profiles added for samples do not affect
+it. When one of them changes, the model stops using it (with a warning)
+until this function is run again.
 }
 \seealso{
 \code{\link[=settle.spillover.spread]{settle.spillover.spread()}}

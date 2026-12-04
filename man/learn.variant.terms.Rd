@@ -11,6 +11,7 @@ learn.variant.terms(
   asp,
   max.events = .TERMS.MAX.EVENTS,
   seed = 0L,
+  extract.af = TRUE,
   verbose = TRUE
 )
 }
@@ -31,6 +32,13 @@ Default \code{40000}.}
 
 \item{seed}{Integer, seed of the event order. Default \code{0}.}
 
+\item{extract.af}{Logical. The AF row of cell controls is the mean AF of
+the noise model's unstained cell sample, read from the AF profile
+extracted from that sample. When the model holds no such profile,
+extract it with \code{get.af.spectra()} from \code{control.dir} (\code{TRUE}, the
+default); otherwise the model's only AF profile is used, and with
+several profiles the terms are learnt without an AF row.}
+
 \item{verbose}{Logical. Default \code{TRUE}.}
 }
 \value{
@@ -38,8 +46,9 @@ A list of class \code{autospectral.variant.terms}: \code{dyes} (data
 frame per fluorophore: \code{fluorophore}, \code{file}, \code{particle}, \code{events},
 \code{shapes}, \code{dye.q99}, \code{rho.q99}, \code{term}, \code{reason}), \code{terms} (named by
 fluorophore: \code{shapes} (L x detectors), \code{var}, \code{threshold}, \code{ramp}),
-\code{shared.removed}, \code{inputs} and \code{controls.fingerprint}, with a
-\code{built.from} record.
+\code{shared.removed}, \code{inputs}, \code{controls.fingerprint} and \code{extracted}
+(the AF profile extracted on the way, named, to be added to the
+model), with a \code{built.from} record.
 }
 \description{
 Learns, for each fluorophore, how its spectrum varies from cell to cell

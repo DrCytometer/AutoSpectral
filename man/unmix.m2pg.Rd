@@ -18,7 +18,8 @@ unmix.m2pg(
   threads = NULL,
   chunk.size = 20000L,
   af.shape.bend = TRUE,
-  use.variants = FALSE
+  use.variants = FALSE,
+  noise.weights = c("noise.model", "clamped")
 )
 }
 \arguments{
@@ -71,6 +72,10 @@ holds no bend for the profile.}
 
 \item{use.variants}{Logical, run the second pass with the model's
 spectral variant terms. Default \code{FALSE}.}
+
+\item{noise.weights}{\code{"noise.model"} (default): the noise model of the
+particle class. \code{"clamped"}: the noise fit's weights for data clamped
+at zero (\code{noise.model$clamped.weights}).}
 }
 \value{
 Numeric matrix, events x fluorophores, with \code{"AF"} and
@@ -124,11 +129,19 @@ spectra and AF scaled by one weight per detector for the sample (1 / V
 of the median raw signal), and its abundance is solved with the
 fluorophores.
 
+\strong{Data clamped at zero.} Some exports clamp negative values at zero
+(Attune Xenith, Bigfoot), so the detectors' noise is truncated there and
+the noise model does not describe it. \code{estimate.noise.model()} detects
+this and stores weights for such data: Poisson weights with a floor, or
+flat weights. With \code{noise.weights = "clamped"} M2pg uses those in place
+of the noise model, with the positivity prior as usual but without the
+settled spread, the AF shape bend or the variant terms. The noise-aware
+AF abundance still uses the noise model.
+
 Simplifications of this version: one AF profile per call; above 200,000
 events the median raw signal of the AF-choice weights comes from a seeded
 random subsample drawn with R's generator (Honeychrome draws its own), so
-those weights match Honeychrome only below that size; the weights for
-clamped data are not offered here.
+those weights match Honeychrome only below that size.
 
 \strong{AF shape bend.} With the AF fixed (an AF prior given) and a bend
 learnt for the profile (\code{set.model.af.bend()}), M2pg is told how far each

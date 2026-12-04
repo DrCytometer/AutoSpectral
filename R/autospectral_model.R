@@ -440,6 +440,33 @@ print.autospectral.model <- function( x, ... ) {
   substr( unname( tools::md5sum( f ) ), 1L, 16L )
 }
 
+# The noise model's fingerprint. Writing the noise model out as text (its fit
+# table and stored negatives) takes about a second, so while an unmix.fcs()
+# or unmix.folder() call runs it is computed once and reused: the model's
+# noise model does not change during the call.
+.noise.model.fingerprint <- function( model ) {
+  if ( !isTRUE( .model.checks$active ) ) return( .object.fingerprint( model$noise.model ) )
+  if ( is.null( .model.checks$noise ) ) .model.checks$noise <- .object.fingerprint( model$noise.model )
+  .model.checks$noise
+}
+
+.model.checks <- new.env( parent = emptyenv() )
+
+# Starts reusing the noise model's fingerprint for the calling function, unless
+# an outer call already does. TRUE when it started; the caller then ends it on
+# exit with .end.model.checks().
+.begin.model.checks <- function() {
+  if ( isTRUE( .model.checks$active ) ) return( FALSE )
+  .model.checks$active <- TRUE
+  .model.checks$noise <- NULL
+  TRUE
+}
+
+.end.model.checks <- function() {
+  .model.checks$active <- FALSE
+  .model.checks$noise <- NULL
+}
+
 .spectra.fingerprint <- function( spectra ) {
   spectra <- as.matrix( spectra )
   spectra <- spectra[ rownames( spectra ) != "AF", , drop = FALSE ]

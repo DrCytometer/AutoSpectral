@@ -6,9 +6,9 @@
 \usage{
 unmix.fcs(
   fcs.file,
-  spectra,
+  spectra = NULL,
   asp,
-  flow.control,
+  flow.control = NULL,
   method = c("AutoSpectral", "OLS", "WLS", "Poisson", "FastPoisson"),
   weighted = FALSE,
   weights = NULL,
@@ -27,8 +27,8 @@ unmix.fcs(
   threads = if (parallel) 0 else 1,
   verbose = TRUE,
   n.variants = NULL,
-  chunk.size = 2e+06,
-  pipeline = c("joint", "legacy"),
+  chunk.size = NULL,
+  pipeline = c("joint", "legacy", "noise"),
   n.passes = 1L,
   n.af.passes = 1L,
   cell.weight = if (asp$cytometer == "ID7000") TRUE else FALSE,
@@ -39,6 +39,13 @@ unmix.fcs(
   refine.af.quantile = 0.5,
   estimate.time = TRUE,
   estimate.sample.events = 5000,
+  model = NULL,
+  af.profile = NULL,
+  particle = NULL,
+  prior.lambda = 1,
+  af.shape.bend = TRUE,
+  use.variants = FALSE,
+  noise.weights = c("auto", "noise.model", "clamped"),
   ...
 )
 }
@@ -46,12 +53,15 @@ unmix.fcs(
 \item{fcs.file}{A character string specifying the path to the FCS file.}
 
 \item{spectra}{A matrix containing the spectral data. Fluorophores in rows,
-detectors in columns.}
+detectors in columns. Optional with \code{pipeline = "noise"}, which takes the
+model's spectra; when given, it must be the model's.}
 
 \item{asp}{The AutoSpectral parameter list. Prepare using
 \code{get.autospectral.param}.}
 
-\item{flow.control}{A list containing flow cytometry control parameters.}
+\item{flow.control}{A list containing flow cytometry control parameters,
+used to check voltages against the controls and to name the markers in
+the written file. Optional; default \code{NULL} skips both.}
 
 \item{method}{A character string specifying the unmixing method to use. The
 default as of version 1.0.0 is now \code{AutoSpectral} to avoid confusion. To use
@@ -141,14 +151,19 @@ up to \code{n.variants} (or the max available) variants to be tested. The defaul
 is \code{NULL}, in which case \code{n.variants} will be ignored.}
 
 \item{chunk.size}{Numeric, number of events to use per chunk of unmixing. Used
-to manage memory when processing large FCS files. As a rough guide, you will
-need approximately 10x the size of the raw FCS file on disk as available
-memory. Default is set at \code{2e6} events, assuming ~20GB memory available.}
+to manage memory when processing large FCS files: each chunk is unmixed and
+written to the output file before the next is read, so memory use follows
+the chunk, not the file. Default \code{NULL}: 250,000 events for
+\code{pipeline = "noise"} (about 1.3 GB for 47 fluorophores on 64 detectors),
+otherwise \code{2e6}. The result does not depend on the chunk size, except for
+a noise-pipeline cell file without an AF prior, whose AF-choice weights
+come from each chunk.}
 
-\item{pipeline}{Character, one of \code{"joint"} (default) or \code{"legacy"}. Passed
-to \code{unmix.autospectral.rcpp()}. \code{"joint"} uses the new covariance-weighted
-joint per-cell pipeline; \code{"legacy"} reproduces the behaviour of
-AutoSpectral prior to version 1.6.0.}
+\item{pipeline}{Character, one of \code{"joint"} (default), \code{"legacy"} or
+\code{"noise"}. \code{"joint"} uses the covariance-weighted joint per-cell pipeline;
+\code{"legacy"} reproduces the behaviour of AutoSpectral prior to version
+1.6.0; both are passed to \code{unmix.autospectral.rcpp()}. \code{"noise"} is the
+noise-model unmixing described above and needs \code{model}.}
 
 \item{n.passes}{Integer, default \code{1L}. Number of joint optimisation passes
 per cell. Only used when \code{pipeline = "joint"}. Set higher for some
@@ -197,6 +212,35 @@ a run.}
 \item{estimate.sample.events}{Numeric, default \code{5000}. Number of events
 used for the \code{estimate.time} probe. Only relevant when \code{estimate.time = TRUE} and the method qualifies; see \code{estimate.time}.}
 
+\item{model}{An \code{autospectral.model} (see \code{autospectral.model()}) holding
+at least the noise model and the spillover spread, and the AF profiles
+for AF. Required by \code{pipeline = "noise"}; not used otherwise.}
+
+\item{af.profile}{Character, \code{pipeline = "noise"} only: the AF profile the
+file is unmixed with, or \code{NA} for no AF. Default \code{NULL}: from the model
+(see above).}
+
+\item{particle}{\code{"cells"} or \code{"beads"}, \code{pipeline = "noise"} only.
+Default \code{NULL}: from the model's sample table or the file name.}
+
+\item{prior.lambda}{Numeric, \code{pipeline = "noise"} only: strength of the
+positivity prior. Default \code{1}; \code{0} gives plain noise-weighted least
+squares.}
+
+\item{af.shape.bend}{Logical, \code{pipeline = "noise"} only: use the model's AF
+shape bend on high-AF events. Default \code{TRUE}; no effect without a bend
+in the model.}
+
+\item{use.variants}{Logical, \code{pipeline = "noise"} only: use the model's
+spectral variant terms (\code{set.model.variant.terms()}). Default \code{FALSE}.
+The discrete variants of \code{spectra.variants} are for \code{"joint"} and
+\code{"legacy"}.}
+
+\item{noise.weights}{\code{pipeline = "noise"} only: \code{"auto"} (default) uses the
+weights for clamped data when the noise fit found the data clamped at
+zero and the noise model otherwise; \code{"noise.model"} or \code{"clamped"}
+choose.}
+
 \item{...}{Ignored. Used to catch deprecated arguments.}
 }
 \value{
@@ -204,4 +248,44 @@ None. The function writes the unmixed FCS data to a file.
 }
 \description{
 This function performs spectral unmixing on FCS data using various methods.
+
+\strong{The noise pipeline} (\code{method = "AutoSpectral"}, \code{pipeline = "noise"})
+unmixes with the parts held in an \code{autospectral.model} (see
+\code{autospectral.model()}): each cell's own AF spectrum with the
+positivity-weighted choice and the noise-aware AF abundance, then
+noise-weighted unmixing with the positivity prior (\code{unmix.m2pg()}), with
+the AF shape bend and, on request, the spectral variant terms. In plain
+terms: every detector counts according to how noisy it is expected to be
+for that cell, and AF is judged without letting real staining be taken
+for AF.
+
+How each file is unmixed is decided as Honeychrome decides it:
+\itemize{
+\item cells or beads: \code{particle}, else the model's sample table
+(\code{set.model.samples()}), else the file name (a name containing "bead"
+and not "cells" is a bead sample);
+\item AF profile: \code{af.profile} (\code{NA} for no AF), else the sample table,
+else none for bead samples, else the model's only profile. With
+several profiles and none named, the file is \code{"auto"} and the call
+stops, naming it: the profile is not chosen automatically;
+\item AF prior: the model's current prior for the file
+(\code{set.model.af.priors()}), fitted from a random subsample of the file
+when missing or stale (it is not kept; \code{unmix.folder()} keeps them),
+else the prior of the AF profile's unstained sample;
+\item samples without AF (bead samples, or \code{af.profile = NA}): M2pg
+without AF, with the negative variances of the noise fit's unstained
+cells or bead negatives;
+\item data clamped at zero (detected by \code{estimate.noise.model()}): the
+noise fit's weights for clamped data (\code{noise.weights = "auto"}).
+}
+
+The unmixed file records the method in \code{UNMIXINGMETHOD} (Honeychrome's
+labels), the pipeline in \code{AUTOSPECTRALPIPELINE} and, for the noise
+pipeline, what decided the values in \code{UNMIXINGSETTINGS} (particle, AF
+profile and prior, weights, settled spread, AF shape bend, variant terms,
+spectra fingerprint).
+
+Without \code{model}, a call left on the default pipeline when the default is
+\code{"noise"} falls back to \code{"joint"} with a warning; asking for
+\code{pipeline = "noise"} explicitly without a model stops.
 }
