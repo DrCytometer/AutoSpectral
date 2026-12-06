@@ -54,7 +54,7 @@ get.detector.lasers <- function( cytometer.db, detector.col ) {
 
 #' Load the cell and bead spectrum of one fluorophore from a results folder
 #'
-#' Reads `<results.dir>/<cytometer.dir>/<particle>/table_spectra/<particle>_autospectral_spectra.csv`
+#' Reads the newest `<results.dir>/<cytometer.dir>/<particle>/table_spectra/<particle>_autospectral_spectra*.csv`
 #' as written by run.bead.cell.comparison().
 #'
 #' @param results.dir Root results folder (e.g. ".../results_density_20260901").
@@ -72,11 +72,14 @@ load.cell.bead.spectra <- function(
 ) {
 
   read.one <- function( particle ) {
-    f <- file.path(
-      results.dir, cytometer.dir, particle, "table_spectra",
-      paste0( particle, "_autospectral_spectra.csv" )
-    )
-    if ( !file.exists( f ) ) stop( "File not found: ", f, call. = FALSE )
+    # newest <particle>_autospectral_spectra*.csv: get.fluorophore.spectra()
+    # now adds a run timestamp to the file name
+    spec.dir <- file.path( results.dir, cytometer.dir, particle, "table_spectra" )
+    f <- utils::tail( sort( list.files(
+      spec.dir, pattern = paste0( "^", particle, "_autospectral_spectra.*\\.csv$" ),
+      full.names = TRUE ) ), 1 )
+    if ( length( f ) == 0 )
+      stop( "No ", particle, "_autospectral_spectra*.csv in ", spec.dir, call. = FALSE )
     spec <- as.matrix( utils::read.csv( f, check.names = FALSE, row.names = 1 ) )
     idx <- grep( fluor.regex, rownames( spec ) )
     if ( length( idx ) != 1 )
