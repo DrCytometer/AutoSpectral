@@ -203,7 +203,7 @@ get.spillover.spread <- function(
 #' @noRd
 .spread.control.table <- function( control.dir, control.def.file, asp, spectra,
                                    fluorophores, unstained.sample, verbose,
-                                   caller ) {
+                                   caller, require.unstained = TRUE ) {
 
   if ( !file.exists( control.def.file ) )
     stop( paste( "Unable to locate control.def.file:", control.def.file ),
@@ -254,7 +254,7 @@ get.spillover.spread <- function(
 
   has.af.row <- "AF" %in% table.fluors
 
-  if ( !has.af.row && is.null( unstained.sample ) )
+  if ( require.unstained && !has.af.row && is.null( unstained.sample ) )
     stop(
       "An unstained cell control is required for ", caller, ": ",
       "either include an `AF` row in the control file, or supply the ",

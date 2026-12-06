@@ -316,7 +316,7 @@ set.model.settled.spread <- function( model, control.dir, control.def.file, asp,
   unstained <- model$noise.model$unstained
   if ( !is.null( unstained ) && ( is.na( unstained ) || !file.exists( unstained ) ) ) unstained <- NULL
   table <- .spread.control.table( control.dir, control.def.file, asp, model$spectra, fluors, unstained, verbose,
-                                  caller = caller )
+                                  caller = caller, require.unstained = FALSE )
   f.ctl <- intersect( fluors, table$table.fluors )
   if ( !length( f.ctl ) ) stop( "No control in the control file matches the model's fluorophores.", call. = FALSE )
   neg <- as.character( table$universal.negative[ f.ctl ] )
