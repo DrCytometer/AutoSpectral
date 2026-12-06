@@ -18,7 +18,7 @@ If you need to install AutoSpectral, run this bit first:
 # Install Bioconductor packages
 if (!requireNamespace("BiocManager", quietly = TRUE))
   install.packages("BiocManager")
-BiocManager::install(c("flowWorkspace", "FlowSOM"))
+BiocManager::install("flowWorkspace")
 
 # You'll need devtools or remotes to install from GitHub.
 install.packages("remotes")

@@ -193,6 +193,15 @@ installed.
 
 - `estimate.noise.model()`: `sigma0.by.class` now defaults to `TRUE`. Pass
 `sigma0.by.class = FALSE` for the 1.9.x model.
+- `get.som.codes()`: without AutoSpectralRcpp, the SOM behind
+`get.af.spectra()` and `get.fluor.variants()` now runs the same batch algorithm
+as `som_train_batch_cpp()` in base R, in place of `FlowSOM::SOM()`. Installs
+with and without AutoSpectralRcpp now give the same codebook for the same seed
+(agreement to about 1e-15 on three unstained Aurora samples). AF spectra from
+installs without AutoSpectralRcpp will differ from 1.9.x.
+- FlowSOM, CompensAID and flowCore are no longer suggested. The CompensAID
+comparison and AF index imaging figure scripts have moved out of
+`inst/scripts`.
 
 
 # AutoSpectral 1.9.1 (2026-12-01)

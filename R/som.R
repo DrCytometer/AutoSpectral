@@ -3,12 +3,18 @@
 #' @title Cluster Data with a Self-Organizing Map
 #'
 #' @description
-#' Replaces `FlowSOM::SOM()` / `EmbedSOM::SOM()` as the SOM clustering engine
-#' behind `get.af.spectra()` and `get.fluor.variants()`. Uses the OpenMP-
-#' accelerated batch SOM (`som_train_batch_cpp()`) from AutoSpectralRcpp when
-#' available, falling back to `FlowSOM::SOM()` (pure R, no compiled
-#' dependency) otherwise -- so a plain `AutoSpectral` install with no
-#' `AutoSpectralRcpp` still works, just without the OpenMP speedup.
+#' Batch self-organizing map used as the clustering engine behind
+#' `get.af.spectra()` and `get.fluor.variants()`. Uses the OpenMP-accelerated
+#' trainer (`som_train_batch_cpp()`) from AutoSpectralRcpp when available and
+#' otherwise runs the same batch algorithm in base R, so a plain
+#' `AutoSpectral` install gives the same codebook as one with AutoSpectralRcpp,
+#' only more slowly. Both paths share the seeded initial codebook and radius
+#' schedule.
+#'
+#' Each epoch assigns every event to its nearest code, then moves each code to
+#' the mean of all events weighted by the neighbourhood kernel
+#' `exp(-d^2 / radius^2)` between the code and each event's nearest code, where
+#' `d` is their distance on the SOM grid.
 #'
 #' @param data Numeric matrix, training events x features. Must have colnames.
 #' @param som.dim Integer, side length of the square SOM grid.
@@ -16,16 +22,17 @@
 #'   Default `10`.
 #' @param radius Length-2 numeric vector, start/end neighbourhood radius.
 #'   Default `NULL`, which derives both ends from the grid's own neighbour
-#'   distances (67th percentile down to a small non-zero floor). Only used
-#'   on the AutoSpectralRcpp path -- `FlowSOM::SOM()` manages its own radius
-#'   schedule internally.
+#'   distances (67th percentile down to a small non-zero floor). The radius
+#'   decreases linearly from the first value to the second over `rlen`
+#'   epochs.
 #' @param dist Integer 1:4, distance function (1 manhattan, 2 euclidean,
 #'   3 chebyshev, 4 cosine). Default `4`.
 #' @param seed Integer, RNG seed for the initial codebook sample. Callers
 #'   should pass `asp$bird.seed`.
 #' @param threads Integer, OpenMP threads for the accelerated path. Default
-#'   `0` (all available cores). Ignored on the `FlowSOM::SOM()` fallback
-#'   path, which is single-threaded.
+#'   `0` (all available cores). Ignored on the base R path, which uses
+#'   whatever threading the linked BLAS provides for the euclidean and cosine
+#'   distance searches.
 #' @param unit.norm Logical, default `FALSE`. Scale every training row to unit
 #'   L2 length before training. Appropriate with `dist = 4` (cosine), where the
 #'   distortion-minimising code is the mean of unit event vectors rather than
@@ -36,8 +43,7 @@
 #'   the unit-normalised scale.
 #'
 #' @return A list with `codes` (matrix, SOM nodes x features), `grid`, and
-#'   `nNodes`, matching the subset of `FlowSOM::SOM()`'s return value
-#'   actually consumed elsewhere in AutoSpectral (`map$codes`).
+#'   `nNodes`.
 #'
 #' @keywords internal
 #' @export
@@ -96,11 +102,10 @@ get.som.codes <- function(
     ( "som_train_batch_cpp" %in% ls( getNamespace( "AutoSpectralRcpp" ) ) )
 
   set.seed( seed )
+  init.codes <- data[ sample( seq_len( nrow( data ) ), ncodes, replace = FALSE ), , drop = FALSE ]
+  radii      <- seq( radius[ 1 ], radius[ 2 ], length.out = rlen )
 
   if ( has.rcpp.som ) {
-
-    init.codes <- data[ sample( seq_len( nrow( data ) ), ncodes, replace = FALSE ), , drop = FALSE ]
-    radii      <- seq( radius[ 1 ], radius[ 2 ], length.out = rlen )
 
     codes <- AutoSpectralRcpp::som_train_batch_cpp(
       data       = data,
@@ -115,22 +120,63 @@ get.som.codes <- function(
 
   } else {
 
-    if ( !requireNamespace( "FlowSOM", quietly = TRUE ) )
-      stop(
-        "get.som.codes() requires either AutoSpectralRcpp (fast, ",
-        "recommended) or the FlowSOM package, and neither is installed.",
-        call. = FALSE
-      )
+    # Euclidean and cosine find the nearest code from one matrix product per
+    # block of events: euclidean maximises 2 x.c - |c|^2, cosine maximises
+    # x.c / |c| (|x| is the same for every code). Manhattan and chebyshev
+    # compare each event against each code in turn. Ties go to the lowest
+    # code index, as in the compiled trainer.
+    n.events <- nrow( data )
+    blocks   <- split( seq_len( n.events ), ceiling( seq_len( n.events ) / 65536 ) )
+    nearest  <- integer( n.events )
+    codes    <- init.codes
+    rownames( codes ) <- NULL
 
-    map   <- FlowSOM::SOM(
-      data,
-      xdim = som.dim,
-      ydim = som.dim,
-      rlen = rlen,
-      distf = dist,
-      silent = TRUE
-    )
-    codes <- map$codes
+    for ( r in radii ) {
+
+      if ( dist == 2L || dist == 4L ) {
+
+        code.sq    <- rowSums( codes^2 )
+        code.scale <- if ( dist == 4L ) ifelse( code.sq > 0, 1 / sqrt( code.sq ), 0 ) else code.sq
+        codes.t    <- t( codes )
+
+        for ( idx in blocks ) {
+          dots  <- data[ idx, , drop = FALSE ] %*% codes.t
+          score <- if ( dist == 4L ) sweep( dots, 2, code.scale, "*" ) else
+            sweep( 2 * dots, 2, code.scale, "-" )
+          nearest[ idx ] <- max.col( score, ties.method = "first" )
+        }
+
+      } else {
+
+        best <- rep( Inf, n.events )
+        for ( cd in seq_len( ncodes ) ) {
+          d <- abs( data[ , 1 ] - codes[ cd, 1 ] )
+          for ( j in seq_len( ncol( data ) )[ -1 ] ) {
+            dj <- abs( data[ , j ] - codes[ cd, j ] )
+            d  <- if ( dist == 1L ) d + dj else pmax( d, dj )
+          }
+          closer            <- d < best
+          best[ closer ]    <- d[ closer ]
+          nearest[ closer ] <- cd
+        }
+
+      }
+
+      counts <- tabulate( nearest, ncodes )
+      sums   <- matrix( 0, ncodes, ncol( data ) )
+      grp    <- rowsum( data, nearest )
+      sums[ as.integer( rownames( grp ) ), ] <- grp
+
+      kernel <- exp( -nhbrdist^2 / max( r, 1e-10 )^2 )
+      weight <- drop( crossprod( kernel, counts ) )
+      update <- crossprod( kernel, sums )
+
+      # A node with no weighted events in range keeps its previous code.
+      moved <- weight > 0
+      codes[ moved, ] <- update[ moved, , drop = FALSE ] / weight[ moved ]
+    }
+
+    colnames( codes ) <- colnames( data )
 
   }
 

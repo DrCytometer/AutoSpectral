@@ -93,7 +93,7 @@ This has been tested on Windows 11 and on macOS Sequoia 15.2 (Apple Silicon).
 
 Version 1.0+ is intended to greatly speed up the process of unmixing. This is done by pre-screening the variation in autofluorescence and fluorophores for each cell, identifying likely "best" candidates rather than using a brute force approach. If you are using [AutoSpectralRcpp](https://github.com/DrCytometer/AutoSpectralRcpp), you will need to update that for compatibility.
 
-To install the latest, hopefully stable version, install using `pak` or `remotes`. As of version 1.7.0, AutoSpectral relies primarily on self-organizing maps (SOM; Kohonen, 1995) via an in-house port of the batched parallel SOM from `EmbedSOM` ([PubMed 32518625](https://pubmed.ncbi.nlm.nih.gov/32518625/)) via `AutoSpectralRcpp`. If you do not install `AutoSpectralRcpp`, you will need to install `FlowSOM` (Van Gassen et al., 2015) via Bioconductor or using `pak`.
+To install the latest, hopefully stable version, install using `pak` or `remotes`. As of version 1.7.0, AutoSpectral relies primarily on self-organizing maps (SOM; Kohonen, 1995) via an in-house port of the batched parallel SOM from `EmbedSOM` ([PubMed 32518625](https://pubmed.ncbi.nlm.nih.gov/32518625/)) via `AutoSpectralRcpp`. Without `AutoSpectralRcpp`, the same batch SOM runs in base R, giving the same result more slowly.
 
 ``` {r, eval = FALSE}
 # You'll need pak or remotes to install from GitHub.
@@ -102,9 +102,6 @@ pak::pak("DrCytometer/AutoSpectral")
 
 # recommended
 pak::pak("DrCytometer/AutoSpectralRcpp")
-
-# required if you don't install AutoSpectralRcpp
-pak:pak("FlowSOM")
 ```
 
 Installation should take less than 5 minutes.

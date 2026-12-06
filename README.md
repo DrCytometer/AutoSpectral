@@ -158,9 +158,8 @@ To install the latest, hopefully stable version, install using `pak` or
 self-organizing maps (SOM; Kohonen, 1995) via an in-house port of the
 batched parallel SOM from `EmbedSOM` ([PubMed
 32518625](https://pubmed.ncbi.nlm.nih.gov/32518625/)) via
-`AutoSpectralRcpp`. If you do not install `AutoSpectralRcpp`, you will
-need to install `FlowSOM` (Van Gassen et al., 2015) via Bioconductor or
-using `pak`.
+`AutoSpectralRcpp`. Without `AutoSpectralRcpp`, the same batch SOM runs
+in base R, giving the same result more slowly.
 
 ``` r
 # You'll need pak or remotes to install from GitHub.
@@ -169,9 +168,6 @@ pak::pak("DrCytometer/AutoSpectral")
 
 # recommended
 pak::pak("DrCytometer/AutoSpectralRcpp")
-
-# required if you don't install AutoSpectralRcpp
-pak:pak("FlowSOM")
 ```
 
 Installation should take less than 5 minutes.

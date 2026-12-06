@@ -25,9 +25,9 @@ Default \code{10}.}
 
 \item{radius}{Length-2 numeric vector, start/end neighbourhood radius.
 Default \code{NULL}, which derives both ends from the grid's own neighbour
-distances (67th percentile down to a small non-zero floor). Only used
-on the AutoSpectralRcpp path -- \code{FlowSOM::SOM()} manages its own radius
-schedule internally.}
+distances (67th percentile down to a small non-zero floor). The radius
+decreases linearly from the first value to the second over \code{rlen}
+epochs.}
 
 \item{dist}{Integer 1:4, distance function (1 manhattan, 2 euclidean,
 3 chebyshev, 4 cosine). Default \code{4}.}
@@ -36,8 +36,9 @@ schedule internally.}
 should pass \code{asp$bird.seed}.}
 
 \item{threads}{Integer, OpenMP threads for the accelerated path. Default
-\code{0} (all available cores). Ignored on the \code{FlowSOM::SOM()} fallback
-path, which is single-threaded.}
+\code{0} (all available cores). Ignored on the base R path, which uses
+whatever threading the linked BLAS provides for the euclidean and cosine
+distance searches.}
 
 \item{unit.norm}{Logical, default \code{FALSE}. Scale every training row to unit
 L2 length before training. Appropriate with \code{dist = 4} (cosine), where the
@@ -50,15 +51,20 @@ the unit-normalised scale.}
 }
 \value{
 A list with \code{codes} (matrix, SOM nodes x features), \code{grid}, and
-\code{nNodes}, matching the subset of \code{FlowSOM::SOM()}'s return value
-actually consumed elsewhere in AutoSpectral (\code{map$codes}).
+\code{nNodes}.
 }
 \description{
-Replaces \code{FlowSOM::SOM()} / \code{EmbedSOM::SOM()} as the SOM clustering engine
-behind \code{get.af.spectra()} and \code{get.fluor.variants()}. Uses the OpenMP-
-accelerated batch SOM (\code{som_train_batch_cpp()}) from AutoSpectralRcpp when
-available, falling back to \code{FlowSOM::SOM()} (pure R, no compiled
-dependency) otherwise -- so a plain \code{AutoSpectral} install with no
-\code{AutoSpectralRcpp} still works, just without the OpenMP speedup.
+Batch self-organizing map used as the clustering engine behind
+\code{get.af.spectra()} and \code{get.fluor.variants()}. Uses the OpenMP-accelerated
+trainer (\code{som_train_batch_cpp()}) from AutoSpectralRcpp when available and
+otherwise runs the same batch algorithm in base R, so a plain
+\code{AutoSpectral} install gives the same codebook as one with AutoSpectralRcpp,
+only more slowly. Both paths share the seeded initial codebook and radius
+schedule.
+
+Each epoch assigns every event to its nearest code, then moves each code to
+the mean of all events weighted by the neighbourhood kernel
+\code{exp(-d^2 / radius^2)} between the code and each event's nearest code, where
+\code{d} is their distance on the SOM grid.
 }
 \keyword{internal}

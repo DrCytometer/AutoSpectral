@@ -48,13 +48,11 @@ Imports:
 Suggests: 
     AutoSpectralRcpp (>= 1.3.6),
     DT,
-    FlowSOM,
     magick,
     shiny,
     shinyFiles,
     shinyjs
 Remotes:
-    bioc::FlowSOM,
     DrCytometer/AutoSpectralRcpp 
 Roxygen: list(markdown = TRUE)
 URL: https://github.com/DrCytometer/AutoSpectral,
