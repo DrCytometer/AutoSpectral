@@ -93,6 +93,15 @@
 #'   \item In use, a term is ramped in linearly in log abundance between
 #'     where it adds 0.1 and 1 times the negatives' variance, and acts only
 #'     above the dye's threshold: prior variance r^2 a^2 T along its shapes.
+#'   \item `var.angle` (reported for every dye with a measured covariance,
+#'     whether or not it keeps a term): the size of the dye's spectral
+#'     variation beyond detector noise, as an angle in degrees,
+#'     atan( sqrt( tr( P C P ) ) / ||s|| ), with C the mean of the two halves'
+#'     covariances per unit abundance squared, s the dye's reference spectrum
+#'     and P the projector orthogonal to s. P C P does not depend on the other
+#'     spectra in the design, so the value is a property of the dye and its
+#'     control, not of the panel. 0 when the noise model accounts for all of
+#'     the variation (tr( P C P ) <= 0); NA when no covariance was measured.
 #' }
 #'
 #' @param model An `autospectral.model` with the spectra and the noise
@@ -115,7 +124,7 @@
 #'
 #' @return A list of class `autospectral.variant.terms`: `dyes` (data
 #'   frame per fluorophore: `fluorophore`, `file`, `particle`, `events`,
-#'   `shapes`, `dye.q99`, `rho.q99`, `term`, `reason`), `terms` (named by
+#'   `shapes`, `dye.q99`, `rho.q99`, `var.angle`, `term`, `reason`), `terms` (named by
 #'   fluorophore: `shapes` (L x detectors), `var`, `threshold`, `ramp`),
 #'   `shared.removed`, `inputs`, `controls.fingerprint` and `extracted`
 #'   (the AF profile extracted on the way, named, to be added to the
@@ -175,7 +184,8 @@ learn.variant.terms <- function(
   controls <- .control.file.controls( model, control.dir, control.def.file, asp, verbose,
                                       caller = "learn.variant.terms()" )
   dyes <- data.frame( fluorophore = controls$fluorophore, file = controls$file, particle = controls$particle,
-                      events = 0L, shapes = 0L, dye.q99 = 0, rho.q99 = 0, term = FALSE, reason = "",
+                      events = 0L, shapes = 0L, dye.q99 = 0, rho.q99 = 0, var.angle = NA_real_,
+                      term = FALSE, reason = "",
                       stringsAsFactors = FALSE )
   terms <- list()
   beads <- list()
@@ -565,11 +575,29 @@ set.model.variant.terms <- function( model, control.dir, control.def.file, asp, 
   if ( length( pos ) ) stats::quantile( pos, .TERMS.DYE.QUANTILE, names = FALSE ) else 0
 }
 
+# The dye's spectral variation beyond detector noise as an angle in degrees:
+# atan( sqrt( tr( P C P ) ) / ||s|| ), C the mean of the halves' covariances
+# per unit abundance squared, P the projector orthogonal to the reference
+# spectrum s. Since P q = P for the dye's projector q, P C P is the same
+# whatever the other spectra in the design. 0 when tr( P C P ) <= 0.
+.terms.var.angle <- function( s, c.first, c.second ) {
+  s <- as.numeric( s )
+  ss <- sum( s * s )
+  if ( !is.finite( ss ) || ss <= 0 ) return( NA_real_ )
+  cc <- 0.5 * ( c.first + c.second )
+  cs <- as.vector( cc %*% s )
+  tr <- sum( diag( cc ) ) - sum( s * cs ) / ss
+  if ( !is.finite( tr ) ) return( NA_real_ )
+  atan( sqrt( max( tr, 0 ) ) / sqrt( ss ) ) * 180 / pi
+}
+
 # The replicated term of one dye, its rho_q99 and whether it is kept:
 # directions judged against the context it was learnt in, threshold, ramp
 # and rho_q99 against the one it is applied in.
 .terms.finish <- function( learnt, applied, y, f, c.first, c.second, a2.first ) {
-  desc <- list( dye.q99 = .terms.dye.q99( y, applied, f ), shapes = 0L, rho.q99 = 0, term = FALSE, reason = "" )
+  desc <- list( dye.q99 = .terms.dye.q99( y, applied, f ), shapes = 0L, rho.q99 = 0,
+                var.angle = .terms.var.angle( learnt$design[ f, ], c.first, c.second ),
+                term = FALSE, reason = "" )
   rep <- .terms.replicated( c.first, c.second, a2.first, learnt )
   desc$shapes <- length( rep$var )
   if ( !length( rep$var ) ) {

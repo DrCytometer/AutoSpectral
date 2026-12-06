@@ -44,7 +44,7 @@ several profiles the terms are learnt without an AF row.}
 \value{
 A list of class \code{autospectral.variant.terms}: \code{dyes} (data
 frame per fluorophore: \code{fluorophore}, \code{file}, \code{particle}, \code{events},
-\code{shapes}, \code{dye.q99}, \code{rho.q99}, \code{term}, \code{reason}), \code{terms} (named by
+\code{shapes}, \code{dye.q99}, \code{rho.q99}, \code{var.angle}, \code{term}, \code{reason}), \code{terms} (named by
 fluorophore: \code{shapes} (L x detectors), \code{var}, \code{threshold}, \code{ramp}),
 \code{shared.removed}, \code{inputs}, \code{controls.fingerprint} and \code{extracted}
 (the AF profile extracted on the way, named, to be added to the
@@ -95,6 +95,15 @@ positives, over that fluorophore's variance in the negatives.
 \item In use, a term is ramped in linearly in log abundance between
 where it adds 0.1 and 1 times the negatives' variance, and acts only
 above the dye's threshold: prior variance r^2 a^2 T along its shapes.
+\item \code{var.angle} (reported for every dye with a measured covariance,
+whether or not it keeps a term): the size of the dye's spectral
+variation beyond detector noise, as an angle in degrees,
+atan( sqrt( tr( P C P ) ) / ||s|| ), with C the mean of the two halves'
+covariances per unit abundance squared, s the dye's reference spectrum
+and P the projector orthogonal to s. P C P does not depend on the other
+spectra in the design, so the value is a property of the dye and its
+control, not of the panel. 0 when the noise model accounts for all of
+the variation (tr( P C P ) <= 0); NA when no covariance was measured.
 }
 }
 \seealso{
