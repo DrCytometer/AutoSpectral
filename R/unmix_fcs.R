@@ -401,7 +401,7 @@ unmix.fcs <- function(
           "`AutoSpectralRcpp` >= 1.1.0, but version ",
           utils::packageVersion( "AutoSpectralRcpp" ), " is installed.\n",
           "Please update AutoSpectralRcpp:\n",
-          "  remotes::install_github(\"DrCytometer/AutoSpectralRcpp\")\n",
+          "  pak::pak(\"DrCytometer/AutoSpectralRcpp\")\n",
           "Alternatively, call with `pipeline = \"legacy\"` to use the currently installed version.",
           call. = FALSE
         )

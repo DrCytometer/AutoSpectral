@@ -15,14 +15,9 @@ This is the legacy workflow using gating and requiring more user input. For the 
 
 If you need to install AutoSpectral, run this bit first:
 ```{r install, eval=FALSE}
-# Install Bioconductor packages
-if (!requireNamespace("BiocManager", quietly = TRUE))
-  install.packages("BiocManager")
-BiocManager::install("flowWorkspace")
-
-# You'll need devtools or remotes to install from GitHub.
-install.packages("remotes")
-remotes::install_github("DrCytometer/AutoSpectral")
+# You'll need pak to install from GitHub.
+install.packages("pak")
+pak::pak("DrCytometer/AutoSpectral")
 ```
 
 # Get the data
@@ -469,7 +464,7 @@ When we go to use this information in the unmixing, we select `method = AutoSpec
 As of version 1.0.0, per-cell autofluorescence extraction will be faster using `AutoSpectralRcpp`. On Windows, you will first need to install Rtools.
 
 ```{r, eval=FALSE}
-devtools::install_github("DrCytometer/AutoSpectralRcpp")
+pak::pak("DrCytometer/AutoSpectralRcpp")
 ```
 
 Once `AutoSpectralRcpp` is installed, it takes over when the unmixing starts. You don't need to do anything else. It also helps out in a couple other computationally heavy spots, so you may experience faster processing elsewhere. There is no need for you to do anything--it will happen automatically once installed.

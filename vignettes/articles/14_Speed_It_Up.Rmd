@@ -109,7 +109,7 @@ This provides the compiler and takes around 10 minutes to download and install. 
   will find `libomp` automatically and compile with OpenMP enabled:
   
 ```r
-  remotes::install_github("DrCytometer/AutoSpectralRcpp")
+  pak::pak("DrCytometer/AutoSpectralRcpp")
 ```
   
   You should see a line in the output confirming OpenMP was found, e.g.:
@@ -123,7 +123,7 @@ This provides the compiler and takes around 10 minutes to download and install. 
 
 You can install AutoSpectralRcpp like so:
 ``` {r, eval=FALSE}
-remotes::install_github("DrCytometer/AutoSpectralRcpp")
+pak::pak("DrCytometer/AutoSpectralRcpp")
 ```
 
 Third, turn on parallel processing in AutoSpectral.

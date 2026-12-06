@@ -14,14 +14,14 @@ Developments can be deployed and tested in `dev` branch.
 To install the `dev` branch:
 
 ```{r dev branch, eval=FALSE}
-devtools::install_github("DrCytometer/AutoSpectral@dev")
+pak::pak("DrCytometer/AutoSpectral@dev")
 ```
 
 To replace this with the (hopefully) stable version, run this:
 
 ```{r master branch, eval=FALSE}
 remove.packages("AutoSpectral")
-devtools::install_github("DrCytometer/AutoSpectral")
+pak::pak("DrCytometer/AutoSpectral")
 ```
 
 

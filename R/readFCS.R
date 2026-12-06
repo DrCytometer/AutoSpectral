@@ -89,7 +89,7 @@ readFCS <- function(
         "readFCS() (requires AutoSpectralRcpp >= ", .AS.RCPP.MIN.COLUMNS, "). ",
         "The full file will be decoded and then subset in R for this call, ",
         "so it won't get the full memory savings. Update AutoSpectralRcpp:\n",
-        "  remotes::install_github(\"DrCytometer/AutoSpectralRcpp\")",
+        "  pak::pak(\"DrCytometer/AutoSpectralRcpp\")",
         call. = FALSE
       )
     }
