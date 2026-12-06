@@ -15,7 +15,7 @@
 #'
 #' @export
 #'
-#' @seealso \code{\link[flowCore:write.FCS]{write.FCS}}
+#' @seealso \code{flowCore::write.FCS()}
 #'
 #' @references
 #' Laniewski, Nathan. \emph{flowstate}.

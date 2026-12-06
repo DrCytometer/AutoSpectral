@@ -30,5 +30,5 @@ Finak G (2025). \emph{flowCore: Basic structures for flow cytometry data}.
 \url{https://bioconductor.org/packages/flowCore}
 }
 \seealso{
-\code{\link[flowCore:read.FCSheader]{read.FCSheader}}
+\code{flowCore::read.FCSheader()}
 }
