@@ -2,6 +2,12 @@
 
 ## New features
 
+- `learn.variant.terms()`: the `dyes` table has a new column, `var.angle`: each
+dye's spectral variation beyond detector noise as an angle in degrees,
+reported whether or not the dye keeps a term (0 when the noise model accounts
+for all of it, NA when no covariance was measured). It uses only the part of
+the covariance orthogonal to the dye's spectrum, so it does not depend on the
+other spectra in the model. Terms and unmixing are unchanged.
 - `writeFCS()` writes the data offsets in full: a data segment ending on a round
 byte count (such as 120000000) was written as `1.2e+08` and the write stopped
 with "FCS header is 59 bytes".
@@ -151,6 +157,37 @@ and `UNMIXINGSETTINGS`. Files unmixed by the noise pipeline record Honeychrome's
 method label in `UNMIXINGMETHOD` and, in `UNMIXINGSETTINGS`, the particle
 class, AF profile and prior, weights, settled spread, AF shape bend, variant
 terms and the spectra's fingerprint.
+- `prepare.unmixing()`: builds the noise-model unmixing's model in one call
+(AF profiles of every unstained cell sample, spillover spread, noise model,
+variant terms, settled spread, AF shape bends) and saves it after every step.
+Called again with the same output folder, it reuses each step whose inputs
+(spectra, control file and control files, unstained samples, settings,
+earlier steps) are unchanged.
+- `run.autospectral()`: the whole noise pipeline from the control file to the
+unmixed files (control file check, per-sample table, spectra given or from
+`get.spectra.automated()`, the preparation, unmixing), with a stage table
+(`stages.csv`) and a table of unmixed files written as it goes. Started again
+after an error, an interruption or a killed R session, it carries on from the
+first stage whose inputs changed and does not unmix finished files again.
+`stop.after` ends a run after a chosen stage. Cell files without an AF
+profile stop the run before any heavy work. `read.run.status()` reads both
+tables, also while a run is going on.
+- The steps' figures and tables (AF spectra, spread heatmap, spectra) go into
+the run's output folder instead of the working directory.
+- `unmix.fcs()` returns, invisibly, the path of the file it wrote.
+- `launch.autospectral.app()`: the AutoSpectral app (formerly the separate
+AutoSpectralHelper app) now ships with the package, as an optional front end.
+Its Control file page builds the table with `create.control.file()` (so it
+gains the channel reassignment for instruments missing a laser, CytoStellar
+and the automatic universal negatives) and marks the AF and Negative rows as
+unstained. A new Samples page sets each sample file's AF profile, cells or
+beads, and correction group, offering the AF profiles a run with the control
+file will extract or those of a saved model, and saves the list as a CSV for
+`run.autospectral( samples = )` and into the model for `unmix.folder()`. The
+app needs shiny, DT, shinyFiles and shinyjs, which are suggested, not
+installed.
+- `create.control.file()` returns the control table invisibly, and with
+`write = FALSE` only returns it.
 
 ## Changes
 

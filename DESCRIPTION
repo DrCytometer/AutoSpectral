@@ -48,9 +48,13 @@ Imports:
 Suggests: 
     AutoSpectralRcpp (>= 1.3.6),
     CompensAID,
+    DT,
     flowCore,
     FlowSOM,
-    magick
+    magick,
+    shiny,
+    shinyFiles,
+    shinyjs
 Remotes:
     bioc::FlowSOM,
     DrCytometer/AutoSpectralRcpp 

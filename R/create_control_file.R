@@ -41,8 +41,13 @@
 #' `define.flow.control()`, set `legacy=TRUE`.
 #' @param output.dir location where the CSV file will be written. Default is the
 #' current working directory.
+#' @param write Logical, default `TRUE`: write the csv file. With `FALSE` the
+#' table is only returned, for example to edit it in the AutoSpectral app
+#' (`launch.autospectral.app()`) before saving.
 #'
-#' @return No returns. Outputs a csv file called fcs_control_file.csv
+#' @return Invisibly, the control table as a data frame (empty cells as `""`).
+#' With `write = TRUE` it is also written to a csv file called
+#' fcs_control_file.csv (or the next free numbered name) in `output.dir`.
 #' @export
 
 create.control.file <- function(
@@ -52,7 +57,8 @@ create.control.file <- function(
     fill.gate.name = TRUE,
     filename = "fcs_control_file",
     legacy = FALSE,
-    output.dir = getwd()
+    output.dir = getwd(),
+    write = TRUE
   ) {
 
   # check for existing control file and generate a new name if it exists
@@ -377,11 +383,13 @@ create.control.file <- function(
   control.table[ is.na( control.table ) ] <- ""
   control.table[ control.table == "NA" ] <- ""
 
-  utils::write.csv(
-    control.table,
-    file = file.path( output.dir, control.file.name ),
-    row.names = FALSE
-  )
+  if ( write ) {
+    utils::write.csv(
+      control.table,
+      file = file.path( output.dir, control.file.name ),
+      row.names = FALSE
+    )
+  }
 
   # check for "No Match"
   no.match <- grepl( "No match", control.table$fluorophore )
@@ -420,5 +428,7 @@ create.control.file <- function(
       call. = FALSE
     )
   }
+
+  invisible( control.table )
 
 }

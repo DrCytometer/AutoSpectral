@@ -244,7 +244,7 @@ choose.}
 \item{...}{Ignored. Used to catch deprecated arguments.}
 }
 \value{
-None. The function writes the unmixed FCS data to a file.
+Invisibly, the path of the unmixed FCS file written.
 }
 \description{
 This function performs spectral unmixing on FCS data using various methods.

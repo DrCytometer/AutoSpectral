@@ -201,7 +201,7 @@
 #'   choose.
 #' @param ... Ignored. Used to catch deprecated arguments.
 #'
-#' @return None. The function writes the unmixed FCS data to a file.
+#' @return Invisibly, the path of the unmixed FCS file written.
 #'
 #' @export
 
@@ -733,9 +733,9 @@ unmix.fcs <- function(
   }
 
   if ( is.null( stream ) ) stop( "No events were unmixed from ", fcs.file, ".", call. = FALSE )
-  .fcs.stream.close( stream )
+  out.path <- .fcs.stream.close( stream )
   stream.done <- TRUE
-  invisible( NULL )
+  invisible( out.path )
 }
 
 

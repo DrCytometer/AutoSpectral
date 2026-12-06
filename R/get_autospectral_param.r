@@ -98,3 +98,19 @@ get.autospectral.param <- function(
   return( autosp.param )
 
 }
+
+
+# Cytometers offered in the AutoSpectral app: the label shown, and the
+# `cytometer` value passed to get.autospectral.param().
+.CYTOMETER.CHOICES <- c(
+  "Aurora"          = "aurora",
+  "Northern Lights" = "auroraNL",
+  "ID7000"          = "id7000",
+  "FACSDiscover A8" = "a8",
+  "FACSDiscover S8" = "s8",
+  "Opteon"          = "opteon",
+  "Mosaic"          = "mosaic",
+  "Xenith"          = "xenith",
+  "Symphony A5SE"   = "a5se",
+  "CytoStellar"     = "cytostellar"
+)
