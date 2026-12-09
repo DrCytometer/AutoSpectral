@@ -27,6 +27,31 @@
   base
 }
 
+# The folder holding a control file's FCS files: `current` when it holds
+# them all; otherwise the control file's own folder or the first of its
+# subfolders that holds them all, else the one holding the most. Returns
+# list( dir, found, total ).
+.app.find.control.dir <- function( control.file, current = NULL ) {
+  tab <- utils::read.csv( control.file, stringsAsFactors = FALSE, colClasses = "character" )
+  files <- unique( tab$filename[ !is.na( tab$filename ) & nzchar( tab$filename ) ] )
+  has <- function( dir ) sum( file.exists( file.path( dir, files ) ) )
+  if ( !is.null( current ) && dir.exists( current ) && has( current ) == length( files ) )
+    return( list( dir = current, found = length( files ), total = length( files ) ) )
+  base <- dirname( control.file )
+  candidates <- unique( c( base, list.dirs( base, recursive = TRUE, full.names = TRUE ) ) )
+  n <- vapply( candidates, has, numeric( 1 ) )
+  best <- if ( any( n == length( files ) ) ) which( n == length( files ) )[ 1 ] else which.max( n )
+  dir <- if ( n[ best ] > 0 ) candidates[ best ] else if ( !is.null( current ) ) current else base
+  list( dir = normalizePath( dir ), found = has( dir ), total = length( files ) )
+}
+
+# A note when a control folder does not hold every file of the control file.
+.app.control.dir.note <- function( found ) {
+  if ( found$found == found$total ) return( character( 0 ) )
+  paste0( found$found, " of the ", found$total, " files in the control file are in ", found$dir,
+          ". Choose the folder that holds the control FCS files." )
+}
+
 # FCS files in a folder and its subfolders, relative to the folder.
 .app.list.fcs <- function( dir ) {
   sort( list.files( dir, pattern = "\\.fcs$", ignore.case = TRUE, recursive = TRUE ) )
@@ -50,6 +75,9 @@
     } )
   list( value = value, notes = unique( notes[ nzchar( notes ) ] ) )
 }
+
+# `x`, or `default` when `x` is NULL.
+.app.or <- function( x, default ) if ( is.null( x ) ) default else x
 
 # Sets the colour of a check panel: "has-errors", "has-warnings", "all-ok" or "".
 .app.check.class <- function( id, cls ) {
@@ -141,6 +169,9 @@ unstained.card.ui <- function( ns ) {
             shinyFiles::shinyFilesButton( ns( "add_unstained" ), label = "Add unstained files",
                                           title = "Select unstained cell FCS files", multiple = TRUE,
                                           class = "btn-tool" ),
+            shinyFiles::shinyDirButton( ns( "add_unstained_dir" ), label = "Add a folder of unstained files",
+                                        title = "Select a folder: every FCS file in it and its subfolders is added",
+                                        class = "btn-tool" ),
             actionButton( ns( "remove_unstained" ), "Remove selected", class = "btn-tool-danger" ) ),
        div( class = "as-dt-wrapper as-resizable as-resizable-short", DT::DTOutput( ns( "unstained_table" ) ) ),
        p( class = "row-editor-hint",
@@ -151,6 +182,17 @@ unstained.card.ui <- function( ns ) {
 # reactive of profile names already in use elsewhere.
 .app.unstained.server <- function( input, output, session, unstained, roots, taken, notes ) {
   shinyFiles::shinyFileChoose( input, "add_unstained", roots = roots, session = session, filetypes = "fcs" )
+  shinyFiles::shinyDirChoose( input, "add_unstained_dir", roots = roots, session = session, allowDirCreate = FALSE )
+  observeEvent( input$add_unstained_dir, {
+    d <- shinyFiles::parseDirPath( roots, input$add_unstained_dir )
+    if ( !length( d ) ) return()
+    files <- .app.list.fcs( d )
+    if ( !length( files ) ) {
+      notes( "Additional unstained samples", paste0( "No FCS files in ", d, " or its subfolders." ) )
+      return()
+    }
+    unstained( .app.add.unstained( unstained(), normalizePath( file.path( d, files ) ), taken() ) )
+  } )
   observeEvent( input$add_unstained, {
     p <- shinyFiles::parseFilePaths( roots, input$add_unstained )
     if ( !nrow( p ) ) return()
@@ -197,9 +239,31 @@ unstained.card.ui <- function( ns ) {
   path
 }
 
+# ---- Saved session ----
+# Where the app was left: the cytometer, the control folder, file and table,
+# the sample folders and table, the additional unstained samples and the run
+# folder. Kept in the start folder and restored when the app is opened there
+# again; "Start afresh" removes it.
+
+.APP.STATE.FILE <- "autospectral_app_state.rds"
+
+.app.state.path <- function() file.path( .app.dir(), .APP.STATE.FILE )
+
+.app.read.state <- function() {
+  f <- .app.state.path()
+  s <- if ( file.exists( f ) ) tryCatch( readRDS( f ), error = function( e ) NULL ) else NULL
+  if ( is.list( s ) ) s else list()
+}
+
+.app.write.state <- function( state ) {
+  tryCatch( .app.save.rds( state, .app.state.path() ), error = function( e ) NULL )
+}
+
 # ---- App ----
 
 app.ui <- function() {
+  saved <- .app.read.state()
+  cytometers <- names( .CYTOMETER.CHOICES )
   fluidPage(
     title = "AutoSpectral",
     tags$head(
@@ -207,36 +271,80 @@ app.ui <- function() {
                  href = paste0( "https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;",
                                 "0,500;1,400&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;",
                                 "9..40,600&display=swap" ) ),
-      tags$link( rel = "stylesheet", href = "autospectral.css" )
+      tags$link( rel = "stylesheet", href = "autospectral.css" ),
+      tags$script( src = "biaxial.js" )
     ),
     shinyjs::useShinyjs(),
     div( class = "as-banner",
          h1( "AutoSpectral" ),
          span( class = "as-subtitle", paste( "version", as.character( utils::packageVersion( "AutoSpectral" ) ) ) ),
          div( class = "as-banner-cytometer",
-              selectInput( "cytometer", "Cytometer", choices = names( .CYTOMETER.CHOICES ), width = "200px" ) ) ),
+              selectInput( "cytometer", "Cytometer", choices = cytometers, width = "200px",
+                           selected = if ( isTRUE( saved$cytometer %in% cytometers ) ) saved$cytometer else cytometers[ 1 ] ) ),
+         div( class = "as-banner-reset",
+              actionButton( "reset_state", "Start afresh", class = "btn-tool",
+                            title = "Forget the folders, files and tables kept from earlier sessions" ) ) ),
     tabsetPanel(
       id = "page", type = "tabs",
-      tabPanel( "Control file", value = "control", control.file.page.ui( "control" ) ),
-      tabPanel( "Samples", value = "samples", samples.page.ui( "samples" ) ),
+      tabPanel( "Control file", value = "control", control.file.page.ui( "control", restore = saved$control ) ),
+      tabPanel( "Samples", value = "samples", samples.page.ui( "samples", restore = saved$samples ) ),
       tabPanel( "Run", value = "run", run.page.ui( "run" ) ),
       tabPanel( "Review", value = "review", review.page.ui( "review" ) )
     )
   )
 }
 
+# Open browser sessions. The app stops a few seconds after the last one
+# closes, so a page reload (which ends a session and starts another) does
+# not stop it. Runs started from the Run page are separate R processes and
+# go on.
+.APP.STATE <- new.env()
+.APP.STATE$sessions <- 0L
+
 app.server <- function( input, output, session ) {
+  .APP.STATE$sessions <- .APP.STATE$sessions + 1L
+  session$onSessionEnded( function() {
+    .APP.STATE$sessions <- .APP.STATE$sessions - 1L
+    later::later( function() if ( .APP.STATE$sessions <= 0L ) shiny::stopApp(), 5 )
+  } )
   asp <- reactive( {
     req( input$cytometer )
     tryCatch( suppressMessages( get.autospectral.param( .CYTOMETER.CHOICES[[ input$cytometer ]] ) ),
               error = function( e ) NULL )
   } )
   cytometer <- reactive( input$cytometer )
-  unstained <- reactiveVal( .UNSTAINED.EMPTY )
+  saved <- .app.read.state()
+  app.state <- reactiveValues()
+  unstained <- reactiveVal( if ( is.data.frame( saved$unstained ) ) saved$unstained else .UNSTAINED.EMPTY )
   run.dir <- reactiveVal( NULL )
-  controls <- control.file.page.server( "control", asp = asp, unstained = unstained )
-  samples <- samples.page.server( "samples", asp = asp, controls = controls, unstained = unstained )
+  controls <- control.file.page.server( "control", asp = asp, unstained = unstained,
+                                        restore = saved$control, app.state = app.state )
+  samples <- samples.page.server( "samples", asp = asp, controls = controls, unstained = unstained,
+                                  restore = saved$samples, app.state = app.state )
   run.page.server( "run", cytometer = cytometer, controls = controls, samples = samples, unstained = unstained,
-                   run.dir = run.dir )
+                   run.dir = run.dir, restore = saved$run, app.state = app.state )
   review.page.server( "review", cytometer = cytometer, run.dir = run.dir )
+
+  # The session is written a second after the last change.
+  keep <- reactiveVal( TRUE )
+  state <- debounce( reactive( list( cytometer = input$cytometer, unstained = unstained(),
+                                     control = app.state$control, samples = app.state$samples,
+                                     run = app.state$run ) ), 1000 )
+  observe( {
+    s <- state()
+    if ( isolate( keep() ) ) .app.write.state( s )
+  } )
+  observeEvent( input$reset_state, {
+    showModal( modalDialog( title = "Start afresh",
+                            paste( "Forget the control folder and file, the tables, sample folders, additional",
+                                   "unstained samples and run folder kept from earlier sessions? Files on disk are",
+                                   "not touched." ),
+                            footer = tagList( modalButton( "Cancel" ),
+                                              actionButton( "confirm_reset", "Start afresh", class = "btn-danger" ) ) ) )
+  } )
+  observeEvent( input$confirm_reset, {
+    keep( FALSE )
+    unlink( .app.state.path() )
+    session$reload()
+  } )
 }

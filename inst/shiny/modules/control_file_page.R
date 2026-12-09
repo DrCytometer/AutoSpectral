@@ -18,7 +18,7 @@
   for ( cn in c( "large.gate", "is.viability", "gate.define" ) )
     df[[ cn ]] <- as.logical( df[[ cn ]] )
   df$gate.define[ is.na( df$gate.define ) ] <- TRUE
-  df$is_unstained <- df$fluorophore %in% "AF" | grepl( "^Negative", df$fluorophore )
+  df$is_unstained <- df$fluorophore %in% "AF" | grepl( "negative", df$fluorophore, ignore.case = TRUE )
   list( df = df, detectors = .app.detectors( control.dir, df$filename[ 1 ], asp ),
         notes = c( made$notes, .app.cytometer.notes( control.dir, files, asp ) ) )
 }
@@ -52,7 +52,7 @@
   for ( cn in c( "large.gate", "is.viability", "gate.name", "gate.define" ) ) if ( !cn %in% names( df ) ) df[[ cn ]] <- ""
   for ( cn in c( "large.gate", "is.viability", "gate.define" ) ) df[[ cn ]] <- as.logical( df[[ cn ]] )
   df$gate.define[ is.na( df$gate.define ) ] <- TRUE
-  df$is_unstained <- df$fluorophore %in% "AF" | grepl( "^Negative", df$fluorophore )
+  df$is_unstained <- df$fluorophore %in% "AF" | grepl( "negative", df$fluorophore, ignore.case = TRUE )
   df
 }
 
@@ -108,9 +108,10 @@
   list( div = "fld_gate_define",   col = "gate.define",        ow = "ow_gate_define" )
 )
 
-control.file.page.ui <- function( id ) {
+# `restore`: the page as the last session left it (see app_shell.R).
+control.file.page.ui <- function( id, restore = NULL ) {
   ns <- NS( id )
-  legacy <- "input.legacy_mode"
+  legacy <- "input.mode == 'legacy'"
 
   div( class = "as-outer",
 
@@ -125,12 +126,18 @@ control.file.page.ui <- function( id ) {
                                           class = "btn-dir btn-dir-gap" ),
             hr( class = "as-hr" ),
             div( class = "as-section-label", "Mode" ),
-            checkboxInput( ns( "legacy_mode" ), "Legacy mode (gating)", value = FALSE ),
-            div( class = "as-hint", "Enable for use with define.flow.control()" ),
+            selectInput( ns( "mode" ), label = NULL,
+                         choices = c( "Automated" = "automated", "Legacy (gating)" = "legacy" ),
+                         selected = .app.or( restore$mode, "automated" ) ),
+            div( class = "as-hint", paste( "Automated: spectra from get.spectra.automated(). Legacy: gating with",
+                                           "define.flow.control(), with the large.gate, gate.name, is.viability",
+                                           "and gate.define columns." ) ),
             div( class = "as-section-label", "Export" ),
-            textInput( ns( "output_filename" ), label = "Output filename", value = "fcs_control_file.csv" ),
+            textInput( ns( "output_filename" ), label = "Output filename",
+                       value = .app.or( restore$output.filename, "fcs_control_file.csv" ) ),
             selectInput( ns( "save_location" ), "Save to",
-                         choices = c( "Working directory" = "wd", "Control directory" = "fcs" ) ),
+                         choices = c( "Working directory" = "wd", "Control directory" = "fcs" ),
+                         selected = .app.or( restore$save.location, "wd" ) ),
             actionButton( ns( "save_controls" ), "Save control file", class = "btn-as-save" ),
             hr( class = "as-hr" ),
             div( class = "as-section-label", "Instructions" ),
@@ -252,7 +259,9 @@ control.file.page.ui <- function( id ) {
 # `asp`: the app's parameter list (reactive); `unstained`: the shared list
 # of additional unstained samples. Returns a reactive list: control.dir and
 # control.file (the path last saved, or NULL).
-control.file.page.server <- function( id, asp, unstained ) {
+# `restore`: the page as the last session left it; `app.state`: the app's
+# reactiveValues the page keeps its own part of the session in.
+control.file.page.server <- function( id, asp, unstained, restore = NULL, app.state = NULL ) {
   moduleServer( id, function( input, output, session ) {
 
     roots <- .app.roots()
@@ -276,6 +285,21 @@ control.file.page.server <- function( id, asp, unstained ) {
 
     rv <- reactiveValues( tbl = NULL, detectors = character( 0 ) )
 
+    # ---- The last session ----
+    if ( !is.null( restore$control.dir ) && dir.exists( restore$control.dir ) ) fcs_dir( restore$control.dir )
+    if ( !is.null( restore$control.file ) && file.exists( restore$control.file ) ) saved_file( restore$control.file )
+    if ( is.data.frame( restore$table ) ) {
+      detectors <- .app.or( restore$detectors, character( 0 ) )
+      rv$tbl <- restore$table
+      rv$detectors <- detectors
+      updateSelectInput( session, "edit_channel", choices = c( "(unknown / leave blank)" = "", detectors ) )
+    }
+    if ( !is.null( app.state ) )
+      observe( app.state$control <- list( control.dir = fcs_dir(), control.file = saved_file(), table = rv$tbl,
+                                          detectors = rv$detectors, mode = input$mode,
+                                          output.filename = input$output_filename,
+                                          save.location = input$save_location ) )
+
     # ---- Load controls ----
     observeEvent( input$load_controls, {
       req( fcs_dir(), asp() )
@@ -294,7 +318,8 @@ control.file.page.server <- function( id, asp, unstained ) {
     } )
 
     # ---- Open a saved control file ----
-    # Its folder is taken as the control folder unless one is chosen.
+    # The control folder is the one chosen when it holds the file's controls,
+    # otherwise the folder (the file's own, or one of its subfolders) that does.
     observeEvent( input$open_control_file, {
       p <- shinyFiles::parseFilePaths( roots, input$open_control_file )
       if ( !nrow( p ) ) return()
@@ -304,7 +329,11 @@ control.file.page.server <- function( id, asp, unstained ) {
         NULL
       } )
       if ( is.null( df ) ) return()
-      if ( is.null( fcs_dir() ) ) fcs_dir( dirname( f ) )
+      found <- .app.find.control.dir( f, fcs_dir() )
+      if ( !identical( found$dir, fcs_dir() ) )
+        notes( paste( "Opening", basename( f ) ), paste0( "Control folder set to ", found$dir, "." ) )
+      notes( paste( "Opening", basename( f ) ), .app.control.dir.note( found ) )
+      fcs_dir( found$dir )
       rv$tbl <- df
       first <- file.path( fcs_dir(), df$filename[ 1 ] )
       rv$detectors <- if ( file.exists( first ) ) tryCatch( .app.detectors( fcs_dir(), df$filename[ 1 ], asp() ),
@@ -648,7 +677,7 @@ control.file.page.server <- function( id, asp, unstained ) {
       raw <- tryCatch(
         suppressMessages( suppressWarnings(
           check.control.file( control.dir = fcs_dir(), control.def.file = tmpfile, asp = asp(),
-                              strict = FALSE, legacy = isTRUE( input$legacy_mode ), verbose = FALSE ) ) ),
+                              strict = FALSE, legacy = identical( input$mode, "legacy" ), verbose = FALSE ) ) ),
         error = function( e ) data.frame( severity = "fatal", rule = "execution_error",
                                           message = conditionMessage( e ), stringsAsFactors = FALSE ) )
       res <- .app.check.result( raw )

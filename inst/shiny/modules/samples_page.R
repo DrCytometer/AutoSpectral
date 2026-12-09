@@ -9,14 +9,13 @@
 
 .SAMPLE.COLUMNS <- c( "file", "particle", "af.profile", "correction.group" )
 
-# The table for the FCS files in `folders` and their subfolders:
-# define.sample.table() defaults, with the rows of `existing` (matched on
-# file name) kept.
-.app.sample.rows <- function( folders, profiles, existing = NULL ) {
+# The table for the FCS files in `folders` and their subfolders: cells or
+# beads from the file name, no AF profile chosen for cell files yet, and the
+# rows of `existing` (matched on file name) kept.
+.app.sample.rows <- function( folders, existing = NULL ) {
   files <- unlist( lapply( folders, function( d ) file.path( d, .app.list.fcs( d ) ) ) )
   if ( !length( files ) ) return( NULL )
-  tab <- define.sample.table( files, af.profile = if ( length( profiles ) == 1L ) profiles else NULL )
-  .merge.sample.rows( tab, existing )
+  .merge.sample.rows( define.sample.table( files ), existing )
 }
 
 # A sample table read from a CSV or a model, in the app's column types.
@@ -58,6 +57,13 @@
                                     source = rep( "to extract", sum( new ) ), stringsAsFactors = FALSE ) ) )
   }
   if ( is.null( control.file ) || is.null( control.dir ) ) return( .NO.SOURCES )
+  tab <- utils::read.csv( control.file, stringsAsFactors = FALSE, colClasses = "character" )
+  listed <- unique( tab$filename[ !is.na( tab$filename ) & nzchar( tab$filename ) ] )
+  absent <- listed[ !file.exists( file.path( control.dir, listed ) ) ]
+  if ( length( absent ) )
+    stop( length( absent ), " of the ", length( listed ), " files in the control file are not in the control folder ",
+          control.dir, " (for example ", absent[ 1 ], "). Choose the folder that holds the control FCS files.",
+          call. = FALSE )
   plan <- .unstained.plan( control.dir, control.file, unstained.samples = if ( length( extra ) ) extra else NULL )
   data.frame( name = plan$name, path = plan$path,
               source = ifelse( plan$path %in% unstained$file, "additional", "control file" ), stringsAsFactors = FALSE )
@@ -105,7 +111,8 @@
   list( errors = errors, warnings = warnings )
 }
 
-samples.page.ui <- function( id ) {
+# `restore`: the page as the last session left it (see app_shell.R).
+samples.page.ui <- function( id, restore = NULL ) {
   ns <- NS( id )
 
   div( class = "as-outer",
@@ -113,7 +120,8 @@ samples.page.ui <- function( id ) {
        div( class = "as-sidebar",
             div( class = "as-section-label", "AF profiles from" ),
             radioButtons( ns( "profile_source" ), label = NULL,
-                          choices = c( "Control file" = "control", "Saved model (.rds)" = "model" ) ),
+                          choices = c( "Control file" = "control", "Saved model (.rds)" = "model" ),
+                          selected = .app.or( restore$profile.source, "control" ) ),
             conditionalPanel(
               "input.profile_source == 'control'", ns = ns,
               shinyFiles::shinyFilesButton( ns( "control_file" ), label = "Choose control file",
@@ -141,11 +149,14 @@ samples.page.ui <- function( id ) {
                                           title = "Select a sample list (.csv)", multiple = FALSE, class = "btn-dir" ),
 
             div( class = "as-section-label", "Export" ),
-            textInput( ns( "output_filename" ), label = "Output filename", value = "samples.csv" ),
+            textInput( ns( "output_filename" ), label = "Output filename",
+                       value = .app.or( restore$output.filename, "samples.csv" ) ),
             selectInput( ns( "save_location" ), "Save to",
-                         choices = c( "Working directory" = "wd", "First sample folder" = "samples" ) ),
+                         choices = c( "Working directory" = "wd", "First sample folder" = "samples" ),
+                         selected = .app.or( restore$save.location, "wd" ) ),
             conditionalPanel( "input.profile_source == 'model'", ns = ns,
-                              checkboxInput( ns( "store_in_model" ), "Also store in the model file", value = TRUE ) ),
+                              checkboxInput( ns( "store_in_model" ), "Also store in the model file",
+                                             value = .app.or( restore$store.in.model, TRUE ) ) ),
             actionButton( ns( "save_samples" ), "Save sample list", class = "btn-as-save" ),
             hr( class = "as-hr" ),
             div( class = "as-section-label", "Instructions" ),
@@ -154,8 +165,9 @@ samples.page.ui <- function( id ) {
                      tags$li( "Add the folders of sample FCS files; files in subfolders are included." ),
                      tags$li( "Select rows (the search box and 'Select all shown' help) and set their AF profile, cells or beads, and correction group." ),
                      tags$li( paste( "'Suggest AF profiles' matches each cell file's forward and side scatter to the unstained samples",
-                                     "the profiles come from: the selected rows, or every cell file without a profile.",
-                                     "Review the suggestions; poor fits are listed under Notes and warnings." ) ),
+                                     "the profiles come from, replacing the profiles set: the selected rows, or every cell file when",
+                                     "none is selected. Review the suggestions; poor fits are listed under Notes and warnings.",
+                                     "'Undo suggestion' puts back the profiles as they were before." ) ),
                      tags$li( "A sample file that is itself unstained can give an AF profile of its own: select it and tick 'Use as unstained sample'." ),
                      tags$li( paste( "Save: the list is written as a CSV for run.autospectral( samples = ), with unstained_samples.csv",
                                      "beside it; with a model, the list is also stored in the model for unmix.folder()." ) ) )
@@ -167,7 +179,8 @@ samples.page.ui <- function( id ) {
                  div( class = "tbl-toolbar",
                       actionButton( ns( "select_shown" ), "Select all shown", class = "btn-tool" ),
                       actionButton( ns( "select_none" ), "Select none", class = "btn-tool" ),
-                      actionButton( ns( "suggest" ), "Suggest AF profiles from scatter", class = "btn-tool" ) ),
+                      actionButton( ns( "suggest" ), "Suggest AF profiles from scatter", class = "btn-tool" ),
+                      actionButton( ns( "undo_suggest" ), "Undo suggestion", class = "btn-tool" ) ),
                  div( class = "as-dt-wrapper as-resizable", DT::DTOutput( ns( "samples_table" ) ) ),
 
                  conditionalPanel(
@@ -211,7 +224,9 @@ samples.page.ui <- function( id ) {
 # page's reactive (control.dir, control.file); `unstained`: the shared list
 # of additional unstained samples. Returns a reactive list: the sample table,
 # the model path, the sample folders, and the control folder and file.
-samples.page.server <- function( id, asp, controls, unstained ) {
+# `restore`: the page as the last session left it; `app.state`: the app's
+# reactiveValues the page keeps its own part of the session in.
+samples.page.server <- function( id, asp, controls, unstained, restore = NULL, app.state = NULL ) {
   moduleServer( id, function( input, output, session ) {
 
     roots <- .app.roots()
@@ -224,10 +239,35 @@ samples.page.server <- function( id, asp, controls, unstained ) {
 
     # `kept`: rows of files whose folder was removed, so their settings come
     # back if the folder is added again. `fit`: share of each file's events
-    # outside its suggested reference (from the last suggestion).
+    # outside its suggested reference (from the last suggestion). `undo`: the
+    # files the last suggestion changed, their profiles before it, and the fit.
     rv <- reactiveValues( table = NULL, kept = NULL, folders = character( 0 ), model = NULL,
                           model.path = NULL, control.file = NULL, control.dir = NULL,
-                          fit = stats::setNames( numeric( 0 ), character( 0 ) ) )
+                          fit = stats::setNames( numeric( 0 ), character( 0 ) ), undo = NULL )
+    observe( shinyjs::toggleState( "undo_suggest", condition = !is.null( rv$undo ) ) )
+
+    # ---- The last session ----
+    if ( !is.null( restore ) ) {
+      rv$table <- restore$table
+      rv$kept <- restore$kept
+      rv$folders <- Filter( dir.exists, .app.or( restore$folders, character( 0 ) ) )
+      rv$control.file <- restore$control.file
+      rv$control.dir <- restore$control.dir
+      if ( !is.null( restore$model.path ) && file.exists( restore$model.path ) ) {
+        m <- tryCatch( readRDS( restore$model.path ), error = function( e ) NULL )
+        if ( inherits( m, "autospectral.model" ) ) {
+          rv$model <- m
+          rv$model.path <- restore$model.path
+        }
+      }
+    }
+    if ( !is.null( app.state ) )
+      observe( app.state$samples <- list( table = rv$table, kept = rv$kept, folders = rv$folders,
+                                          control.file = rv$control.file, control.dir = rv$control.dir,
+                                          model.path = rv$model.path, profile.source = input$profile_source,
+                                          output.filename = input$output_filename,
+                                          save.location = input$save_location,
+                                          store.in.model = input$store_in_model ) )
 
     .picked.file <- function( x ) {
       p <- shinyFiles::parseFilePaths( roots, x )
@@ -239,17 +279,19 @@ samples.page.server <- function( id, asp, controls, unstained ) {
     }
 
     # ---- Where the AF profiles come from ----
-    # The Control file page's saved file and folder, unless chosen here.
+    # The Control file page's saved file and folder, unless chosen here (a
+    # restored session keeps its own until the Control file page changes).
     observeEvent( controls(), {
       ctl <- controls()
       if ( !is.null( ctl$control.file ) ) rv$control.file <- ctl$control.file
       if ( !is.null( ctl$control.dir ) ) rv$control.dir <- ctl$control.dir
-    } )
+    }, ignoreInit = !is.null( restore ) )
     observeEvent( input$control_file, {
       f <- .picked.file( input$control_file )
       if ( is.null( f ) ) return()
       rv$control.file <- f
-      if ( is.null( rv$control.dir ) ) rv$control.dir <- dirname( f )
+      found <- tryCatch( .app.find.control.dir( f, rv$control.dir ), error = function( e ) NULL )
+      if ( !is.null( found ) ) rv$control.dir <- found$dir
     } )
     observeEvent( input$control_dir, {
       d <- .picked.dir( input$control_dir )
@@ -325,21 +367,56 @@ samples.page.server <- function( id, asp, controls, unstained ) {
     .rebuild <- function( folders ) {
       existing <- .known.rows()
       rv$folders <- folders
-      rv$table <- if ( length( folders ) ) .app.sample.rows( folders, profiles(), existing ) else NULL
+      rv$table <- if ( length( folders ) ) .app.sample.rows( folders, existing ) else NULL
       rv$kept <- if ( is.null( existing ) || is.null( rv$table ) ) existing else
         existing[ !basename( existing$file ) %in% basename( rv$table$file ), , drop = FALSE ]
+    }
+
+    # Files of a new folder whose names mark them as unstained (see
+    # particle_type.R) become additional unstained samples, as in Honeychrome:
+    # each cell file gives an AF profile of its own; a file that scatters as
+    # beads is set to beads instead. No AF profile is assigned to any file.
+    .register.unstained <- function( d, rel ) {
+      hit <- .is.unstained.name( file.path( basename( d ), rel ) )
+      files <- normalizePath( file.path( d, rel[ hit ] ) )
+      files <- files[ !files %in% unstained()$file ]
+      if ( !length( files ) ) return()
+      pt <- withProgress( message = "Checking the unstained files", value = 0.5,
+                          .particle.types( files, asp(), unstained = rep( TRUE, length( files ) ) ) )
+      beads <- files[ pt$type == "beads" ]
+      cells <- files[ pt$type != "beads" ]
+      out <- character( 0 )
+      if ( length( cells ) ) {
+        unstained( .app.add.unstained( unstained(), cells, setdiff( profiles(), unstained()$af.profile ) ) )
+        out <- c( out, paste0( "Named as unstained, so added as unstained samples (each can give an AF profile): ",
+                               paste( basename( cells ), collapse = ", " ), "." ) )
+      }
+      if ( length( beads ) ) {
+        tab <- rv$table
+        i <- match( beads, normalizePath( tab$file ) )
+        i <- i[ !is.na( i ) & !tab$particle[ i ] %in% "beads" ]
+        if ( length( i ) ) {
+          tab$particle[ i ] <- "beads"
+          tab$af.profile[ i ] <- NA_character_
+          rv$table <- tab
+          out <- c( out, paste0( "Unstained files that scatter as beads, set to beads: ",
+                                 paste( basename( tab$file[ i ] ), collapse = ", " ), "." ) )
+        }
+      }
+      notes( paste( "Adding", basename( d ) ), out )
     }
 
     observeEvent( input$add_folder, {
       d <- .picked.dir( input$add_folder )
       if ( is.null( d ) || d %in% rv$folders ) return()
-      n <- length( .app.list.fcs( d ) )
-      if ( !n ) {
+      rel <- .app.list.fcs( d )
+      if ( !length( rel ) ) {
         showNotification( paste0( "No FCS files in ", d, " or its subfolders." ), type = "warning" )
         return()
       }
       .rebuild( c( rv$folders, d ) )
-      showNotification( paste0( n, " FCS file(s) added from ", basename( d ), "." ), type = "message" )
+      .register.unstained( d, rel )
+      showNotification( paste0( length( rel ), " FCS file(s) added from ", basename( d ), "." ), type = "message" )
     } )
 
     observeEvent( input$clear_folders, .rebuild( character( 0 ) ) )
@@ -453,13 +530,11 @@ samples.page.server <- function( id, asp, controls, unstained ) {
       req( rv$table )
       tab <- rv$table
       sel <- input$samples_table_rows_selected
-      targets <- if ( length( sel ) ) sel[ tab$particle[ sel ] %in% "cells" ] else
-        which( tab$particle %in% "cells" & tab$af.profile %in% "auto" )
+      targets <- if ( length( sel ) ) sel[ tab$particle[ sel ] %in% "cells" ] else which( tab$particle %in% "cells" )
       src <- sources()
       refs <- src[ !is.na( src$path ) & file.exists( src$path ), , drop = FALSE ]
       if ( !length( targets ) ) {
-        showNotification( "No cell files to suggest for: select rows, or leave some cell files without a profile.",
-                          type = "warning" )
+        showNotification( "No cell files to suggest for: the selected rows are bead files.", type = "warning" )
         return()
       }
       if ( !nrow( src ) ) {
@@ -482,7 +557,9 @@ samples.page.server <- function( id, asp, controls, unstained ) {
         return()
       }
       s <- res$suggestions
-      tab$af.profile[ match( s$file, tab$file ) ] <- s$af.profile
+      hit <- match( s$file, tab$file )
+      rv$undo <- list( file = s$file, af.profile = tab$af.profile[ hit ], fit = rv$fit )
+      tab$af.profile[ hit ] <- s$af.profile
       rv$table <- tab
       fit <- rv$fit
       fit[ basename( s$file ) ] <- s$outside
@@ -501,6 +578,17 @@ samples.page.server <- function( id, asp, controls, unstained ) {
       out <- c( out, paste( "A file is matched to the unstained sample it most resembles in forward and side scatter,",
                             "which does not guarantee matching autofluorescence: review before saving." ) )
       notes( "Suggest AF profiles", out )
+    } )
+
+    observeEvent( input$undo_suggest, {
+      req( rv$undo )
+      tab <- rv$table
+      hit <- match( rv$undo$file, tab$file )
+      tab$af.profile[ hit[ !is.na( hit ) ] ] <- rv$undo$af.profile[ !is.na( hit ) ]
+      rv$table <- tab
+      rv$fit <- rv$undo$fit
+      rv$undo <- NULL
+      showNotification( "AF profiles put back as they were before the suggestion.", type = "message" )
     } )
 
     # ---- Check ----
