@@ -103,9 +103,9 @@ create.control.file <- function(
   )
   fluorophore.database <- utils::read.csv( fluor.data.path )
   fluorophore.database[ fluorophore.database == "" ] <- NA
-  fluorophore.matches <- match.fluorophores( control.files, fluorophore.database )
+  fluorophore.matches <- match.fluorophores( unique( basename( control.files ) ), fluorophore.database )
 
-  control.table$fluorophore <- fluorophore.matches[ control.table$filename ]
+  control.table$fluorophore <- fluorophore.matches[ basename( control.table$filename ) ]
 
   # find markers if possible
   marker.data.path <- system.file(
@@ -113,8 +113,8 @@ create.control.file <- function(
   )
   marker.database <- utils::read.csv( marker.data.path )
   marker.database[ marker.database == "" ] <- NA
-  marker.matches <- match.markers( control.files, marker.database )
-  control.table$marker <- marker.matches[ control.table$filename ]
+  marker.matches <- match.markers( unique( basename( control.files ) ), marker.database )
+  control.table$marker <- marker.matches[ basename( control.table$filename ) ]
 
   # set corresponding peak detectors based on cytometer
   if ( asp$cytometer == "Aurora" ) {
@@ -293,9 +293,9 @@ create.control.file <- function(
 
   control.table$control.type <- sapply(
     control.table$filename, function( filename ) {
-      if ( grepl( "cells", filename, ignore.case = TRUE ) ){
+      if ( grepl( "cells", basename( filename ), ignore.case = TRUE ) ){
         type <- "cells"
-      } else if ( grepl( "beads", filename, ignore.case = TRUE ) ){
+      } else if ( grepl( "beads", basename( filename ), ignore.case = TRUE ) ){
         type <- "beads"
       } else {
         type <- ""
@@ -343,16 +343,16 @@ create.control.file <- function(
   }
 
   # fill AF for unstained cells, Negative for unstained beads
-  control.table$fluorophore[ grepl( "Unstained", control.table$filename ) ] <-
+  control.table$fluorophore[ grepl( "Unstained", basename( control.table$filename ) ) ] <-
     ifelse(
       control.table$control.type[
-        grepl( "Unstained", control.table$filename ) ] == "cells",
+        grepl( "Unstained", basename( control.table$filename ) ) ] == "cells",
            "AF",
            "Negative" )
 
   # fill Negative for Negative
   control.table$fluorophore[
-    grepl( "Negative", control.table$filename ) ] <- "Negative"
+    grepl( "Negative", basename( control.table$filename ) ) ] <- "Negative"
 
   # fill universal.negative: match each stained control to the single
   # unstained/negative control sharing its control.type. Left blank if

@@ -453,7 +453,23 @@ unmix.fcs <- function(
   total.events <- as.numeric( fcs.keywords[[ "$TOT" ]] )
   original.param <- colnames( import.meta$data )
 
-  # check for voltage/gain settings consistency with single-stained controls
+  # check that the sample was acquired on the same instrument as the controls
+  for ( id in list( c( "cytometer.model", "$CYT", "model" ),
+                    c( "cytometer.serial", "$CYTSN", "serial number" ) ) ) {
+    ref.id  <- flow.control[[ id[ 1 ] ]]
+    curr.id <- fcs.keywords[[ id[ 2 ] ]]
+    if ( !is.null( ref.id ) && !is.na( ref.id ) && !is.null( curr.id ) &&
+         !identical( trimws( as.character( ref.id ) ), trimws( as.character( curr.id ) ) ) ) {
+      warning( sprintf(
+        "Instrument %s differs from the single-stained controls! Controls: %s, Current: %s. Unmixing may be inaccurate.",
+        id[ 3 ], ref.id, curr.id
+      ),
+      call. = FALSE )
+    }
+  }
+
+  # check for voltage/gain settings consistency with single-stained controls;
+  # differences within asp$voltage.tolerance are daily QC drift and accepted
   if ( !is.null( flow.control$voltages ) && !all( is.na( flow.control$voltages ) ) ) {
     # map current file keyword keys ($PnN) to channel names
     all.keys <- names( fcs.keywords )
@@ -478,11 +494,15 @@ unmix.fcs <- function(
         current.v <- fcs.keywords[[ v.key ]]
         ref.v <- flow.control$voltages[[ ch.name ]]
 
-        # compare as strings to avoid floating point/type mismatches
-        if ( !identical( as.character( current.v ), as.character( ref.v ) ) ) {
+        if ( is.null( current.v ) ) current.v <- NA_character_
+        comparison <- .voltage.mismatch( ref.v, current.v, asp )
+
+        if ( comparison$mismatch ) {
           warning( sprintf(
-            "Voltage/gain mismatch for channel %s! Controls: %s, Current: %s. Unmixing may be inaccurate.",
-            ch.name, ref.v, current.v
+            "Voltage/gain mismatch for channel %s beyond the %g%% tolerance! Controls: %s, Current: %s (%s). Unmixing may be inaccurate.",
+            ch.name, 100 * .voltage.tolerance( asp ), ref.v, current.v,
+            if ( is.na( comparison$percent.change ) ) "not comparable"
+            else sprintf( "%+.1f%%", comparison$percent.change )
           ),
           call. = FALSE )
         }

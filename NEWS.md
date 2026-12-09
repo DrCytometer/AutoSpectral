@@ -183,9 +183,34 @@ and the automatic universal negatives) and marks the AF and Negative rows as
 unstained. A new Samples page sets each sample file's AF profile, cells or
 beads, and correction group, offering the AF profiles a run with the control
 file will extract or those of a saved model, and saves the list as a CSV for
-`run.autospectral( samples = )` and into the model for `unmix.folder()`. The
-app needs shiny, DT, shinyFiles and shinyjs, which are suggested, not
-installed.
+`run.autospectral( samples = )` and into the model for `unmix.folder()`. It
+suggests AF profiles from scatter (`suggest.af.profiles()`), takes unstained
+samples outside the control file on both pages (saved as
+`unstained_samples.csv`), finds FCS files in subfolders, keeps load and
+suggestion warnings in a collapsible Notes and warnings panel, and its tables
+can be made taller or shorter. The cytometer is chosen once, at the top. A
+Run page starts `run.autospectral()` in a separate R process that keeps going
+when the app is closed (on macOS the computer is kept from idle sleep), follows
+its stages, files and log, and stops or resumes it; each run folder gets
+`run_autospectral.R`, the same call as a script, and recent runs are listed. A
+Review page shows any run folder's stages, control file issues, samples,
+unmixed files, model and figures, and draws biaxials of an unmixed file on
+request from a subsample of a chosen size. The app needs shiny, DT, shinyFiles,
+shinyjs and callr, which are suggested, not installed.
+- `run.autospectral()` and `prepare.unmixing()` hold `run.lock` in their
+output folder while they run: a second run in the same folder stops at once,
+and a lock left by a process that has ended is replaced.
+- `suggest.af.profiles()`: suggests each sample's AF profile by matching its
+forward and side scatter to the unstained samples the profiles were extracted
+from (a Gaussian mixture per unstained sample in log FSC x log SSC, BIC
+choice), as Honeychrome's AF auto-assign; samples largely outside every
+reference are flagged.
+- `run.autospectral()` includes the FCS files in subfolders of `fcs.dir` and
+keeps the subfolders in its output; `prepare.unmixing()` and
+`run.autospectral()` take `unstained.samples` as a CSV (columns `af.profile`,
+`file`). `create.control.file()` matches fluorophores and markers, and
+recognises unstained and negative controls, on the file name without its
+folders, so control files may list controls in subfolders of `control.dir`.
 - `create.control.file()` returns the control table invisibly, and with
 `write = FALSE` only returns it.
 

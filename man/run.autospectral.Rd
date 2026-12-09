@@ -39,7 +39,9 @@ files.}
 \item{control.def.file}{Character, the control definition CSV.}
 
 \item{fcs.dir}{Character, one or more folders of sample FCS files to
-unmix.}
+unmix. FCS files in their subfolders are included; the unmixed files
+keep the subfolders under \verb{unmixed/<folder>/}. File names must be
+unique across all of them.}
 
 \item{asp}{The AutoSpectral parameter list.}
 
@@ -52,7 +54,8 @@ extracted with \code{get.spectra.automated()}.}
 
 \item{unstained.samples}{Optional named character vector of unstained
 cell FCS files outside the control file, one AF profile each, named by
-profile (see \code{prepare.unmixing()}).}
+profile, or the path of a CSV with columns \code{af.profile} and \code{file} (see
+\code{prepare.unmixing()}).}
 
 \item{af.assignment}{Optional AF profile of each sample file: one profile
 name for every cell file, or a vector named by file name. Needed when
@@ -125,7 +128,10 @@ unmixing settings, the file itself) changed or its output is missing.
 The run stops on missing or unreadable inputs and on an error raised by a
 step. The steps' own quality checks (a noise calibration out of band, a
 spread that did not settle, a control with few positives) only warn; their
-warnings are recorded in the stage's \code{messages} and the run carries on. A
+warnings are recorded in the stage's \code{messages} and the run carries on.
+One run at a time can use an output folder: the run holds \code{run.lock} in
+it while it goes on, and a second run there stops at once (a lock left by
+a process that has ended is replaced). A
 stage that fails leaves the stage table, the model as it stood after the
 last finished stage, and all finished stages' outputs on disk. Read the progress, also from another R
 session while the run goes on, with \code{read.run.status()}.

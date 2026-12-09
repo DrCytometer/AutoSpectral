@@ -61,8 +61,10 @@
 #'   detectors). An `AF` row is dropped.
 #' @param unstained.samples Optional named character vector of unstained
 #'   cell FCS files outside the control file, one AF profile each, named by
-#'   profile (for example `c( Lung = "AF samples/Lung unstained.fcs" )`).
-#'   A file that is also in the control file takes the name given here.
+#'   profile (for example `c( Lung = "AF samples/Lung unstained.fcs" )`),
+#'   or the path of a CSV with columns `af.profile` and `file` (as saved by
+#'   the AutoSpectral app). A file that is also in the control file takes
+#'   the name given here.
 #' @param variants Logical, learn the spectral variant terms. Default `TRUE`.
 #' @param af.shape.bend Logical, learn the AF shape bends. Default `TRUE`.
 #' @param output.dir Character, the folder of the model, the stage table and
@@ -109,8 +111,11 @@ prepare.unmixing <- function(
     verbose           = TRUE
 ) {
 
+  unstained.samples <- .unstained.samples.arg( unstained.samples )
   .check.prepare.inputs( control.dir, control.def.file, unstained.samples )
   state <- .open.run( output.dir )
+  .acquire.run.lock( state$dir )
+  on.exit( .release.run.lock( state$dir ), add = TRUE )
   asp <- .run.asp( asp, state$dir )
   spectra <- .prepare.spectra( spectra )
   model <- .load.run.model( state, spectra, asp, verbose )
@@ -234,6 +239,23 @@ prepare.unmixing <- function(
 # ---------------------------------------------------------------------------
 # Inputs
 # ---------------------------------------------------------------------------
+
+# `unstained.samples` as a named character vector: given as one, or read
+# from a CSV with columns af.profile and file.
+.unstained.samples.arg <- function( unstained.samples ) {
+  if ( is.null( unstained.samples ) || !length( unstained.samples ) ) return( NULL )
+  if ( is.character( unstained.samples ) && length( unstained.samples ) == 1L && is.null( names( unstained.samples ) ) &&
+       grepl( "\\.csv$", unstained.samples, ignore.case = TRUE ) ) {
+    if ( !file.exists( unstained.samples ) )
+      stop( "Unstained samples file not found: ", unstained.samples, call. = FALSE )
+    tab <- utils::read.csv( unstained.samples, stringsAsFactors = FALSE, strip.white = TRUE )
+    if ( !all( c( "af.profile", "file" ) %in% names( tab ) ) )
+      stop( "The unstained samples file needs the columns af.profile and file.", call. = FALSE )
+    if ( !nrow( tab ) ) return( NULL )
+    return( stats::setNames( as.character( tab$file ), as.character( tab$af.profile ) ) )
+  }
+  unstained.samples
+}
 
 .check.prepare.inputs <- function( control.dir, control.def.file, unstained.samples ) {
   if ( !dir.exists( control.dir ) ) stop( "Control folder not found: ", control.dir, call. = FALSE )

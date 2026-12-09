@@ -1,9 +1,8 @@
 # run_autospectral.R
 #
-# Simplifications of this version: one AF profile per sample; samples are
-# the FCS files directly inside the folders given (no subfolders); the
-# spectral correction is not part of the run yet; two runs must not use the
-# same output folder at the same time.
+# Simplifications of this version: one AF profile per sample; sample file
+# names must be unique across the folders given and their subfolders; the
+# spectral correction is not part of the run yet.
 
 .RUN.STAGES <- c( "control.file", "samples", "spectra", .PREPARE.STAGES, "unmix" )
 
@@ -39,7 +38,10 @@
 #' The run stops on missing or unreadable inputs and on an error raised by a
 #' step. The steps' own quality checks (a noise calibration out of band, a
 #' spread that did not settle, a control with few positives) only warn; their
-#' warnings are recorded in the stage's `messages` and the run carries on. A
+#' warnings are recorded in the stage's `messages` and the run carries on.
+#' One run at a time can use an output folder: the run holds `run.lock` in
+#' it while it goes on, and a second run there stops at once (a lock left by
+#' a process that has ended is replaced). A
 #' stage that fails leaves the stage table, the model as it stood after the
 #' last finished stage, and all finished stages' outputs on disk. Read the progress, also from another R
 #' session while the run goes on, with `read.run.status()`.
@@ -48,7 +50,9 @@
 #'   files.
 #' @param control.def.file Character, the control definition CSV.
 #' @param fcs.dir Character, one or more folders of sample FCS files to
-#'   unmix.
+#'   unmix. FCS files in their subfolders are included; the unmixed files
+#'   keep the subfolders under `unmixed/<folder>/`. File names must be
+#'   unique across all of them.
 #' @param asp The AutoSpectral parameter list.
 #' @param output.dir Character, the run's folder: model, stage tables,
 #'   figures and the unmixed files. Default `"AutoSpectral_run"`.
@@ -57,7 +61,8 @@
 #'   extracted with `get.spectra.automated()`.
 #' @param unstained.samples Optional named character vector of unstained
 #'   cell FCS files outside the control file, one AF profile each, named by
-#'   profile (see `prepare.unmixing()`).
+#'   profile, or the path of a CSV with columns `af.profile` and `file` (see
+#'   `prepare.unmixing()`).
 #' @param af.assignment Optional AF profile of each sample file: one profile
 #'   name for every cell file, or a vector named by file name. Needed when
 #'   the run has more than one AF profile.
@@ -124,12 +129,15 @@ run.autospectral <- function(
     if ( !stop.after %in% stop.stages )
       stop( "`stop.after` must be one of: ", paste( stop.stages, collapse = ", " ), ".", call. = FALSE )
   }
+  unstained.samples <- .unstained.samples.arg( unstained.samples )
   .check.prepare.inputs( control.dir, control.def.file, unstained.samples )
   missing.dirs <- fcs.dir[ !dir.exists( fcs.dir ) ]
   if ( length( missing.dirs ) )
     stop( "Sample folder(s) not found: ", paste( missing.dirs, collapse = ", " ), call. = FALSE )
 
   state <- .open.run( output.dir )
+  .acquire.run.lock( state$dir )
+  on.exit( .release.run.lock( state$dir ), add = TRUE )
   asp <- .run.asp( asp, state$dir )
   if ( is.null( threads ) ) threads <- asp$worker.process.n
   if ( .begin.model.checks() ) on.exit( .end.model.checks(), add = TRUE )
@@ -224,14 +232,17 @@ run.autospectral <- function(
   TRUE
 }
 
-# The FCS files directly inside each sample folder, with an output folder
-# per sample folder (its name, made unique).
+# The FCS files in each sample folder and its subfolders, with an output
+# folder per sample folder (its name, made unique) keeping the subfolders.
 .run.sample.files <- function( fcs.dir ) {
   labels <- make.unique( basename( normalizePath( fcs.dir ) ), sep = "_" )
   out <- do.call( rbind, lapply( seq_along( fcs.dir ), function( i ) {
-    f <- list.files( fcs.dir[ i ], pattern = "\\.fcs$", ignore.case = TRUE, full.names = TRUE )
-    if ( !length( f ) ) return( NULL )
-    data.frame( path = f, folder = labels[ i ], stringsAsFactors = FALSE )
+    rel <- list.files( fcs.dir[ i ], pattern = "\\.fcs$", ignore.case = TRUE, recursive = TRUE )
+    if ( !length( rel ) ) return( NULL )
+    sub <- dirname( rel )
+    data.frame( path = file.path( fcs.dir[ i ], rel ),
+                folder = ifelse( sub == ".", labels[ i ], file.path( labels[ i ], sub ) ),
+                stringsAsFactors = FALSE )
   } ) )
   if ( is.null( out ) || !nrow( out ) ) stop( "No FCS files in: ", paste( fcs.dir, collapse = ", " ), call. = FALSE )
   if ( anyDuplicated( basename( out$path ) ) )
@@ -256,11 +267,7 @@ run.autospectral <- function(
     need <- c( "file", "particle", "af.profile" )
     if ( !all( need %in% names( samples ) ) )
       stop( "`samples` needs the columns ", paste( need, collapse = ", " ), ".", call. = FALSE )
-    if ( !"correction.group" %in% names( samples ) ) samples$correction.group <- NA_character_
-    hit <- match( basename( table$file ), basename( samples$file ) )
-    known <- !is.na( hit )
-    cols <- c( "particle", "af.profile", "correction.group" )
-    table[ known, cols ] <- samples[ hit[ known ], cols ]
+    table <- .merge.sample.rows( table, samples )
   }
 
   if ( !is.null( af.assignment ) ) {

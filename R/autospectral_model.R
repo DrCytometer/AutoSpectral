@@ -384,6 +384,19 @@ set.model.samples <- function( model, samples ) {
 }
 
 
+# Copies particle, AF profile and correction group onto the rows of `table`
+# from the rows of `known` with the same file name (folders ignored).
+.merge.sample.rows <- function( table, known ) {
+  if ( is.null( known ) || !nrow( known ) ) return( table )
+  if ( !"correction.group" %in% names( known ) ) known$correction.group <- NA_character_
+  hit <- match( basename( table$file ), basename( known$file ) )
+  found <- !is.na( hit )
+  cols <- c( "particle", "af.profile", "correction.group" )
+  table[ found, cols ] <- known[ hit[ found ], cols ]
+  table
+}
+
+
 #' @export
 print.autospectral.model <- function( x, ... ) {
   cat( "AutoSpectral model (", x$version, "), ", nrow( x$spectra ), " fluorophores x ",

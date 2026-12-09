@@ -96,6 +96,66 @@ read.run.status <- function( output.dir ) {
   out
 }
 
+# ---------------------------------------------------------------------------
+# Run lock: one run at a time in an output folder
+# ---------------------------------------------------------------------------
+
+.RUN.LOCK.FILE <- "run.lock"
+
+# Whether a process with this id is running on this computer.
+.pid.alive <- function( pid ) {
+  pid <- suppressWarnings( as.integer( pid ) )
+  if ( is.na( pid ) || pid <= 0L ) return( FALSE )
+  if ( .Platform$OS.type == "windows" ) {
+    out <- tryCatch( system2( "tasklist", c( "/FI", shQuote( paste( "PID eq", pid ) ), "/NH", "/FO", "CSV" ),
+                              stdout = TRUE, stderr = FALSE ),
+                     error = function( e ) character( 0 ), warning = function( w ) character( 0 ) )
+    return( any( grepl( paste0( "\"", pid, "\"" ), out, fixed = TRUE ) ) )
+  }
+  isTRUE( tools::pskill( pid, signal = 0L ) )
+}
+
+# The run lock of an output folder: NULL when there is none, otherwise
+# list( pid, host, started, alive, path ). `alive` is NA when the lock was
+# written on another computer, whose processes cannot be checked from here.
+.run.lock.info <- function( output.dir ) {
+  path <- file.path( output.dir, .RUN.LOCK.FILE )
+  if ( !file.exists( path ) ) return( NULL )
+  x <- tryCatch( utils::read.csv( path, stringsAsFactors = FALSE ), error = function( e ) NULL )
+  if ( is.null( x ) || !nrow( x ) || !all( c( "pid", "host", "started" ) %in% names( x ) ) )
+    return( list( pid = NA_integer_, host = NA_character_, started = NA_character_, alive = FALSE, path = path ) )
+  same.host <- identical( as.character( x$host[ 1 ] ), Sys.info()[[ "nodename" ]] )
+  list( pid = as.integer( x$pid[ 1 ] ), host = as.character( x$host[ 1 ] ), started = as.character( x$started[ 1 ] ),
+        alive = if ( same.host ) .pid.alive( x$pid[ 1 ] ) else NA, path = path )
+}
+
+# Takes the folder's run lock for this R process. Stops when another live
+# process holds it; a lock whose process has ended is replaced.
+.acquire.run.lock <- function( output.dir ) {
+  info <- .run.lock.info( output.dir )
+  own <- !is.null( info ) && identical( info$pid, Sys.getpid() ) && identical( info$host, Sys.info()[[ "nodename" ]] )
+  if ( !is.null( info ) && !own ) {
+    if ( isTRUE( info$alive ) )
+      stop( "A run is going on in this folder (process ", info$pid, ", started ", info$started, "). ",
+            "Wait for it to end, or stop it, before starting another.", call. = FALSE )
+    if ( is.na( info$alive ) )
+      stop( "This folder is locked by a run started on ", info$host, " at ", info$started, ". ",
+            "If no run is going on there, delete ", info$path, " and start again.", call. = FALSE )
+  }
+  utils::write.csv( data.frame( pid = Sys.getpid(), host = Sys.info()[[ "nodename" ]],
+                                started = format( Sys.time(), "%Y-%m-%d %H:%M:%S" ), stringsAsFactors = FALSE ),
+                    file.path( output.dir, .RUN.LOCK.FILE ), row.names = FALSE )
+  invisible( TRUE )
+}
+
+# Removes the folder's run lock when this R process holds it.
+.release.run.lock <- function( output.dir ) {
+  info <- .run.lock.info( output.dir )
+  if ( !is.null( info ) && identical( info$pid, Sys.getpid() ) && identical( info$host, Sys.info()[[ "nodename" ]] ) )
+    unlink( info$path )
+  invisible( TRUE )
+}
+
 .read.run.table <- function( path, columns ) {
   tab <- utils::read.csv( path, colClasses = "character", na.strings = "NA", check.names = FALSE )
   for ( nm in setdiff( columns, names( tab ) ) ) tab[[ nm ]] <- NA_character_

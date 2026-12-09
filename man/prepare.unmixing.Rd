@@ -37,8 +37,10 @@ detectors). An \code{AF} row is dropped.}
 
 \item{unstained.samples}{Optional named character vector of unstained
 cell FCS files outside the control file, one AF profile each, named by
-profile (for example \code{c( Lung = "AF samples/Lung unstained.fcs" )}).
-A file that is also in the control file takes the name given here.}
+profile (for example \code{c( Lung = "AF samples/Lung unstained.fcs" )}),
+or the path of a CSV with columns \code{af.profile} and \code{file} (as saved by
+the AutoSpectral app). A file that is also in the control file takes
+the name given here.}
 
 \item{variants}{Logical, learn the spectral variant terms. Default \code{TRUE}.}
 

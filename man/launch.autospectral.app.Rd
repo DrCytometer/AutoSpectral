@@ -38,11 +38,25 @@ its negative cell rows and the cell controls' universal negatives), or
 those held by a saved model (\code{prepare.unmixing()}). Saves the table as a
 CSV for \code{run.autospectral( samples = )} and, when a model was opened,
 into the model's per-sample table (\code{set.model.samples()}), where
-\code{unmix.folder()} reads it.
+\code{unmix.folder()} reads it. AF profiles can be suggested from each
+file's forward and side scatter (\code{suggest.af.profiles()}).
+\item \strong{Run}: starts \code{run.autospectral()} with those settings in a separate R
+process that keeps going when the app is closed, follows its stages,
+unmixed files and log, and stops or resumes it. The run folder gets
+\code{run_autospectral.R}, a script making the same call without the app.
+\item \strong{Review}: any run folder's stages, control file issues, sample table,
+unmixed files, model and figures, and biaxial plots of an unmixed file
+drawn on request from a random subsample of a chosen size.
 }
 
-The app needs the packages shiny, DT, shinyFiles and shinyjs. AutoSpectral
-suggests them but does not install them, and the app installs nothing: if
+The Control file and Samples pages find FCS files in subfolders, take
+unstained samples outside the control file (each giving an AF profile; saved as
+\code{unstained_samples.csv} for \code{run.autospectral( unstained.samples = )}),
+and keep the warnings of loading files and of suggestions in a Notes and
+warnings panel. The cytometer is chosen at the top of the app.
+
+The app needs the packages shiny, DT, shinyFiles, shinyjs and callr.
+AutoSpectral suggests them but does not install them, and the app installs nothing: if
 any is missing the call stops and names them.
 }
 \seealso{

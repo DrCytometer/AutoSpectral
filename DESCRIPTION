@@ -47,6 +47,7 @@ Imports:
     isoband
 Suggests: 
     AutoSpectralRcpp (>= 2.0.0),
+    callr,
     DT,
     magick,
     shiny,

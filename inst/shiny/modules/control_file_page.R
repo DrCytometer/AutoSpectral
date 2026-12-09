@@ -1,22 +1,59 @@
 # control_file_page.R
 #
 # Control file page: builds the control table of a folder of single-stained
-# controls with create.control.file(), lets the user edit it, checks it with
+# controls (FCS files in the folder and its subfolders) with
+# create.control.file(), lets the user edit it, checks it with
 # check.control.file() and saves it.
 
 # The control table of a folder, ready for editing: logical columns as
 # logicals, gate.define TRUE where unset, and the unstained flag on the AF
 # and Negative rows. Returns list( df, detectors, notes ).
 .app.control.table <- function( control.dir, asp ) {
+  files <- .app.list.fcs( control.dir )
+  if ( length( files ) < 2 ) stop( "Fewer than two FCS files in ", control.dir, " and its subfolders.", call. = FALSE )
   made <- .app.with.notes(
-    create.control.file( control.dir, asp, fill.gate.name = FALSE, write = FALSE ) )
+    create.control.file( control.dir, asp, control.files = files, fill.gate.name = FALSE, write = FALSE ) )
   df <- made$value
   rownames( df ) <- NULL
   for ( cn in c( "large.gate", "is.viability", "gate.define" ) )
     df[[ cn ]] <- as.logical( df[[ cn ]] )
   df$gate.define[ is.na( df$gate.define ) ] <- TRUE
   df$is_unstained <- df$fluorophore %in% "AF" | grepl( "^Negative", df$fluorophore )
-  list( df = df, detectors = .app.detectors( control.dir, df$filename[ 1 ], asp ), notes = made$notes )
+  list( df = df, detectors = .app.detectors( control.dir, df$filename[ 1 ], asp ),
+        notes = c( made$notes, .app.cytometer.notes( control.dir, files, asp ) ) )
+}
+
+# Words of each cytometer's $CYT keyword, by a word of its parameter-set name.
+.CYT.PATTERNS <- c( Aurora = "aurora|northern", ID7000 = "id7000|sony", Discover = "discover", Opteon = "opteon",
+                    Mosaic = "mosaic", Xenith = "xenith", Symphony = "symphony", CytoStellar = "stellar" )
+
+# A note naming the control files whose $CYT keyword does not look like the
+# cytometer chosen at the top of the app.
+.app.cytometer.notes <- function( control.dir, files, asp ) {
+  hit <- vapply( names( .CYT.PATTERNS ), function( n ) grepl( n, asp$cytometer, ignore.case = TRUE ), logical( 1 ) )
+  if ( !any( hit ) ) return( character( 0 ) )
+  cyt <- vapply( files, function( f ) {
+    k <- tryCatch( readFCSheader( file.path( control.dir, f ), keyword = "$CYT" )[[ 1 ]], error = function( e ) NULL )
+    if ( is.null( k ) || !length( k ) ) NA_character_ else as.character( k[ 1 ] )
+  }, character( 1 ) )
+  off <- !is.na( cyt ) & !grepl( .CYT.PATTERNS[ hit ][ 1 ], cyt, ignore.case = TRUE )
+  if ( !any( off ) ) return( character( 0 ) )
+  vapply( unique( cyt[ off ] ), function( k )
+    paste0( "Acquired on \"", k, "\", not the ", asp$cytometer, " chosen at the top: ",
+            paste( basename( files[ off & cyt == k ] ), collapse = ", " ), "." ), character( 1 ) )
+}
+
+# A saved control file, in the page's column types.
+.app.read.control.file <- function( path ) {
+  df <- utils::read.csv( path, stringsAsFactors = FALSE, colClasses = "character", na.strings = character( 0 ) )
+  need <- c( "filename", "fluorophore", "marker", "channel", "control.type", "universal.negative" )
+  if ( !all( need %in% names( df ) ) )
+    stop( "Not a control file: it needs the columns ", paste( need, collapse = ", " ), ".", call. = FALSE )
+  for ( cn in c( "large.gate", "is.viability", "gate.name", "gate.define" ) ) if ( !cn %in% names( df ) ) df[[ cn ]] <- ""
+  for ( cn in c( "large.gate", "is.viability", "gate.define" ) ) df[[ cn ]] <- as.logical( df[[ cn ]] )
+  df$gate.define[ is.na( df$gate.define ) ] <- TRUE
+  df$is_unstained <- df$fluorophore %in% "AF" | grepl( "^Negative", df$fluorophore )
+  df
 }
 
 # The spectral detectors of a control file, for the channel column.
@@ -78,13 +115,14 @@ control.file.page.ui <- function( id ) {
   div( class = "as-outer",
 
        div( class = "as-sidebar",
-            div( class = "as-section-label", "Setup" ),
-            selectInput( ns( "cytometer" ), "Cytometer", choices = names( .CYTOMETER.CHOICES ) ),
             div( class = "as-section-label", "Control directory" ),
             shinyFiles::shinyDirButton( ns( "control_dir" ), label = "Browse",
                                         title = "Select control directory", class = "btn-dir" ),
             div( class = "dir-display", textOutput( ns( "selected_dir" ) ) ),
             actionButton( ns( "load_controls" ), "Load controls", class = "btn-as-primary" ),
+            shinyFiles::shinyFilesButton( ns( "open_control_file" ), label = "Open a saved control file",
+                                          title = "Select a control file (.csv)", multiple = FALSE,
+                                          class = "btn-dir btn-dir-gap" ),
             hr( class = "as-hr" ),
             div( class = "as-section-label", "Mode" ),
             checkboxInput( ns( "legacy_mode" ), "Legacy mode (gating)", value = FALSE ),
@@ -97,7 +135,7 @@ control.file.page.ui <- function( id ) {
             hr( class = "as-hr" ),
             div( class = "as-section-label", "Instructions" ),
             tags$ul( class = "as-instructions",
-                     tags$li( "Select cytometer and browse to FCS directory." ),
+                     tags$li( "Select the cytometer (top right) and browse to the control folder; FCS files in its subfolders are included." ),
                      tags$li( "Click 'Load controls' to auto-fill the table." ),
                      tags$li( "Select one or more rows to open the editor." ),
                      tags$li( paste( "When multiple rows are selected, fields that differ are greyed and inactive.",
@@ -125,7 +163,7 @@ control.file.page.ui <- function( id ) {
                       actionButton( ns( "clear_table" ), "Clear all", class = "btn-tool-danger" )
                  ),
 
-                 div( class = "as-dt-wrapper", DT::DTOutput( ns( "controls_table" ) ) ),
+                 div( class = "as-dt-wrapper as-resizable", DT::DTOutput( ns( "controls_table" ) ) ),
 
                  conditionalPanel(
                    "output.row_selected", ns = ns,
@@ -204,19 +242,25 @@ control.file.page.ui <- function( id ) {
                  div( class = "as-card-header", span( class = "dot dot-green" ), "Validation results" ),
                  div( id = ns( "check_panel" ), class = "as-check-output",
                       textOutput( ns( "check_output" ), container = pre ) )
-            )
+            ),
+            notes.panel.ui( ns ),
+            unstained.card.ui( ns )
        )
   )
 }
 
-# Returns a reactive list: control.dir, control.file (the path last saved,
-# or NULL) and asp.
-control.file.page.server <- function( id ) {
+# `asp`: the app's parameter list (reactive); `unstained`: the shared list
+# of additional unstained samples. Returns a reactive list: control.dir and
+# control.file (the path last saved, or NULL).
+control.file.page.server <- function( id, asp, unstained ) {
   moduleServer( id, function( input, output, session ) {
 
     roots <- .app.roots()
+    notes <- .app.notes.server( input, output, session )
+    .app.unstained.server( input, output, session, unstained, roots, taken = reactive( character( 0 ) ), notes )
     shinyFiles::shinyDirChoose( input, "control_dir", roots = roots, session = session,
                                 allowDirCreate = FALSE )
+    shinyFiles::shinyFileChoose( input, "open_control_file", roots = roots, session = session, filetypes = "csv" )
 
     fcs_dir <- reactiveVal( NULL )
     saved_file <- reactiveVal( NULL )
@@ -228,12 +272,6 @@ control.file.page.server <- function( id ) {
     output$selected_dir <- renderText( {
       d <- fcs_dir()
       if ( is.null( d ) ) "No directory selected" else d
-    } )
-
-    asp <- reactive( {
-      req( input$cytometer )
-      tryCatch( suppressMessages( get.autospectral.param( .CYTOMETER.CHOICES[[ input$cytometer ]] ) ),
-                error = function( e ) NULL )
     } )
 
     rv <- reactiveValues( tbl = NULL, detectors = character( 0 ) )
@@ -251,8 +289,30 @@ control.file.page.server <- function( id ) {
       rv$tbl <- result$df
       rv$detectors <- result$detectors
       updateSelectInput( session, "edit_channel", choices = c( "(unknown / leave blank)" = "", result$detectors ) )
-      for ( note in result$notes ) showNotification( note, type = "warning", duration = 12 )
+      notes( paste( "Loading", basename( fcs_dir() ) ), result$notes )
       showNotification( paste0( nrow( result$df ), " control files loaded." ), type = "message" )
+    } )
+
+    # ---- Open a saved control file ----
+    # Its folder is taken as the control folder unless one is chosen.
+    observeEvent( input$open_control_file, {
+      p <- shinyFiles::parseFilePaths( roots, input$open_control_file )
+      if ( !nrow( p ) ) return()
+      f <- as.character( p$datapath[ 1 ] )
+      df <- tryCatch( .app.read.control.file( f ), error = function( e ) {
+        showNotification( conditionMessage( e ), type = "error" )
+        NULL
+      } )
+      if ( is.null( df ) ) return()
+      if ( is.null( fcs_dir() ) ) fcs_dir( dirname( f ) )
+      rv$tbl <- df
+      first <- file.path( fcs_dir(), df$filename[ 1 ] )
+      rv$detectors <- if ( file.exists( first ) ) tryCatch( .app.detectors( fcs_dir(), df$filename[ 1 ], asp() ),
+                                                             error = function( e ) character( 0 ) ) else character( 0 )
+      updateSelectInput( session, "edit_channel", choices = c( "(unknown / leave blank)" = "", rv$detectors ) )
+      saved_file( normalizePath( f ) )
+      updateTextInput( session, "output_filename", value = basename( f ) )
+      showNotification( paste0( "Opened ", basename( f ), " (", nrow( df ), " controls)." ), type = "message" )
     } )
 
     # ---- Render DT ----
@@ -284,8 +344,7 @@ control.file.page.server <- function( id ) {
                      selection = list( mode = "multiple", target = "row" ),
                      editable = list( target = "cell", disable = list( columns = disable_idx ) ),
                      rownames = FALSE, escape = TRUE,
-                     options = list( dom = "tip", scrollX = TRUE, scrollY = "240px",
-                                     scrollCollapse = TRUE, paging = FALSE, ordering = FALSE,
+                     options = list( dom = "ti", paging = FALSE, ordering = FALSE, autoWidth = FALSE,
                                      columnDefs = col_defs ),
                      class = "stripe hover compact" )
     }, server = TRUE )
@@ -626,9 +685,12 @@ control.file.page.server <- function( id ) {
       }
       utils::write.csv( df, final_out, row.names = FALSE, na = "" )
       saved_file( normalizePath( final_out ) )
-      showNotification( paste0( "Saved: ", final_out ), type = "message", duration = 8 )
+      extra <- .app.write.unstained( unstained(), save.dir )
+      showNotification( paste0( "Saved: ", final_out, if ( !is.null( extra ) ) paste0( " and ", extra ) ),
+                        type = "message", duration = 8 )
+      if ( nrow( warnings ) ) notes( "Saving the control file", unique( warnings$message ) )
     } )
 
-    reactive( list( control.dir = fcs_dir(), control.file = saved_file(), asp = asp() ) )
+    reactive( list( control.dir = fcs_dir(), control.file = saved_file() ) )
   } )
 }
