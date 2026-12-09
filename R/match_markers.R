@@ -72,7 +72,7 @@ match.markers <- function( control.filenames, marker.database, verbose = TRUE ) 
 
       marker.matches[[filename]] <- ""
 
-      if ( !grepl( "Unstained", filename, ignore.case = TRUE ) &&
+      if ( !.is.unstained.name( filename ) &&
            !grepl( "Negative", filename, ignore.case = TRUE )
            & verbose ) {
         message( sprintf( "\033[31mNo matching marker for: %s\033[0m", filename ) )

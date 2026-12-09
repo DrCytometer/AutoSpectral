@@ -7,12 +7,17 @@
 #' files such that AutoSpectral can understand and process them correctly.
 #' Given a set of single stained control fcs files, `create.control.file` will
 #' produce a csv file listing the matching peak detector channels for your
-#' fluorophores (if known). If your files contain bead or cell tags in the filename,
-#' it will assign your controls as cells or beads, and will automatically fill in
-#' the matching `universal.negative` filename when exactly one unstained/negative
-#' control shares that control.type. `universal.negative` is left blank when
-#' `control.type` could not be determined or when more than one unstained/negative
-#' control of that type exists (in which case you will need to set it manually).
+#' fluorophores (if known). Controls are assigned as cells or beads from the
+#' file name (one holding "bead" and not "cells" is beads, "cells" and not
+#' "bead" is cells) or, when the name says neither, from forward and side
+#' scatter: beads form a far tighter population on log scatter than cells.
+#' Unstained controls are those with "unstained" in their path or "Unst" as a
+#' word of their tube name; they become `AF` (cells) or `Negative` (beads).
+#' The matching `universal.negative` filename is filled in when exactly one
+#' unstained/negative control shares that control.type. `universal.negative` is
+#' left blank when `control.type` could not be determined or when more than one
+#' unstained/negative control of that type exists (in which case you will need to
+#' set it manually).
 #' It will also assign the `large.gate` column based on the matched marker's
 #' entry in `marker_database.csv`. Bead controls are never assigned
 #' `large.gate = TRUE`, even if the matched marker is flagged as large.gate
@@ -291,17 +296,20 @@ create.control.file <- function(
     }
   }
 
-  control.table$control.type <- sapply(
-    control.table$filename, function( filename ) {
-      if ( grepl( "cells", basename( filename ), ignore.case = TRUE ) ){
-        type <- "cells"
-      } else if ( grepl( "beads", basename( filename ), ignore.case = TRUE ) ){
-        type <- "beads"
-      } else {
-        type <- ""
-      }
-      type
-    } )
+  # cells or beads from the file name, else from scatter (see particle_type.R)
+  control.paths <- ifelse( file.exists( control.table$filename ), control.table$filename,
+                           file.path( control.dir, control.table$filename ) )
+  particle <- .particle.types( control.paths, asp, unstained = .is.unstained.name( control.table$filename ) )
+  control.table$control.type <- particle$type
+  for ( i in which( particle$from.scatter ) )
+    message( sprintf(
+      "\033[33mcontrol.type %s from scatter for %s (core log10 area %.2f; beads below %.1f)\033[0m",
+      particle$type[ i ], basename( control.table$filename[ i ] ), particle$score[ i ], .BEAD.CORE.LOG.AREA ) )
+  undecided <- control.table$control.type == ""
+  if ( any( undecided ) )
+    message( sprintf(
+      "\033[33mcontrol.type not found from the name or scatter for: %s\033[0m",
+      paste( basename( control.table$filename[ undecided ] ), collapse = ", " ) ) )
 
   # assign large.gate from the matched marker's entry in marker.database.
   # Bead controls never receive large.gate = TRUE, since large/small gating
@@ -343,16 +351,13 @@ create.control.file <- function(
   }
 
   # fill AF for unstained cells, Negative for unstained beads
-  control.table$fluorophore[ grepl( "Unstained", basename( control.table$filename ) ) ] <-
-    ifelse(
-      control.table$control.type[
-        grepl( "Unstained", basename( control.table$filename ) ) ] == "cells",
-           "AF",
-           "Negative" )
+  is.unstained <- .is.unstained.name( control.table$filename )
+  control.table$fluorophore[ is.unstained ] <-
+    ifelse( control.table$control.type[ is.unstained ] == "cells", "AF", "Negative" )
 
   # fill Negative for Negative
   control.table$fluorophore[
-    grepl( "Negative", basename( control.table$filename ) ) ] <- "Negative"
+    grepl( "negative", basename( control.table$filename ), ignore.case = TRUE ) ] <- "Negative"
 
   # fill universal.negative: match each stained control to the single
   # unstained/negative control sharing its control.type. Left blank if

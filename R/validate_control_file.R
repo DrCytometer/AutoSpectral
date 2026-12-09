@@ -305,7 +305,7 @@ validate.control.file <- function(
   }
 
   neg.fluor <- ct$fluorophore[ match( un, ct$filename ) ]
-  bad.neg.name <- !grepl( "^AF$|^Negative", neg.fluor )
+  bad.neg.name <- !grepl( "^AF$|negative", neg.fluor, ignore.case = TRUE )
   if ( any( bad.neg.name ) ) {
     issues[[ length( issues ) + 1 ]] <-
       .new_issue( "error", "invalid_negative_fluorophore",

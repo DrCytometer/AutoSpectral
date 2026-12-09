@@ -288,8 +288,8 @@ prepare.unmixing <- function(
   fl <- as.character( tab$fluorophore )
   neg <- if ( "universal.negative" %in% names( tab ) ) as.character( tab$universal.negative ) else
     rep( NA_character_, nrow( tab ) )
-  files <- c( tab$filename[ fl == "AF" & cells ], tab$filename[ grepl( "^Negative", fl ) & cells ],
-              neg[ cells & !fl %in% "AF" & !grepl( "^Negative", fl ) ] )
+  files <- c( tab$filename[ fl == "AF" & cells ], tab$filename[ grepl( "negative", fl, ignore.case = TRUE ) & cells ],
+              neg[ cells & !fl %in% "AF" & !grepl( "negative", fl, ignore.case = TRUE ) ] )
   files <- unique( files[ !is.na( files ) & grepl( "\\.fcs$", files, ignore.case = TRUE ) ] )
   plan <- data.frame( name = sub( "\\.fcs$", "", files, ignore.case = TRUE ),
                       path = file.path( control.dir, files ), stringsAsFactors = FALSE )

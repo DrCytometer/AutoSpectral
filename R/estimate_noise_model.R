@@ -283,13 +283,14 @@ estimate.noise.model <- function(
   univ.neg[ is.na( univ.neg ) ] <- "FALSE"
   is.fcs <- function( x ) !is.na( x ) && x != "FALSE" && grepl( "\\.fcs$", x, ignore.case = TRUE )
 
-  controls <- names( file.of )[ !grepl( "Negative|^AF$", names( file.of ) ) ]
+  controls <- names( file.of )[ !grepl( "^AF$|negative", names( file.of ), ignore.case = TRUE ) ]
   missing.fl <- setdiff( controls, fluorophores )
   if ( length( missing.fl ) )
     note( paste0( "Not in `spectra`, skipped: ", paste( missing.fl, collapse = ", " ), "." ) )
   controls <- intersect( controls, fluorophores )
   bead.negative.files <- unique( stats::na.omit( control.table$filename[
-    control.table$fluorophore == "Negative" & control.table$control.type == "beads" ] ) )
+    grepl( "negative", control.table$fluorophore, ignore.case = TRUE ) &
+      control.table$control.type == "beads" ] ) )
 
   # unstained cell candidates: the AF row, else (or with "auto") every
   # unstained cell sample of the control file, or the files given
@@ -303,7 +304,7 @@ estimate.noise.model <- function(
     unique( stats::na.omit( c(
       if ( "AF" %in% names( file.of ) ) file.of[[ "AF" ]],
       Filter( is.fcs, univ.neg[ cell.controls ] ),
-      control.table$filename[ control.table$fluorophore == "Negative" &
+      control.table$filename[ grepl( "negative", control.table$fluorophore, ignore.case = TRUE ) &
                                 control.table$control.type == "cells" ] ) ) )
   }
   beads.only <- length( unstained.candidates ) == 0L

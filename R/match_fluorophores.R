@@ -62,7 +62,7 @@ match.fluorophores <- function( control.filenames, fluorophore.database,
     # Decide best match based on length
     if ( length( all.matches ) == 0 ) {
 
-      if ( grepl( "Unstained", filename, ignore.case = TRUE ) ) {
+      if ( .is.unstained.name( filename ) ) {
 
         assigned <- if ( grepl( "cells", filename, ignore.case = TRUE ) ) "AF" else "Negative"
 
