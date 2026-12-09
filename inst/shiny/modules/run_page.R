@@ -58,24 +58,30 @@
         model = if ( is.null( status ) ) NA_character_ else status$model, lock = lock, alive = alive, log = log )
 }
 
-# A reactive of the run folder's state, re-read every 2 seconds when one of
-# its files changed.
+# A reactive of the run folder's state. A timer checks the run files' times
+# (every 2 seconds while a run is alive, every 5 otherwise) and re-reads the
+# state only when they changed or the run is alive; the pages redraw only
+# when the state itself differs, so a finished run leaves them still.
 .app.run.poller <- function( run.dir ) {
-  cache <- new.env()
-  reactive( {
-    invalidateLater( 2000 )
+  state <- reactiveVal( NULL )
+  key <- NULL
+  observe( {
     d <- run.dir()
-    if ( is.null( d ) || !dir.exists( d ) ) return( NULL )
-    files <- file.path( d, c( .RUN.STAGE.FILE, .RUN.FILES.FILE, .RUN.LOCK.FILE, .RUN.LOG.FILE ) )
-    key <- paste( d, paste( file.mtime( files ), collapse = "|" ) )
-    if ( !identical( cache$key, key ) ) {
-      cache$key <- key
-      cache$state <- .app.run.state( d )
-    } else if ( isTRUE( cache$state$alive ) ) {
-      cache$state <- .app.run.state( d )
+    alive <- isTRUE( isolate( state() )$alive )
+    invalidateLater( if ( alive ) 2000 else 5000 )
+    if ( is.null( d ) || !dir.exists( d ) ) {
+      key <<- NULL
+      state( NULL )
+      return( invisible() )
     }
-    cache$state
+    files <- file.path( d, c( .RUN.STAGE.FILE, .RUN.FILES.FILE, .RUN.LOCK.FILE, .RUN.LOG.FILE ) )
+    new.key <- paste( d, paste( file.mtime( files ), collapse = "|" ) )
+    if ( !identical( key, new.key ) || alive ) {
+      key <<- new.key
+      state( .app.run.state( d ) )
+    }
   } )
+  state
 }
 
 # ---- Starting a run ----
@@ -146,7 +152,6 @@
 # What stops a run before it starts, from the settings the other pages hold.
 .app.run.problems <- function( ctl, samples, dir ) {
   out <- character( 0 )
-  if ( is.null( dir ) ) out <- c( out, "Choose a run folder." )
   if ( is.null( ctl$control.file ) || !file.exists( ctl$control.file ) )
     out <- c( out, "No control file: save one on the Control file page, or choose one on the Samples page." )
   if ( is.null( ctl$control.dir ) || !dir.exists( ctl$control.dir ) ) out <- c( out, "No control folder." )
@@ -166,9 +171,16 @@ run.page.ui <- function( id ) {
   div( class = "as-outer",
        div( class = "as-sidebar",
             div( class = "as-section-label", "Run folder" ),
-            shinyFiles::shinyDirButton( ns( "run_dir" ), label = "Choose or make a run folder",
-                                        title = "Select the folder for this run (one folder per run)", class = "btn-dir" ),
             div( class = "dir-display", textOutput( ns( "run_dir_display" ) ) ),
+            conditionalPanel( "!output.existing_run", ns = ns,
+                              textInput( ns( "run_name" ), "New run folder name", value = "" ),
+                              shinyFiles::shinyDirButton( ns( "runs_base" ), label = "Choose where new runs go",
+                                                          title = "Select the folder new run folders are made in",
+                                                          class = "btn-dir" ) ),
+            conditionalPanel( "output.existing_run", ns = ns,
+                              actionButton( ns( "new_run" ), "Set up a new run instead", class = "btn-tool btn-sidebar-tool" ) ),
+            shinyFiles::shinyDirButton( ns( "run_dir" ), label = "Open an existing run",
+                                        title = "Select a run folder", class = "btn-dir btn-dir-gap" ),
             selectInput( ns( "recent" ), "Recent runs", choices = c( "(choose)" = "" ) ),
 
             div( class = "as-section-label", "Spectra" ),
@@ -182,11 +194,11 @@ run.page.ui <- function( id ) {
 
             div( class = "as-section-label", "Preparation" ),
             checkboxInput( ns( "variants" ), "Learn spectral variant terms", value = TRUE ),
+            checkboxInput( ns( "use_variants" ), "Use the variant terms when unmixing", value = TRUE ),
             checkboxInput( ns( "af_shape_bend" ), "Learn AF shape bends", value = TRUE ),
 
             tags$details( class = "as-advanced",
                           tags$summary( "Advanced" ),
-                          checkboxInput( ns( "use_variants" ), "Use the variant terms when unmixing", value = FALSE ),
                           numericInput( ns( "prior_lambda" ), "Positivity prior strength", value = 1, min = 0, step = 0.5 ),
                           checkboxInput( ns( "figures" ), "Draw the steps' figures", value = TRUE ),
                           numericInput( ns( "threads" ), "Threads (empty: all but one core)", value = NA, min = 1, step = 1 ),
@@ -199,7 +211,8 @@ run.page.ui <- function( id ) {
             div( class = "as-section-label", "Instructions" ),
             tags$ul( class = "as-instructions",
                      tags$li( "Set the control file and the samples on their pages first; the run uses them as they stand when you press Start." ),
-                     tags$li( "Choose a run folder, one per run. Its run_autospectral.R makes the same run from R or a terminal, without the app." ),
+                     tags$li( paste( "Each new run gets its own folder, named with the date and time unless you rename it, made when you",
+                                     "press Start. Its run_autospectral.R makes the same run from R or a terminal, without the app." ) ),
                      tags$li( "The run goes on in its own R process: closing the app or the browser does not stop it. Open its folder again to follow it." ),
                      tags$li( "Start on a stopped or finished run carries on: finished stages whose inputs are unchanged are kept, and finished files are not unmixed again." ),
                      tags$li( "On a Mac the computer is kept from idle sleep during the run; closing the lid still puts it to sleep." ) )
@@ -224,14 +237,44 @@ run.page.ui <- function( id ) {
 # `cytometer`: the banner's selection (reactive label); `controls` and
 # `samples`: the other pages' reactives; `unstained`: the shared list;
 # `run.dir`: the app's current run folder (reactiveVal, shared with Review).
-run.page.server <- function( id, cytometer, controls, samples, unstained, run.dir ) {
+# `restore`: the page as the last session left it; `app.state`: the app's
+# reactiveValues the page keeps its own part of the session in.
+run.page.server <- function( id, cytometer, controls, samples, unstained, run.dir, restore = NULL, app.state = NULL ) {
   moduleServer( id, function( input, output, session ) {
 
     roots <- .app.roots()
-    shinyFiles::shinyDirChoose( input, "run_dir", roots = roots, session = session, allowDirCreate = TRUE )
+    shinyFiles::shinyDirChoose( input, "run_dir", roots = roots, session = session, allowDirCreate = FALSE )
+    shinyFiles::shinyDirChoose( input, "runs_base", roots = roots, session = session, allowDirCreate = FALSE )
     shinyFiles::shinyFileChoose( input, "spectra_file", roots = roots, session = session, filetypes = "csv" )
     notes <- .app.notes.server( input, output, session )
-    rv <- reactiveValues( spectra.file = NULL, proc = NULL )
+    # `base`: the folder new run folders are made in.
+    rv <- reactiveValues( spectra.file = NULL, proc = NULL, base = .app.dir() )
+    .new.run.name <- function() paste0( "AutoSpectral_run_", format( Sys.time(), "%Y%m%d_%H%M%S" ) )
+    updateTextInput( session, "run_name", value = .new.run.name() )
+
+    # The folder Start uses: the run opened, or a new one under `base`.
+    target.dir <- reactive( {
+      if ( !is.null( run.dir() ) ) return( run.dir() )
+      nm <- trimws( if ( is.null( input$run_name ) ) "" else input$run_name )
+      if ( !nzchar( nm ) ) nm <- .new.run.name()
+      file.path( rv$base, gsub( "[/\\\\:]", "_", nm ) )
+    } )
+    output$existing_run <- reactive( !is.null( run.dir() ) )
+    outputOptions( output, "existing_run", suspendWhenHidden = FALSE )
+    observeEvent( input$runs_base, {
+      p <- shinyFiles::parseDirPath( roots, input$runs_base )
+      if ( length( p ) ) rv$base <- normalizePath( as.character( p ) )
+    } )
+    observeEvent( input$new_run, {
+      run.dir( NULL )
+      updateTextInput( session, "run_name", value = .new.run.name() )
+    } )
+
+    # Using the variant terms needs them learnt: unticking Learn unticks Use.
+    observeEvent( input$variants, {
+      if ( !isTRUE( input$variants ) ) updateCheckboxInput( session, "use_variants", value = FALSE )
+      shinyjs::toggleState( "use_variants", condition = isTRUE( input$variants ) )
+    } )
     state <- .app.run.poller( run.dir )
 
     .refresh.recent <- function( selected = "" ) {
@@ -252,7 +295,7 @@ run.page.server <- function( id, cytometer, controls, samples, unstained, run.di
       rv$spectra.file <- a$spectra
       updateCheckboxInput( session, "variants", value = !isFALSE( a$variants ) )
       updateCheckboxInput( session, "af_shape_bend", value = !isFALSE( a$af.shape.bend ) )
-      updateCheckboxInput( session, "use_variants", value = isTRUE( a$use.variants ) )
+      updateCheckboxInput( session, "use_variants", value = isTRUE( a$use.variants ) && !isFALSE( a$variants ) )
       updateNumericInput( session, "prior_lambda", value = if ( is.null( a$prior.lambda ) ) 1 else a$prior.lambda )
       updateCheckboxInput( session, "figures", value = !isFALSE( a$figures ) )
       updateNumericInput( session, "threads", value = if ( is.null( a$threads ) ) NA else a$threads )
@@ -267,12 +310,19 @@ run.page.server <- function( id, cytometer, controls, samples, unstained, run.di
       if ( length( p ) ) .open.folder( as.character( p ) )
     } )
     observeEvent( input$recent, if ( nzchar( input$recent ) ) .open.folder( input$recent ) )
+
+    # ---- The last session ----
+    if ( !is.null( restore$base ) && dir.exists( restore$base ) ) rv$base <- restore$base
+    if ( !is.null( restore$run.dir ) && dir.exists( restore$run.dir ) ) isolate( .open.folder( restore$run.dir ) )
+    if ( !is.null( app.state ) )
+      observe( app.state$run <- list( run.dir = run.dir(), base = rv$base ) )
     observeEvent( input$spectra_file, {
       p <- shinyFiles::parseFilePaths( roots, input$spectra_file )
       if ( nrow( p ) ) rv$spectra.file <- as.character( p$datapath[ 1 ] )
     } )
 
-    output$run_dir_display <- renderText( if ( is.null( run.dir() ) ) "No run folder chosen" else run.dir() )
+    output$run_dir_display <- renderText(
+      if ( is.null( run.dir() ) ) paste0( "New run (made at Start):\n", target.dir() ) else paste0( "Run:\n", run.dir() ) )
     output$spectra_display <- renderText( if ( is.null( rv$spectra.file ) ) "No spectra chosen" else rv$spectra.file )
 
     # ---- What the run will use ----
@@ -280,7 +330,7 @@ run.page.server <- function( id, cytometer, controls, samples, unstained, run.di
       s <- samples()
       list( control.dir = s$control.dir, control.file = s$control.file )
     } )
-    problems <- reactive( .app.run.problems( ctl(), samples(), run.dir() ) )
+    problems <- reactive( .app.run.problems( ctl(), samples(), target.dir() ) )
 
     output$inputs_text <- renderText( {
       s <- samples()
@@ -310,7 +360,20 @@ run.page.server <- function( id, cytometer, controls, samples, unstained, run.di
         notes( "Starting the run", p )
         return()
       }
-      d <- run.dir()
+      d <- target.dir()
+      if ( is.null( run.dir() ) ) {
+        if ( dir.exists( d ) && length( list.files( d ) ) ) {
+          notes( "Starting the run", paste0( d, " already exists and is not empty: rename the new run, or open it as an existing run." ) )
+          return()
+        }
+        dir.create( d, recursive = TRUE, showWarnings = FALSE )
+        if ( !dir.exists( d ) ) {
+          notes( "Starting the run", paste0( "Could not make the folder ", d, "." ) )
+          return()
+        }
+        run.dir( normalizePath( d ) )
+        d <- run.dir()
+      }
       st <- .app.run.state( d )
       if ( st$alive ) {
         notes( "Starting the run", "A run is already going on in this folder." )

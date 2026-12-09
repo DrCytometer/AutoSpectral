@@ -12,4 +12,5 @@ app.env <- new.env( parent = asNamespace( "AutoSpectral" ) )
 for ( f in sort( list.files( "modules", pattern = "\\.R$", full.names = TRUE ) ) )
   sys.source( f, envir = app.env )
 
-shinyApp( ui = app.env$app.ui(), server = app.env$app.server )
+# The page is built on each load, so it starts from the session saved last.
+shinyApp( ui = function( request ) app.env$app.ui(), server = app.env$app.server )
