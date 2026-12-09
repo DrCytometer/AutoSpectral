@@ -28,7 +28,7 @@ unmix.folder(
   verbose = TRUE,
   n.variants = NULL,
   chunk.size = NULL,
-  pipeline = c("joint", "legacy", "noise"),
+  pipeline = c("noise", "joint", "legacy"),
   n.passes = 1L,
   n.af.passes = 1L,
   cell.weight = if (asp$cytometer == "ID7000") TRUE else FALSE,
@@ -45,6 +45,7 @@ unmix.folder(
   af.shape.bend = TRUE,
   use.variants = FALSE,
   noise.weights = c("auto", "noise.model", "clamped"),
+  use.corrections = TRUE,
   ...
 )
 }
@@ -153,8 +154,9 @@ is \code{NULL}, in which case \code{n.variants} will be ignored.}
 see \code{unmix.fcs()}. Default \code{NULL}: 250,000 events for \code{pipeline = "noise"},
 otherwise \code{2e6}.}
 
-\item{pipeline}{Character, one of \code{"joint"} (default), \code{"legacy"} or
-\code{"noise"}; see \code{unmix.fcs()}. \code{"noise"} needs \code{model}.}
+\item{pipeline}{Character, one of \code{"noise"} (default), \code{"joint"} or
+\code{"legacy"}; see \code{unmix.fcs()}. \code{"noise"} needs \code{model}; without one, a
+call left on the default falls back to \code{"joint"} with a warning.}
 
 \item{n.passes}{Integer, default \code{1L}. Number of joint optimisation passes
 per cell. Only used when \code{pipeline = "joint"}. Set higher for some
@@ -204,7 +206,7 @@ each file, as a character vector named by file name (\code{NA} for no AF), or
 one unnamed profile for every cell file. Overrides the model's sample
 table for those files. Default \code{NULL}.}
 
-\item{prior.lambda, af.shape.bend, use.variants, noise.weights}{\code{pipeline = "noise"} only; see \code{unmix.fcs()}.}
+\item{prior.lambda, af.shape.bend, use.variants, noise.weights, use.corrections}{\code{pipeline = "noise"} only; see \code{unmix.fcs()}.}
 
 \item{...}{Ignored. Previously used for deprecated arguments such as
 \code{calculate.error}.}

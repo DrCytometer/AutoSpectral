@@ -3,8 +3,10 @@
 # Review page: what a run folder holds, whether the run was started from the
 # app or from R: its stages, control file issues, sample table, unmixed
 # files, spectral QC (each spectrum against the cytometer's library), the
-# spillover spread heatmap, the variant terms, an interactive biaxial plot of
-# an unmixed file, the figures and the model summary.
+# spillover spread heatmap, the variant terms, the spectral corrections (with
+# an Active tick per corrected row, saved to corrections_active.csv for the
+# next Start), an interactive biaxial plot of an unmixed file, the figures
+# and the model summary.
 
 # The figures of a run folder (images and PDFs outside unmixed/ and
 # run_inputs/), with the folder each is in relative to the run folder.
@@ -148,6 +150,46 @@
               var.angle = round( d$var.angle, 1 ), reason = d$reason, stringsAsFactors = FALSE )
 }
 
+# ---- Spectral correction ----
+
+# The ticks the run will use: corrections_active.csv when it lists a row,
+# else the model's flag.
+.app.correction.ticks <- function( model, dir ) {
+  tab <- .correction.active.table( model )
+  if ( is.null( tab ) ) return( NULL )
+  f <- file.path( dir, .RUN.ACTIVE.FILE )
+  saved <- if ( file.exists( f ) ) tryCatch( utils::read.csv( f, stringsAsFactors = FALSE ), error = function( e ) NULL )
+  if ( !is.null( saved ) && all( c( "group", "fluorophore", "active" ) %in% names( saved ) ) ) {
+    hit <- match( paste( tab$group, tab$fluorophore ), paste( saved$group, saved$fluorophore ) )
+    tab$active[ !is.na( hit ) ] <- as.logical( saved$active[ hit[ !is.na( hit ) ] ] )
+  }
+  tab
+}
+
+# A corrected row against its base row, both scaled to a peak of 1.
+.app.correction.plot <- function( model, group, fluorophore, asp ) {
+  det <- model$detectors
+  base <- model$spectra[ fluorophore, ]
+  corrected <- model$corrections$groups[[ group ]]$spectra[ fluorophore, ]
+  df <- data.frame( n = rep( seq_along( det ), 2 ), value = c( base / max( base ), corrected / max( corrected ) ),
+                    trace = rep( c( "Base spectrum", "Corrected spectrum" ), each = length( det ) ) )
+  angle <- .sc.row.angle( base, corrected )
+  labels <- .laser.axis.labels( x = seq_along( det ), labels = det, asp = asp, angle = 90, hjust = 1, vjust = 0.5,
+                                verbose = FALSE )
+  ggplot2::ggplot( df, ggplot2::aes( n, value, colour = trace ) ) +
+    ggplot2::geom_line( linewidth = 1 ) +
+    ggplot2::scale_colour_manual( NULL, values = c( "Base spectrum" = "grey55", "Corrected spectrum" = "#d6604d" ) ) +
+    ggplot2::scale_x_continuous( breaks = seq_along( det ), labels = det, expand = c( 0.01, 0.01 ) ) +
+    ggplot2::scale_y_continuous( limits = c( 0, 1.02 ) ) +
+    ggplot2::labs( title = fluorophore, subtitle = sprintf( "Group %s: %.2f degrees from the base spectrum", group, angle ),
+                   x = NULL, y = "Normalised intensity" ) +
+    ggplot2::theme_minimal( base_size = 12 ) +
+    ggplot2::theme( axis.text.x = ggplot2::element_text( angle = 90, hjust = 1, vjust = 0.5 ),
+                    legend.position = "top", panel.grid.minor = ggplot2::element_blank() ) +
+    ggplot2::coord_cartesian( clip = if ( labels$mapped ) "off" else "on" ) +
+    labels$components
+}
+
 # ---- Page ----
 
 review.page.ui <- function( id ) {
@@ -166,6 +208,9 @@ review.page.ui <- function( id ) {
                      tags$li( "Open any run folder, from the app or from run.autospectral() in R. A run going on is followed as it writes." ),
                      tags$li( "Spectral QC compares each spectrum with the cytometer's library spectrum (cosine similarity); click a row or pick a fluorophore to plot it." ),
                      tags$li( "Variant terms: per detector, the noise the noise model predicts and the spread the dye's learnt term adds, at the dye's brightness." ),
+                     tags$li( paste( "Spectral correction: each group's corrected rows, with what phase two decided for every row phase one",
+                                     "changed. Untick a row and save to unmix the group's files with its base row; Start on the Run page",
+                                     "then unmixes those files again." ) ),
                      tags$li( paste( "Biaxial: pick the file and the two channels. Drag an axis to change its scale: near zero to widen",
                                      "or narrow the linear region, towards the top to rescale. Double-click an axis to reset it." ) ),
                      tags$li( "Figures are listed by the folder the step saved them in; PDFs open in a new browser tab." ) )
@@ -189,6 +234,15 @@ review.page.ui <- function( id ) {
                        div( class = "as-dt-wrapper as-resizable as-resizable-short", DT::DTOutput( ns( "terms_table" ) ) ),
                        selectInput( ns( "term_fluor" ), "Fluorophore", choices = character( 0 ), width = "260px" ),
                        plotOutput( ns( "term_plot" ), height = "460px" ) ),
+            plot.card( "Spectral correction", "dot dot-amber",
+                       uiOutput( ns( "correction_note" ) ),
+                       selectInput( ns( "correction_group" ), "Group", choices = character( 0 ), width = "300px" ),
+                       div( class = "as-dt-wrapper as-resizable as-resizable-short", DT::DTOutput( ns( "correction_table" ) ) ),
+                       checkboxGroupInput( ns( "correction_active" ), "Used when unmixing the group's files", choices = character( 0 ),
+                                           inline = TRUE ),
+                       actionButton( ns( "correction_save" ), "Save the ticks", class = "btn-tool" ),
+                       selectInput( ns( "correction_fluor" ), "Fluorophore", choices = character( 0 ), width = "260px" ),
+                       plotOutput( ns( "correction_plot" ), height = "360px" ) ),
             plot.card( "Biaxial plot", "dot dot-violet",
                        div( class = "as-biaxial-controls",
                             selectInput( ns( "plot_file" ), "Unmixed file", choices = c( "(choose)" = "" ), width = "300px" ),
@@ -399,6 +453,76 @@ review.page.server <- function( id, cytometer, run.dir ) {
       m <- model.ok()
       req( !is.null( m$variant.terms ), input$term_fluor %in% rownames( m$spectra ) )
       .app.variant.term.plot( m, input$term_fluor, asp() )
+    } )
+
+    # ---- Spectral correction ----
+    ticks <- reactiveVal( NULL )
+    observe( {
+      m <- model.ok()
+      req( run.dir() )
+      ticks( .app.correction.ticks( m, run.dir() ) )
+    } )
+    observe( {
+      m <- model.ok()
+      g <- names( m$corrections$groups )
+      cur <- isolate( input$correction_group )
+      updateSelectInput( session, "correction_group", choices = g, selected = if ( length( cur ) && cur %in% g ) cur else g[ 1 ] )
+    } )
+    output$correction_note <- renderUI( {
+      m <- model.ok()
+      if ( is.null( m$corrections ) || !length( m$corrections$groups ) )
+        return( p( class = "row-editor-hint", "This run made no spectral correction (no correction group)." ) )
+      g <- m$corrections$groups[[ req( input$correction_group ) ]]
+      req( g )
+      p( class = "row-editor-hint", sprintf(
+        "%d file(s), %s events, unstained %s; %d round(s), %s. Corrected rows are used only when ticked.",
+        length( g$samples ), format( sum( g$events ), big.mark = "," ), basename( g$unstained ), g$smooth.rounds,
+        g$stop.reason ) )
+    } )
+    output$correction_table <- DT::renderDT( {
+      m <- model.ok()
+      g <- m$corrections$groups[[ req( input$correction_group ) ]]
+      req( g, !is.null( g$table ) )
+      x <- g$table
+      x$angle <- round( x$angle, 2 )
+      x$phase.one.angle <- round( x$phase.one.angle, 2 )
+      DT::datatable( x, rownames = FALSE, selection = list( mode = "single", target = "row" ),
+                     options = list( dom = "t", paging = FALSE, ordering = FALSE ), class = "stripe hover compact" )
+    } )
+    observe( {
+      tk <- ticks()
+      req( tk, input$correction_group )
+      mine <- tk[ tk$group == input$correction_group, , drop = FALSE ]
+      updateCheckboxGroupInput( session, "correction_active", choices = mine$fluorophore,
+                                selected = mine$fluorophore[ mine$active ], inline = TRUE )
+      cur <- isolate( input$correction_fluor )
+      updateSelectInput( session, "correction_fluor", choices = mine$fluorophore,
+                         selected = if ( length( cur ) && cur %in% mine$fluorophore ) cur else mine$fluorophore[ 1 ] )
+    } )
+    observeEvent( input$correction_table_rows_selected, {
+      m <- model.ok()
+      g <- m$corrections$groups[[ req( input$correction_group ) ]]
+      f <- g$table$fluorophore[ input$correction_table_rows_selected ]
+      if ( f %in% g$fluorophores$fluorophore ) updateSelectInput( session, "correction_fluor", selected = f )
+    } )
+    observeEvent( input$correction_save, {
+      tk <- ticks()
+      req( tk, input$correction_group, run.dir() )
+      mine <- tk$group == input$correction_group
+      tk$active[ mine ] <- tk$fluorophore[ mine ] %in% input$correction_active
+      ok <- tryCatch( {
+        utils::write.csv( tk, file.path( run.dir(), .RUN.ACTIVE.FILE ), row.names = FALSE )
+        TRUE
+      }, error = function( e ) FALSE )
+      ticks( tk )
+      showNotification( if ( ok ) "Ticks saved. Start the run again to unmix the group's files with them." else
+        "The ticks could not be saved in the run folder.", type = if ( ok ) "message" else "error", duration = 8 )
+    } )
+    output$correction_plot <- renderPlot( {
+      m <- model.ok()
+      g <- m$corrections$groups[[ req( input$correction_group ) ]]
+      req( g, input$correction_fluor %in% g$fluorophores$fluorophore )
+      .app.correction.plot( m, input$correction_group, input$correction_fluor, asp() )
     } )
 
     # ---- Figures ----

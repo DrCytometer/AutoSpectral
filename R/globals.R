@@ -6,6 +6,8 @@ utils::globalVariables(
      "Fluor1",
      "Fluor2",
      "value",
+     "position",
+     "spectrum",
      "x.trans",
      "y.trans",
      "Fluorophore",

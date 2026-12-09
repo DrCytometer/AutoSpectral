@@ -28,7 +28,7 @@ unmix.fcs(
   verbose = TRUE,
   n.variants = NULL,
   chunk.size = NULL,
-  pipeline = c("joint", "legacy", "noise"),
+  pipeline = c("noise", "joint", "legacy"),
   n.passes = 1L,
   n.af.passes = 1L,
   cell.weight = if (asp$cytometer == "ID7000") TRUE else FALSE,
@@ -46,6 +46,7 @@ unmix.fcs(
   af.shape.bend = TRUE,
   use.variants = FALSE,
   noise.weights = c("auto", "noise.model", "clamped"),
+  use.corrections = TRUE,
   ...
 )
 }
@@ -159,11 +160,13 @@ otherwise \code{2e6}. The result does not depend on the chunk size, except for
 a noise-pipeline cell file without an AF prior, whose AF-choice weights
 come from each chunk.}
 
-\item{pipeline}{Character, one of \code{"joint"} (default), \code{"legacy"} or
-\code{"noise"}. \code{"joint"} uses the covariance-weighted joint per-cell pipeline;
-\code{"legacy"} reproduces the behaviour of AutoSpectral prior to version
-1.6.0; both are passed to \code{unmix.autospectral.rcpp()}. \code{"noise"} is the
-noise-model unmixing described above and needs \code{model}.}
+\item{pipeline}{Character, one of \code{"noise"} (default), \code{"joint"} or
+\code{"legacy"}. \code{"noise"} is the noise-model unmixing described above and
+needs \code{model}; without one, a call left on the default falls back to
+\code{"joint"} with a warning. \code{"joint"} uses the covariance-weighted joint
+per-cell pipeline of AutoSpectral 1.6.0 to 1.9.x; \code{"legacy"} reproduces
+the behaviour of AutoSpectral prior to version 1.6.0; both are passed to
+\code{unmix.autospectral.rcpp()}.}
 
 \item{n.passes}{Integer, default \code{1L}. Number of joint optimisation passes
 per cell. Only used when \code{pipeline = "joint"}. Set higher for some
@@ -241,6 +244,11 @@ weights for clamped data when the noise fit found the data clamped at
 zero and the noise model otherwise; \code{"noise.model"} or \code{"clamped"}
 choose.}
 
+\item{use.corrections}{Logical, \code{pipeline = "noise"} only: when the model
+holds spectral corrections (\code{set.model.corrections()}) for the file's
+correction group, unmix it with the group's active corrected rows in
+place of the base rows. Default \code{TRUE}.}
+
 \item{...}{Ignored. Used to catch deprecated arguments.}
 }
 \value{
@@ -285,7 +293,7 @@ pipeline, what decided the values in \code{UNMIXINGSETTINGS} (particle, AF
 profile and prior, weights, settled spread, AF shape bend, variant terms,
 spectra fingerprint).
 
-Without \code{model}, a call left on the default pipeline when the default is
-\code{"noise"} falls back to \code{"joint"} with a warning; asking for
-\code{pipeline = "noise"} explicitly without a model stops.
+Without \code{model}, a call left on the default pipeline (\code{"noise"}) falls
+back to \code{"joint"} with a warning; asking for \code{pipeline = "noise"}
+explicitly without a model stops.
 }

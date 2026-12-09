@@ -1412,40 +1412,8 @@ correct.spectra.glasso <- function(
   lambda.seq <- lambda.max *
     lambda.min.ratio ^ ( seq( 0, 1, length.out = n.lambda ) )
 
-  beta.path <- matrix( 0, p, n.lambda, dimnames = list( fluor.names, NULL ) )
-  beta.curr <- rep( 0, p )
-  grad.curr <- grad0
-
-  for ( li in seq_len( n.lambda ) ) {
-
-    lam <- lambda.seq[ li ]
-
-    for ( sweep.i in seq_len( max.iter ) ) {
-
-      max.change <- 0
-
-      for ( k in seq_len( p ) ) {
-
-        beta.old.k <- beta.curr[ k ]
-
-        z.k <- grad.curr[ k ] + wz2[ k ] * beta.old.k
-
-        beta.new.k <- sign( z.k ) * max( abs( z.k ) - lam, 0 ) / wz2[ k ]
-
-        if ( beta.new.k != beta.old.k ) {
-          delta          <- beta.new.k - beta.old.k
-          grad.curr      <- grad.curr - G[ , k ] * delta
-          beta.curr[ k ] <- beta.new.k
-        }
-
-        max.change <- max( max.change, abs( beta.new.k - beta.old.k ) )
-      }
-
-      if ( max.change < tol ) break
-    }
-
-    beta.path[ , li ] <- beta.curr
-  }
+  beta.path <- .lasso.cd.path( G, grad0, wz2, lambda.seq, tol, max.iter )
+  dimnames( beta.path ) <- list( fluor.names, NULL )
 
   beta.orig      <- beta.path / x.scale
   intercept.path <- y.mean - as.numeric( x.center %*% beta.orig )
@@ -1458,4 +1426,54 @@ correct.spectra.glasso <- function(
     x.scale   = x.scale,
     y.mean    = y.mean
   )
+}
+
+
+#' Coordinate-descent lasso path on the Gram matrix of standardised
+#' predictors: for each `lambda` in turn (warm-started from the previous
+#' one), each coefficient is set to the soft-threshold of its partial
+#' gradient, `beta_k = S( grad_k + d_k beta_k, lambda ) / d_k`, and the
+#' gradient updated by the Gram column, until no coefficient moves by `tol`.
+#' Runs in `AutoSpectralRcpp::fix_lasso_path_rcpp()` when installed, with the
+#' same numbers.
+#'
+#' @param G Gram matrix (predictors x predictors), `crossprod( Z ) / n`.
+#' @param grad0 Numeric, `crossprod( Z, y ) / n`.
+#' @param d Numeric, the diagonal used in the update (zeros set to 1).
+#' @param lambdas Numeric, the path, largest first.
+#'
+#' @return Numeric matrix, predictors x lambdas, on the standardised scale.
+#' @noRd
+.lasso.cd.path <- function( G, grad0, d, lambdas, tol = 1e-7, max.iter = 1000L ) {
+
+  if ( requireNamespace( "AutoSpectralRcpp", quietly = TRUE ) &&
+       "fix_lasso_path_rcpp" %in% getNamespaceExports( "AutoSpectralRcpp" ) )
+    return( AutoSpectralRcpp::fix_lasso_path_rcpp( G, as.numeric( grad0 ), as.numeric( d ),
+                                                   as.numeric( lambdas ), tol, as.integer( max.iter ) ) )
+
+  p <- ncol( G )
+  beta.path <- matrix( 0, p, length( lambdas ) )
+  beta.curr <- rep( 0, p )
+  grad.curr <- as.numeric( grad0 )
+
+  for ( li in seq_along( lambdas ) ) {
+    lam <- lambdas[ li ]
+    for ( sweep.i in seq_len( max.iter ) ) {
+      max.change <- 0
+      for ( k in seq_len( p ) ) {
+        beta.old.k <- beta.curr[ k ]
+        z.k <- grad.curr[ k ] + d[ k ] * beta.old.k
+        beta.new.k <- sign( z.k ) * max( abs( z.k ) - lam, 0 ) / d[ k ]
+        if ( beta.new.k != beta.old.k ) {
+          grad.curr      <- grad.curr - G[ , k ] * ( beta.new.k - beta.old.k )
+          beta.curr[ k ] <- beta.new.k
+        }
+        max.change <- max( max.change, abs( beta.new.k - beta.old.k ) )
+      }
+      if ( max.change < tol ) break
+    }
+    beta.path[ , li ] <- beta.curr
+  }
+
+  beta.path
 }

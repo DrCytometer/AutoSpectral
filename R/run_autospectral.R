@@ -1,10 +1,10 @@
 # run_autospectral.R
 #
-# Simplifications of this version: one AF profile per sample; sample file
-# names must be unique across the folders given and their subfolders; the
-# spectral correction is not part of the run yet.
+# Simplifications of this version: sample file names must be unique across
+# the folders given and their subfolders.
 
-.RUN.STAGES <- c( "control.file", "samples", "spectra", .PREPARE.STAGES, "unmix" )
+.RUN.STAGES <- c( "control.file", "samples", "spectra", .PREPARE.STAGES, "correction", "unmix" )
+.RUN.ACTIVE.FILE <- "corrections_active.csv"
 
 
 #' @title Run the AutoSpectral Pipeline from Controls to Unmixed Files
@@ -29,11 +29,21 @@
 #' 4. The preparation of `prepare.unmixing()`: one `af.profile: <name>`
 #'    stage per unstained sample, then `spread`, `noise.model`,
 #'    `variant.terms`, `settled.spread` and `af.bend`.
-#' 5. `unmix`: each sample file unmixed with `unmix.fcs( pipeline = "noise"
-#'    )` into `unmixed/<folder>/` of the output folder. Each file is
+#' 5. `correction`: Spectral Correction (`set.model.corrections()`) of each
+#'    correction group of the sample table (see `correction`), its tables
+#'    and figures in `spectral_correction/`. Skipped when no file has a
+#'    group. A group whose inputs are unchanged is kept. The corrected rows
+#'    each group's files are unmixed with can be unticked in
+#'    `corrections_active.csv` (columns `group`, `fluorophore`, `active`;
+#'    the app's Review page writes it); a changed tick unmixes that group's
+#'    files again.
+#' 6. `unmix`: each sample file unmixed with `unmix.fcs( pipeline = "noise"
+#'    )` into `unmixed/<folder>/` of the output folder, a file of a
+#'    correction group with its group's active corrected rows. Each file is
 #'    recorded in `unmixed_files.csv` once written; a file is unmixed again
-#'    only when its inputs (the model, its row of the sample table, the
-#'    unmixing settings, the file itself) changed or its output is missing.
+#'    only when its inputs (the model, its corrections, its row of the
+#'    sample table, the unmixing settings, the file itself) changed or its
+#'    output is missing.
 #'
 #' The run stops on missing or unreadable inputs and on an error raised by a
 #' step. The steps' own quality checks (a noise calibration out of band, a
@@ -72,18 +82,27 @@
 #'   matched on their names; `af.assignment` is applied on top.
 #' @param variants,af.shape.bend Logical, learn the spectral variant terms
 #'   and the AF shape bends (see `prepare.unmixing()`). Defaults `TRUE`.
+#' @param correction Spectral Correction groups: `"table"` (default) the
+#'   sample table's `correction.group` column (none set: no correction);
+#'   `"all"` one group of every cell sample file without one; `"folder"`
+#'   one group per sample folder for files without one; `"none"` no
+#'   correction. Bead files and the run's unstained samples are never in a
+#'   group.
 #' @param use.variants,prior.lambda Unmixing settings, as in `unmix.fcs()`.
 #'   Defaults `FALSE` and `1`.
 #' @param stop.after Optional stage name: end the run after that stage
 #'   (`"control.file"`, `"samples"`, `"spectra"`, `"af.profiles"`,
 #'   `"spread"`, `"noise.model"`, `"variant.terms"`, `"settled.spread"`,
-#'   `"af.bend"`). For example `"af.bend"` prepares the model without
-#'   unmixing.
+#'   `"af.bend"`, `"correction"`). For example `"af.bend"` prepares the
+#'   model without correcting or unmixing.
 #' @param figures Logical, draw the steps' figures. Default `TRUE`.
 #' @param spectra.args Named list of further arguments to
 #'   `get.spectra.automated()`.
 #' @param af.args,spread.args,noise.args,terms.args,settle.args As in
 #'   `prepare.unmixing()`.
+#' @param correction.args Named list of further arguments to
+#'   `set.model.corrections()` (for example `max.events`, `smooth.updates`,
+#'   `fixed.fluorophores`, `unstained`, `settings`).
 #' @param unmix.args Named list of further arguments to `unmix.fcs()`.
 #' @param refit As in `prepare.unmixing()`.
 #' @param threads Integer, threads. Default `asp$worker.process.n`.
@@ -108,6 +127,7 @@ run.autospectral <- function(
     samples           = NULL,
     variants          = TRUE,
     af.shape.bend     = TRUE,
+    correction        = c( "table", "all", "folder", "none" ),
     use.variants      = FALSE,
     prior.lambda      = 1,
     stop.after        = NULL,
@@ -118,14 +138,16 @@ run.autospectral <- function(
     noise.args        = list(),
     terms.args        = list(),
     settle.args       = list(),
+    correction.args   = list(),
     unmix.args        = list(),
     refit             = FALSE,
     threads           = NULL,
     verbose           = TRUE
 ) {
 
+  correction <- match.arg( correction )
   if ( !is.null( stop.after ) ) {
-    stop.stages <- c( "control.file", "samples", "spectra", .PREPARE.STAGES )
+    stop.stages <- c( "control.file", "samples", "spectra", .PREPARE.STAGES, "correction" )
     if ( !stop.after %in% stop.stages )
       stop( "`stop.after` must be one of: ", paste( stop.stages, collapse = ", " ), ".", call. = FALSE )
   }
@@ -155,7 +177,7 @@ run.autospectral <- function(
     plan <- .unstained.plan( control.dir, control.def.file, unstained.samples )
     files <- tryCatch( .run.sample.files( fcs.dir ), error = function( e ) e )
     sample.table <- if ( inherits( files, "error" ) ) files else
-      tryCatch( .run.sample.table( files, plan, samples, af.assignment ), error = function( e ) e )
+      tryCatch( .run.sample.table( files, plan, samples, af.assignment, correction ), error = function( e ) e )
     problem <- if ( inherits( sample.table, "error" ) ) conditionMessage( sample.table ) else NULL
     .run.stage( state, "samples", .inputs.fingerprint( if ( is.null( problem ) ) sample.table else problem ),
                 verbose = verbose,
@@ -195,7 +217,12 @@ run.autospectral <- function(
                      settle = settle.args ),
       refit, threads, verbose, stop.after = stop.after )
 
-    # 5. unmixing
+    # 5. spectral correction
+    model <- .run.correction( state, model, sample.table, control.dir, control.def.file, asp, correction.args,
+                              threads, verbose )
+    .check.stop.after( "correction", stop.after )
+
+    # 6. unmixing
     unmix.settings <- list( use.variants = use.variants, prior.lambda = prior.lambda,
                             af.shape.bend = af.shape.bend, args = unmix.args )
     .run.unmix( state, model, files, sample.table, asp, unmix.settings, threads, verbose )
@@ -253,8 +280,10 @@ run.autospectral <- function(
 }
 
 # The per-sample table, checked against the AF profiles the run will hold.
-# A cell file without one stops the run.
-.run.sample.table <- function( files, plan, samples, af.assignment ) {
+# A cell file without one stops the run. `correction` fills in correction
+# groups ("all", "folder"), clears them ("none") or keeps the table's
+# ("table"); the run's unstained samples are never in a group.
+.run.sample.table <- function( files, plan, samples, af.assignment, correction = "table" ) {
   profiles <- plan$name
   default.profile <- if ( length( profiles ) == 1L ) profiles else if ( !length( profiles ) ) NA_character_ else
     "auto"
@@ -299,8 +328,86 @@ run.autospectral <- function(
     stop( "`af.assignment` or `samples` name AF profiles the run will not hold: ", paste( unknown, collapse = ", " ),
           ". The run's profiles: ", paste( profiles, collapse = ", " ),
           " (add others with `unstained.samples`).", call. = FALSE )
+  if ( correction == "none" ) table$correction.group <- NA_character_
+  table$correction.group[ !nzchar( table$correction.group ) ] <- NA_character_
+  unstained <- tolower( basename( table$file ) ) %in% tolower( basename( plan$path ) )
+  table$correction.group[ unstained ] <- NA_character_
+  if ( correction %in% c( "all", "folder" ) )
+    table <- .assign.correction.groups( table, correction, files$path, files$folder,
+                                        exclude = basename( table$file[ unstained ] ) )
   table$folder <- files$folder
   table
+}
+
+# Spectral Correction of the sample table's correction groups, kept when its
+# inputs are unchanged; the app's ticks (corrections_active.csv) applied on
+# top. Skipped, with any corrections dropped, when no file has a group.
+.run.correction <- function( state, model, sample.table, control.dir, control.def.file, asp, args, threads,
+                             verbose ) {
+  cols <- c( "file", "particle", "af.profile", "correction.group" )
+  grouped <- sample.table[ sample.table$particle == "cells" & !is.na( sample.table$correction.group ), cols,
+                           drop = FALSE ]
+  fp <- .inputs.fingerprint( state$fingerprints[[ "prepare" ]], grouped, .files.info( grouped$file ),
+                             .control.inputs( control.dir, control.def.file ), args = args )
+  state$correction.fps <- list()
+  if ( !nrow( grouped ) ) {
+    .skip.stage( state, "correction", fp, "no correction group", verbose )
+    if ( !is.null( model$corrections ) ) {
+      model <- set.model.part( model, "corrections", NULL )
+      .save.run.model( state, model )
+    }
+    return( model )
+  }
+  groups <- sort( unique( grouped$correction.group ) )
+  model <- .run.stage(
+    state, "correction", fp, reuse = model, verbose = verbose,
+    present = !is.null( model$corrections ) && setequal( names( model$corrections$groups ), groups ),
+    run = function() {
+      m <- set.model.samples( model, sample.table[ , cols ] )
+      do.call( set.model.corrections, .with.args(
+        list( model = m, asp = asp, control.dir = control.dir, control.def.file = control.def.file,
+              output.dir = file.path( state$dir, "spectral_correction" ), threads = threads, verbose = verbose ),
+        args ) )
+    } )
+  model <- .apply.correction.active( model, file.path( state$dir, .RUN.ACTIVE.FILE ), verbose )
+  .save.run.model( state, model )
+  # each group's corrected rows as its files are unmixed with them
+  state$correction.fps <- lapply( model$corrections$groups, function( g )
+    .inputs.fingerprint( g$inputs, g$fitted, g$fluorophores ) )
+  model
+}
+
+# The active flag of every corrected row: group, fluorophore, active.
+.correction.active.table <- function( model ) {
+  groups <- model$corrections$groups
+  if ( !length( groups ) ) return( NULL )
+  do.call( rbind, lapply( names( groups ), function( g ) {
+    fl <- groups[[ g ]]$fluorophores
+    if ( !nrow( fl ) ) return( NULL )
+    data.frame( group = g, fluorophore = fl$fluorophore, active = fl$active, stringsAsFactors = FALSE )
+  } ) )
+}
+
+# Ticks from a CSV (group, fluorophore, active) set on the model's corrected
+# rows; rows the CSV does not list stay active.
+.apply.correction.active <- function( model, path, verbose = TRUE ) {
+  groups <- model$corrections$groups
+  if ( !length( groups ) ) return( model )
+  ticks <- if ( file.exists( path ) ) tryCatch( utils::read.csv( path, stringsAsFactors = FALSE ),
+                                                error = function( e ) NULL ) else NULL
+  for ( g in names( groups ) ) {
+    fl <- groups[[ g ]]$fluorophores
+    if ( !nrow( fl ) ) next
+    active <- rep( TRUE, nrow( fl ) )
+    if ( !is.null( ticks ) && all( c( "group", "fluorophore", "active" ) %in% names( ticks ) ) ) {
+      hit <- match( paste( g, fl$fluorophore ), paste( ticks$group, ticks$fluorophore ) )
+      active[ !is.na( hit ) ] <- as.logical( ticks$active[ hit[ !is.na( hit ) ] ] )
+    }
+    if ( verbose && any( !active ) )
+      message( "Spectral correction, ", g, ": not used: ", paste( fl$fluorophore[ !active ], collapse = ", " ) )
+    model$corrections$groups[[ g ]]$fluorophores$active <- active
+  }
+  model
 }
 
 .run.given.spectra <- function( spectra ) {
@@ -319,8 +426,11 @@ run.autospectral <- function(
 
   prepare.fp <- state$fingerprints[[ "prepare" ]]
   table <- sample.table[ , c( "file", "particle", "af.profile", "correction.group" ) ]
-  file.fps <- vapply( seq_len( nrow( files ) ), function( i )
-    .inputs.fingerprint( prepare.fp, table[ i, -1L ], settings, .files.info( files$path[ i ] ) ), character( 1 ) )
+  file.fps <- vapply( seq_len( nrow( files ) ), function( i ) {
+    group <- table$correction.group[ i ]
+    corrections <- if ( is.na( group ) ) NULL else state$correction.fps[[ group ]]
+    .inputs.fingerprint( prepare.fp, table[ i, -1L ], settings, .files.info( files$path[ i ] ), corrections )
+  }, character( 1 ) )
   names( file.fps ) <- basename( files$path )
   done <- vapply( seq_len( nrow( files ) ), function( i ) {
     hit <- match( basename( files$path[ i ] ), state$files$file )
@@ -334,7 +444,8 @@ run.autospectral <- function(
     state, "unmix", .inputs.fingerprint( file.fps ), verbose = verbose, present = all( done ),
     run = function() {
       model <- set.model.samples( model, table )
-      with.af <- table$file[ table$particle == "cells" & !is.na( table$af.profile ) & !done ]
+      corrected <- vapply( table$file, function( f ) !is.na( .correction.group.of( model, f ) ), logical( 1 ) )
+      with.af <- table$file[ table$particle == "cells" & !is.na( table$af.profile ) & !done & !corrected ]
       if ( length( with.af ) ) {
         if ( verbose ) message( "Fitting the AF priors of ", length( with.af ), " file(s)" )
         model <- set.model.af.priors( model, asp, files = with.af, verbose = verbose )

@@ -549,12 +549,17 @@
 #' outside the panel's span cannot be taken back this way and is left to the
 #' clip of the adopted row in phase two.
 #'
+#' `free` (integer, one entry per row, `NA` for none) names one coefficient
+#' per row that is outside the bounds: its part of the back-solved row is not
+#' judged and it is not adjusted (a tandem's coefficient into its parent).
+#'
 #' @return A list: `spillover`, and `share`, per row the share of its change
 #'   from the reference outside the box before the first pass (0 inside).
 #'
 #' @noRd
 .fix.plausible.project <- function( spillover, spectra, reference, allow,
-                                    passes = 3L, rows = NULL, basis = NULL ) {
+                                    passes = 3L, rows = NULL, basis = NULL,
+                                    free = NULL ) {
 
   n <- nrow( spillover )
   share <- stats::setNames( rep( 0, n ), rownames( spillover ) )
@@ -564,7 +569,9 @@
 
   for ( f in which( rows ) ) {
 
-    others <- which( basis & seq_len( n ) != f )
+    loose <- if ( is.null( free ) ) NA_integer_ else free[ f ]
+    others <- which( basis & seq_len( n ) != f &
+                       ( is.na( loose ) | seq_len( n ) != loose ) )
     if ( length( others ) == 0L ) next
 
     cols <- t( spectra[ others, , drop = FALSE ] )
@@ -572,7 +579,9 @@
 
     for ( pass in seq_len( passes ) ) {
 
-      row  <- pmax( as.numeric( spillover[ f, ] %*% spectra ), 0 )
+      judged <- spillover[ f, ]
+      if ( !is.na( loose ) ) judged[ loose ] <- 0
+      row  <- pmax( as.numeric( judged %*% spectra ), 0 )
       peak <- max( row )
       if ( !( peak > 0 ) ) break
 

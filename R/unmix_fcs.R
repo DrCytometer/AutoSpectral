@@ -41,9 +41,9 @@
 #' profile and prior, weights, settled spread, AF shape bend, variant terms,
 #' spectra fingerprint).
 #'
-#' Without `model`, a call left on the default pipeline when the default is
-#' `"noise"` falls back to `"joint"` with a warning; asking for
-#' `pipeline = "noise"` explicitly without a model stops.
+#' Without `model`, a call left on the default pipeline (`"noise"`) falls
+#' back to `"joint"` with a warning; asking for `pipeline = "noise"`
+#' explicitly without a model stops.
 #'
 #' @importFrom lifecycle deprecate_warn
 #' @importFrom parallelly availableCores
@@ -134,11 +134,13 @@
 #'   otherwise `2e6`. The result does not depend on the chunk size, except for
 #'   a noise-pipeline cell file without an AF prior, whose AF-choice weights
 #'   come from each chunk.
-#' @param pipeline Character, one of `"joint"` (default), `"legacy"` or
-#'   `"noise"`. `"joint"` uses the covariance-weighted joint per-cell pipeline;
-#'   `"legacy"` reproduces the behaviour of AutoSpectral prior to version
-#'   1.6.0; both are passed to `unmix.autospectral.rcpp()`. `"noise"` is the
-#'   noise-model unmixing described above and needs `model`.
+#' @param pipeline Character, one of `"noise"` (default), `"joint"` or
+#'   `"legacy"`. `"noise"` is the noise-model unmixing described above and
+#'   needs `model`; without one, a call left on the default falls back to
+#'   `"joint"` with a warning. `"joint"` uses the covariance-weighted joint
+#'   per-cell pipeline of AutoSpectral 1.6.0 to 1.9.x; `"legacy"` reproduces
+#'   the behaviour of AutoSpectral prior to version 1.6.0; both are passed to
+#'   `unmix.autospectral.rcpp()`.
 #' @param n.passes Integer, default `1L`. Number of joint optimisation passes
 #'   per cell. Only used when `pipeline = "joint"`. Set higher for some
 #'   improvement in unmixing with high spillover datasets.
@@ -199,6 +201,10 @@
 #'   weights for clamped data when the noise fit found the data clamped at
 #'   zero and the noise model otherwise; `"noise.model"` or `"clamped"`
 #'   choose.
+#' @param use.corrections Logical, `pipeline = "noise"` only: when the model
+#'   holds spectral corrections (`set.model.corrections()`) for the file's
+#'   correction group, unmix it with the group's active corrected rows in
+#'   place of the base rows. Default `TRUE`.
 #' @param ... Ignored. Used to catch deprecated arguments.
 #'
 #' @return Invisibly, the path of the unmixed FCS file written.
@@ -229,7 +235,7 @@ unmix.fcs <- function(
     verbose = TRUE,
     n.variants = NULL,
     chunk.size = NULL,
-    pipeline  = c( "joint", "legacy", "noise" ),
+    pipeline  = c( "noise", "joint", "legacy" ),
     n.passes  = 1L,
     n.af.passes            = 1L,
     cell.weight            = if (asp$cytometer == "ID7000") TRUE else FALSE,
@@ -247,6 +253,7 @@ unmix.fcs <- function(
     af.shape.bend          = TRUE,
     use.variants           = FALSE,
     noise.weights          = c( "auto", "noise.model", "clamped" ),
+    use.corrections        = TRUE,
     ...
 ) {
 
@@ -350,6 +357,12 @@ unmix.fcs <- function(
       warning( "`spectra.variants` (discrete variants) is used by pipeline = \"joint\" and \"legacy\" only; ",
                "the noise pipeline uses the model's variant terms with `use.variants = TRUE`.", call. = FALSE )
     .noise.pipeline.check( model, spectra )
+    # a file of a correction group is unmixed with the group's corrected rows
+    correction.group <- if ( isTRUE( use.corrections ) ) .correction.group.of( model, fcs.file ) else NA_character_
+    if ( !is.na( correction.group ) ) {
+      model <- .corrected.model( model, correction.group )
+      if ( verbose ) message( "Spectral corrections of group ", correction.group, " applied." )
+    }
     spectra <- model$spectra
     use.rcpp <- .noise.rcpp.available( verbose )
   }

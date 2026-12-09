@@ -101,8 +101,9 @@
 #' @param chunk.size Numeric, number of events to use per chunk of unmixing,
 #'   see `unmix.fcs()`. Default `NULL`: 250,000 events for `pipeline = "noise"`,
 #'   otherwise `2e6`.
-#' @param pipeline Character, one of `"joint"` (default), `"legacy"` or
-#'   `"noise"`; see `unmix.fcs()`. `"noise"` needs `model`.
+#' @param pipeline Character, one of `"noise"` (default), `"joint"` or
+#'   `"legacy"`; see `unmix.fcs()`. `"noise"` needs `model`; without one, a
+#'   call left on the default falls back to `"joint"` with a warning.
 #' @param n.passes Integer, default `1L`. Number of joint optimisation passes
 #'   per cell. Only used when `pipeline = "joint"`. Set higher for some
 #'   improvement in unmixing with high spillover datasets.
@@ -140,7 +141,7 @@
 #'   each file, as a character vector named by file name (`NA` for no AF), or
 #'   one unnamed profile for every cell file. Overrides the model's sample
 #'   table for those files. Default `NULL`.
-#' @param prior.lambda,af.shape.bend,use.variants,noise.weights
+#' @param prior.lambda,af.shape.bend,use.variants,noise.weights,use.corrections
 #'   `pipeline = "noise"` only; see `unmix.fcs()`.
 #' @param ... Ignored. Previously used for deprecated arguments such as
 #' `calculate.error`.
@@ -176,7 +177,7 @@ unmix.folder <- function(
     verbose = TRUE,
     n.variants = NULL,
     chunk.size = NULL,
-    pipeline  = c( "joint", "legacy", "noise" ),
+    pipeline  = c( "noise", "joint", "legacy" ),
     n.passes  = 1L,
     n.af.passes            = 1L,
     cell.weight            = if (asp$cytometer == "ID7000") TRUE else FALSE,
@@ -193,6 +194,7 @@ unmix.folder <- function(
     af.shape.bend          = TRUE,
     use.variants           = FALSE,
     noise.weights          = c( "auto", "noise.model", "clamped" ),
+    use.corrections        = TRUE,
     ...
 ) {
 
@@ -415,7 +417,8 @@ unmix.folder <- function(
     prior.lambda           = prior.lambda,
     af.shape.bend          = af.shape.bend,
     use.variants           = use.variants,
-    noise.weights          = noise.weights
+    noise.weights          = noise.weights,
+    use.corrections        = use.corrections
   )
 
   # set up parallel processing

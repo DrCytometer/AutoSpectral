@@ -16,6 +16,7 @@ run.autospectral(
   samples = NULL,
   variants = TRUE,
   af.shape.bend = TRUE,
+  correction = c("table", "all", "folder", "none"),
   use.variants = FALSE,
   prior.lambda = 1,
   stop.after = NULL,
@@ -26,6 +27,7 @@ run.autospectral(
   noise.args = list(),
   terms.args = list(),
   settle.args = list(),
+  correction.args = list(),
   unmix.args = list(),
   refit = FALSE,
   threads = NULL,
@@ -69,14 +71,21 @@ matched on their names; \code{af.assignment} is applied on top.}
 \item{variants, af.shape.bend}{Logical, learn the spectral variant terms
 and the AF shape bends (see \code{prepare.unmixing()}). Defaults \code{TRUE}.}
 
+\item{correction}{Spectral Correction groups: \code{"table"} (default) the
+sample table's \code{correction.group} column (none set: no correction);
+\code{"all"} one group of every cell sample file without one; \code{"folder"}
+one group per sample folder for files without one; \code{"none"} no
+correction. Bead files and the run's unstained samples are never in a
+group.}
+
 \item{use.variants, prior.lambda}{Unmixing settings, as in \code{unmix.fcs()}.
 Defaults \code{FALSE} and \code{1}.}
 
 \item{stop.after}{Optional stage name: end the run after that stage
 (\code{"control.file"}, \code{"samples"}, \code{"spectra"}, \code{"af.profiles"},
 \code{"spread"}, \code{"noise.model"}, \code{"variant.terms"}, \code{"settled.spread"},
-\code{"af.bend"}). For example \code{"af.bend"} prepares the model without
-unmixing.}
+\code{"af.bend"}, \code{"correction"}). For example \code{"af.bend"} prepares the
+model without correcting or unmixing.}
 
 \item{figures}{Logical, draw the steps' figures. Default \code{TRUE}.}
 
@@ -85,6 +94,10 @@ unmixing.}
 
 \item{af.args, spread.args, noise.args, terms.args, settle.args}{As in
 \code{prepare.unmixing()}.}
+
+\item{correction.args}{Named list of further arguments to
+\code{set.model.corrections()} (for example \code{max.events}, \code{smooth.updates},
+\code{fixed.fluorophores}, \code{unstained}, \code{settings}).}
 
 \item{unmix.args}{Named list of further arguments to \code{unmix.fcs()}.}
 
@@ -119,10 +132,20 @@ from the controls with \code{get.spectra.automated()}.
 \item The preparation of \code{prepare.unmixing()}: one \verb{af.profile: <name>}
 stage per unstained sample, then \code{spread}, \code{noise.model},
 \code{variant.terms}, \code{settled.spread} and \code{af.bend}.
-\item \code{unmix}: each sample file unmixed with \code{unmix.fcs( pipeline = "noise" )} into \verb{unmixed/<folder>/} of the output folder. Each file is
+\item \code{correction}: Spectral Correction (\code{set.model.corrections()}) of each
+correction group of the sample table (see \code{correction}), its tables
+and figures in \verb{spectral_correction/}. Skipped when no file has a
+group. A group whose inputs are unchanged is kept. The corrected rows
+each group's files are unmixed with can be unticked in
+\code{corrections_active.csv} (columns \code{group}, \code{fluorophore}, \code{active};
+the app's Review page writes it); a changed tick unmixes that group's
+files again.
+\item \code{unmix}: each sample file unmixed with \code{unmix.fcs( pipeline = "noise" )} into \verb{unmixed/<folder>/} of the output folder, a file of a
+correction group with its group's active corrected rows. Each file is
 recorded in \code{unmixed_files.csv} once written; a file is unmixed again
-only when its inputs (the model, its row of the sample table, the
-unmixing settings, the file itself) changed or its output is missing.
+only when its inputs (the model, its corrections, its row of the
+sample table, the unmixing settings, the file itself) changed or its
+output is missing.
 }
 
 The run stops on missing or unreadable inputs and on an error raised by a

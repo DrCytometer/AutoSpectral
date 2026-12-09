@@ -18,9 +18,13 @@
 #     noise fit found the data clamped at zero, its weights for clamped data
 #     (no AF shape bend, settled spread or variant terms with those).
 #
+# Spectral corrections: a file of a correction group the model holds
+# corrections for is unmixed with the group's active corrected rows
+# (.corrected.model(), spectral_correction.R).
+#
 # Simplifications of this version: an "auto" AF profile is not chosen
 # automatically; without an AF prior the AF-choice weights come from each
-# chunk of the file; spectral corrections held in the model are not applied.
+# chunk of the file.
 
 .NOISE.PARTS <- c( "noise.model", "spread" )
 
@@ -193,6 +197,8 @@
     paste0( "settled.spread=", sample$has.settled ),
     paste0( "af.shape.bend=", isTRUE( af.shape.bend ) && sample$has.bend ),
     paste0( "variant.terms=", isTRUE( use.variants ) && sample$has.terms ),
+    paste0( "corrections=", if ( is.null( attr( model, "correction.group" ) ) ) "none" else
+      attr( model, "correction.group" ) ),
     paste0( "spectra=", model$fingerprint$spectra ),
     sep = ";" )
 }

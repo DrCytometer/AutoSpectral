@@ -2,6 +2,43 @@
 
 ## New features
 
+- Spectral Correction, ported from Honeychrome (frozen at Honeychrome
+`979c85e`, 9 Dec 2026): `fix.my.unmix()` now corrects reference spectra from
+fully stained samples exactly as Honeychrome's Spectral Correction does, with
+its defaults: positivity boundaries and per-event noise from each control's
+spread in two terms (per unit of brightness and per unit squared), the
+hypernegative check as a weight on each event's own noise, the proportion
+check, the co-expression gate, line starts for refused pairs, the AF trend,
+the plausibility box with a tandem's parent coefficient free, the joint
+lasso cross-check, phase two's present dyes, rescue by phase one's row and
+the tandem parent-fraction row, the restricted held-out residual gate, and
+smooth updates (10 rounds on fresh halves, gates lifted from round 6). Every
+option of Honeychrome's `FixSettings` is available through `settings`
+(names with dots). Its events are unmixed by per-cell AF with each file's AF
+profile from the model. On the same projected events it gives Honeychrome's
+spillover matrix to 2e-16 and the same accepted rows and gate decisions over
+24 option settings. **Breaking:** `fix.my.unmix()` takes an
+`autospectral.model` and FCS file paths; the 1.x arguments (`flow.control`,
+`variants`, `bg.mode`, `af.spectra` and the others) are gone.
+- `set.model.corrections()`: runs Spectral Correction for each correction
+group of the model's sample table, measures the spillover spread again on
+the controls under each group's corrected spectra, and stores it in the
+model's `corrections` part (the base spectra are not changed). Groups whose
+inputs are unchanged are kept. `set.correction.active()` unticks a
+corrected row. `unmix.corrected()` corrects, then unmixes a folder.
+- `unmix.fcs()` and `unmix.folder()`: `use.corrections = TRUE` unmixes a file
+of a correction group with its group's active corrected rows; the AF
+envelopes are measured again from each profile's stored unstained events,
+the AF priors fitted again, and the noise model, settled spread, AF shape
+bends and variant terms used as learnt (as Honeychrome does).
+`UNMIXINGSETTINGS` records `corrections=<group>`.
+- `run.autospectral()`: a `correction` stage between the preparation and the
+unmixing (`correction = "table"`, the default, uses the sample table's
+correction groups; `"all"`, `"folder"`, `"none"`), with
+`correction.args`; the ticks in `corrections_active.csv` decide which
+corrected rows are used. The app's Run page sets the groups and the
+correction settings Honeychrome's page offers; the Review page shows each
+group's result and spectra and saves the ticks.
 - `learn.variant.terms()`: the `dyes` table has a new column, `var.angle`: each
 dye's spectral variation beyond detector noise as an angle in degrees,
 reported whether or not the dye keeps a term (0 when the noise model accounts
@@ -122,7 +159,7 @@ variants of the `joint` and `legacy` pipelines are unchanged.
 `autospectral.model` (`model =`): per-cell AF with the positivity-weighted
 choice and the noise-aware abundance, then `unmix.m2pg()` with the settled
 spread, the AF shape bend and, with `use.variants = TRUE`, the variant terms.
-`joint` stays the default for now. Each file is resolved as Honeychrome
+Each file is resolved as Honeychrome
 resolves its samples: cells or beads from `particle`, the model's sample table
 or the file name; its AF profile from `af.profile`, the sample table or the
 model's only profile (bead samples without AF); its AF prior from the model,
@@ -131,9 +168,8 @@ none named) stops the call, naming it. Data clamped at zero get the noise fit's
 weights for clamped data (`noise.weights = "auto"`). `unmix.folder()` enters
 the folder's files in the model's sample table (`af.assignment` names their AF
 profiles), fits their AF priors once, and returns the model. Asking for
-`pipeline = "noise"` without a model stops; when `"noise"` becomes the default,
-a call without a model will fall back to `joint` with a warning. `spectra` and
-`flow.control` are optional with a model.
+`pipeline = "noise"` without a model stops. `spectra` and `flow.control` are
+optional with a model.
 - `learn.variant.terms( extract.af = TRUE )`: the AF row of the cell
 controls is the mean AF of the noise model's unstained cell sample. When the
 model holds no AF profile extracted from that sample, it is extracted with
@@ -265,6 +301,10 @@ folders, so control files may list controls in subfolders of `control.dir`.
 
 ## Changes
 
+- `unmix.fcs()` and `unmix.folder()` now default to `pipeline = "noise"`.
+A call without `model` that leaves `pipeline` at its default falls back to
+`pipeline = "joint"` with a warning, so 1.x scripts still run; pass
+`pipeline = "joint"` to keep the 1.x unmixing without the warning.
 - `estimate.noise.model()`: `sigma0.by.class` now defaults to `TRUE`. Pass
 `sigma0.by.class = FALSE` for the 1.9.x model.
 - `get.som.codes()`: without AutoSpectralRcpp, the SOM behind
