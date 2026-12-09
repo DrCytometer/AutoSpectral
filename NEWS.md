@@ -177,26 +177,75 @@ the run's output folder instead of the working directory.
 - `unmix.fcs()` returns, invisibly, the path of the file it wrote.
 - `launch.autospectral.app()`: the AutoSpectral app (formerly the separate
 AutoSpectralHelper app) now ships with the package, as an optional front end.
-Its Control file page builds the table with `create.control.file()` (so it
-gains the channel reassignment for instruments missing a laser, CytoStellar
-and the automatic universal negatives) and marks the AF and Negative rows as
-unstained. A new Samples page sets each sample file's AF profile, cells or
-beads, and correction group, offering the AF profiles a run with the control
-file will extract or those of a saved model, and saves the list as a CSV for
-`run.autospectral( samples = )` and into the model for `unmix.folder()`. It
-suggests AF profiles from scatter (`suggest.af.profiles()`), takes unstained
-samples outside the control file on both pages (saved as
-`unstained_samples.csv`), finds FCS files in subfolders, keeps load and
-suggestion warnings in a collapsible Notes and warnings panel, and its tables
-can be made taller or shorter. The cytometer is chosen once, at the top. A
-Run page starts `run.autospectral()` in a separate R process that keeps going
-when the app is closed (on macOS the computer is kept from idle sleep), follows
-its stages, files and log, and stops or resumes it; each run folder gets
-`run_autospectral.R`, the same call as a script, and recent runs are listed. A
-Review page shows any run folder's stages, control file issues, samples,
-unmixed files, model and figures, and draws biaxials of an unmixed file on
-request from a subsample of a chosen size. The app needs shiny, DT, shinyFiles,
-shinyjs and callr, which are suggested, not installed.
+The cytometer is chosen once, at the top. The app stops a few seconds after
+its last browser tab is closed (a reload does not stop it); runs started from
+it carry on.
+  - Control file page: builds the table with `create.control.file()` (so it
+  gains the channel reassignment for instruments missing a laser, CytoStellar,
+  the automatic universal negatives and the unstained and cells/beads
+  detection) from the FCS files in the chosen folder and its subfolders, or
+  opens a saved control file and finds the folder holding its controls. The
+  mode (Automated or Legacy gating) is a drop-down. AF and negative rows are
+  marked as unstained.
+  - Samples page: each sample file's AF profile, cells or beads, and
+  correction group, offering the AF profiles a run with the control file will
+  extract or those of a saved model; saved as a CSV for
+  `run.autospectral( samples = )` and into the model for `unmix.folder()`. No
+  profile is assigned when files are loaded. "Suggest AF profiles from
+  scatter" (`suggest.af.profiles()`) fills the selected cell files, or all of
+  them, replacing any profile already chosen, and Undo puts back the profiles
+  it replaced. Adding a folder registers the files named as unstained as
+  additional unstained samples (a file that scatters as beads is set to beads
+  instead).
+  - Both pages take unstained samples outside the control file, as files or
+  whole folders (saved as `unstained_samples.csv`), keep load and suggestion
+  warnings in a collapsible Notes and warnings panel, and have tables that can
+  be made taller or shorter.
+  - Run page: starts `run.autospectral()` in a separate R process that keeps
+  going when the app is closed (on macOS the computer is kept from idle
+  sleep), in a new folder `AutoSpectral_run_<date>_<time>` made at Start (the
+  name and parent folder can be changed; a non-empty folder is not reused).
+  It follows the run's stages, files and log, and stops or resumes it; each
+  run folder gets `run_autospectral.R`, the same call as a script, and recent
+  runs are listed. "Learn spectral variant terms" and "Use the variant terms
+  when unmixing" are both ticked by default; unticking Learn unticks and
+  disables Use.
+  - Review page: any run folder's stages, control file issues, samples and
+  unmixed files; a Spectral QC table and plot (each spectrum's cosine
+  similarity to the cytometer's library spectrum, PASS/WARNING/FAIL as in
+  `spectral.reference.plot()`, with its peak detector against the control
+  file's channel); the spillover spread heatmap, drawn from the run's
+  `spillover_spread.rds`; the variant terms (a table per dye and, per
+  fluorophore, its spectrum with the detector noise SD and the learnt term's
+  SD at the dye's brightness, as in Honeychrome); an interactive biaxial (file
+  and channels chosen on the page, a logicle scale per channel, and dragging
+  an axis changes its scale: near zero the width of the linear region, further
+  out the top of the scale); the run's figures and the model summary.
+  - The app keeps where it was left (cytometer, control folder, file and
+  table, sample folders and table, additional unstained samples, run folder)
+  in `autospectral_app_state.rds` in its start folder and restores it when
+  opened there again; "Start afresh" at the top forgets it.
+  - The app needs shiny, DT, shinyFiles, shinyjs and callr, which are
+  suggested, not installed.
+- `create.control.file()` finds unstained controls and cells or beads as
+Honeychrome does. Unstained: "unstained" anywhere in the file's path, or
+"Unst" / "Unstain" as a word of its own in the tube name ("Unstim" does not
+count). Cells or beads: from the file name ("bead" and not "cells", or
+"cells" and not "bead"), else from forward and side scatter: the log10 area
+of the tightest ellipse holding a quarter of the events on log scatter, beads
+below -2.9 (and more than 0.4 below the broadest unstained cell sample). A
+type found from scatter is reported. `match.fluorophores()` and
+`match.markers()` use the same unstained rule.
+- Control-file rows named "negative" in any capitalisation (and "Negative
+beads") are treated as negatives by the spread, variant and noise-model
+steps, the unstained plan and the control-file check; before, a lowercase
+"negative" was taken for a dye (with a warning) and its bead negative was
+missed by the noise model.
+- The spillover spread heatmap (`get.spillover.spread()`,
+`get.spectral.variants()`) was drawn all grey: the matrix's NA diagonal made
+every row's length, and so the whole normalised matrix, NA. Rows are now
+scaled over their off-diagonal entries; the diagonal stays blank. The
+normalised CSV written beside it is fixed the same way.
 - `run.autospectral()` and `prepare.unmixing()` hold `run.lock` in their
 output folder while they run: a second run in the same folder stops at once,
 and a lock left by a process that has ended is replaced.
