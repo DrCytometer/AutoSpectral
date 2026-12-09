@@ -287,7 +287,7 @@ get.spillover.spread <- function(
   }
 
   # reconcile fluorophores
-  fluor.to.match <- table.fluors[ !grepl( "Negative|^AF$", table.fluors ) ]
+  fluor.to.match <- table.fluors[ !grepl( "^AF$|negative", table.fluors, ignore.case = TRUE ) ]
   if ( !all( fluor.to.match %in% fluorophores ) ) {
     matching.fluors <- fluor.to.match %in% fluorophores
     if ( !any( matching.fluors ) )
@@ -568,7 +568,7 @@ get.spillover.spread <- function(
     spillover.spread.intercept[
       !is.na( spillover.spread.intercept ) & spillover.spread.intercept < 0 ] <- 0
     # use the unit-normalized spillover spread for visualization
-    ssm <- l2.normalize.spectra( spillover.spread )
+    ssm <- .spread.display.matrix( spillover.spread )
     # save the data as CSV; asp from get.autospectral.param( figures = FALSE )
     # carries no folder, so fall back to the standard name
     if ( is.null( asp$figure.similarity.heatmap.dir ) )
@@ -613,4 +613,17 @@ get.spillover.spread <- function(
 
   list( spillover.spread = spillover.spread,
         spillover.spread.intercept = spillover.spread.intercept )
+}
+
+
+# The spillover spread matrix as drawn: each row scaled to unit length over
+# its off-diagonal entries (an NA diagonal would otherwise make every row's
+# length NA), the diagonal and other missing entries left NA.
+.spread.display.matrix <- function( spillover.spread ) {
+  m <- as.matrix( spillover.spread )
+  filled <- m
+  filled[ is.na( filled ) ] <- 0
+  out <- l2.normalize.spectra( filled )
+  out[ is.na( m ) ] <- NA_real_
+  out
 }

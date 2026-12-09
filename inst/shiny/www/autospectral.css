@@ -18,6 +18,9 @@ body { font-family: 'DM Sans', sans-serif; font-size: 13.5px;
 .as-banner-cytometer .selectize-input input, .as-banner-cytometer .selectize-input .item { color: #d4e6f1 !important; }
 .as-banner-cytometer .selectize-dropdown { background: #162130 !important; color: #d4e6f1 !important; }
 .as-banner-cytometer .selectize-dropdown .option.active { background: #00b4d8 !important; color: #fff !important; }
+.as-banner-reset { margin-left: 16px; }
+.as-banner-reset .btn { background: #162130; color: #d4e6f1; border: 1px solid #253d52; font-size: 12px; }
+.as-banner-reset .btn:hover { background: #253d52; color: #fff; }
 
 /* Page tabs */
 .nav-tabs { background: #0f1923; border-bottom: 3px solid #00b4d8; padding: 0 24px; }
@@ -34,7 +37,7 @@ body { font-family: 'DM Sans', sans-serif; font-size: 13.5px;
   color: #c8d8e4; padding: 24px 20px; display: flex; flex-direction: column;
   gap: 0; border-right: 1px solid #1e2d3d; }
 .as-sidebar .as-section-label { font-family: 'DM Mono', monospace; font-size: 9.5px;
-  letter-spacing: 0.14em; text-transform: uppercase; color: #4a6278; margin: 22px 0 8px; }
+  letter-spacing: 0.14em; text-transform: uppercase; color: #a9c1d4; margin: 22px 0 8px; }
 .as-sidebar .as-section-label:first-child { margin-top: 0; }
 .as-sidebar label { color: #8aa8bf !important; font-size: 12px !important;
   font-weight: 500 !important; margin-bottom: 4px !important; }
@@ -49,7 +52,7 @@ body { font-family: 'DM Sans', sans-serif; font-size: 13.5px;
 .as-sidebar .radio label { color: #c8d8e4 !important; }
 
 .as-hint { font-size: 10.5px; color: #4a6278; margin-top: 2px; line-height: 1.4; }
-.as-sidebar .as-hint { color: #7a92a8; margin-top: 6px; }
+.as-sidebar .as-hint { color: #a9c1d4; margin-top: 6px; }
 .as-optional { font-weight: 400; color: #9ab8c8; }
 
 .dir-display { font-family: 'DM Mono', monospace; font-size: 10.5px; color: #4a8fa8;
@@ -212,3 +215,17 @@ details.as-advanced > summary { cursor: pointer; font-family: 'DM Mono', monospa
 .as-gallery img { width: 300px; border: 1px solid #dde3ea; border-radius: 6px; background: #fff; }
 .as-gallery figcaption { font-family: 'DM Mono', monospace; font-size: 10.5px; color: #7a92a8; margin-top: 4px;
   word-break: break-all; }
+
+/* Review page: interactive biaxial */
+.as-biaxial-controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+.as-biaxial-controls .form-group { margin-bottom: 8px; }
+.as-biaxial canvas { display: block; max-width: 100%; height: auto; border: 1px solid #e3e9ef; border-radius: 6px; user-select: none; }
+
+/* Safari draws AutoFill buttons (contacts, passwords) inside text inputs,
+   including the small search input inside each drop-down; none applies here */
+input::-webkit-contacts-auto-fill-button,
+input::-webkit-credentials-auto-fill-button,
+input::-webkit-strong-password-auto-fill-button {
+  visibility: hidden; display: none !important; pointer-events: none; width: 0; height: 0; margin: 0;
+}
+
