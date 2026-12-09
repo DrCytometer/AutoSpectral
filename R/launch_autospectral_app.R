@@ -19,10 +19,24 @@
 #'   those held by a saved model (`prepare.unmixing()`). Saves the table as a
 #'   CSV for `run.autospectral( samples = )` and, when a model was opened,
 #'   into the model's per-sample table (`set.model.samples()`), where
-#'   `unmix.folder()` reads it.
+#'   `unmix.folder()` reads it. AF profiles can be suggested from each
+#'   file's forward and side scatter (`suggest.af.profiles()`).
+#' - **Run**: starts `run.autospectral()` with those settings in a separate R
+#'   process that keeps going when the app is closed, follows its stages,
+#'   unmixed files and log, and stops or resumes it. The run folder gets
+#'   `run_autospectral.R`, a script making the same call without the app.
+#' - **Review**: any run folder's stages, control file issues, sample table,
+#'   unmixed files, model and figures, and biaxial plots of an unmixed file
+#'   drawn on request from a random subsample of a chosen size.
 #'
-#' The app needs the packages shiny, DT, shinyFiles and shinyjs. AutoSpectral
-#' suggests them but does not install them, and the app installs nothing: if
+#' The Control file and Samples pages find FCS files in subfolders, take
+#' unstained samples outside the control file (each giving an AF profile; saved as
+#' `unstained_samples.csv` for `run.autospectral( unstained.samples = )`),
+#' and keep the warnings of loading files and of suggestions in a Notes and
+#' warnings panel. The cytometer is chosen at the top of the app.
+#'
+#' The app needs the packages shiny, DT, shinyFiles, shinyjs and callr.
+#' AutoSpectral suggests them but does not install them, and the app installs nothing: if
 #' any is missing the call stops and names them.
 #'
 #' @param dir Character, the folder the app starts in. It is the first place
@@ -42,7 +56,7 @@
 
 launch.autospectral.app <- function( dir = getwd(), launch.browser = TRUE, port = NULL ) {
 
-  needed <- c( "shiny", "DT", "shinyFiles", "shinyjs" )
+  needed <- c( "shiny", "DT", "shinyFiles", "shinyjs", "callr" )
   missing <- needed[ !vapply( needed, requireNamespace, logical( 1 ), quietly = TRUE ) ]
   if ( length( missing ) )
     stop( "The AutoSpectral app needs these packages: ", paste( missing, collapse = ", " ),

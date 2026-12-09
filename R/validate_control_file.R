@@ -57,7 +57,7 @@ validate.control.file <- function(
     return( do.call( rbind, issues ) )
   }
 
-  fcs.files <- list.files( control.dir, pattern = "\\.fcs$", ignore.case = TRUE )
+  fcs.files <- list.files( control.dir, pattern = "\\.fcs$", ignore.case = TRUE, recursive = TRUE )
   if ( length( fcs.files ) < 1 ) {
     issues[[ length( issues ) + 1 ]] <-
       .new_issue("error", "no_fcs_files",
@@ -378,6 +378,7 @@ validate.control.file <- function(
                              function( i ) h[[ paste0( "$P", i, "N" ) ]],
                              character( 1 ) ),
         cytometer = h[ "$CYT" ],
+        serial = unname( h[ "$CYTSN" ] ),
         events = as.integer( h[ "$TOT" ] ),
         error = NULL
       )
@@ -466,7 +467,8 @@ validate.control.file <- function(
   # Users (particularly on the ID7000) sometimes run controls and samples at
   # different voltages/gains. AutoSpectral cannot currently correct for this,
   # so we warn (but do not stop) when any spectral channel differs between
-  # single-stained controls. Channels are matched by name, not position.
+  # single-stained controls by more than asp$voltage.tolerance. Smaller
+  # differences are daily QC drift. Channels are matched by name, not position.
   non.spec.regex   <- paste0( asp$non.spectral.channel, collapse = "|" )
   spectral.channel <- ref.params[ !grepl( non.spec.regex, ref.params ) ]
 
@@ -486,9 +488,15 @@ validate.control.file <- function(
         "warning", "voltage_mismatch",
         filename = unique( voltage.mismatches$file ),
         message  = paste0(
-          "Detector voltage/gain settings differ between single-stained ",
+          "Detector voltage/gain settings differ by more than ",
+          100 * .voltage.tolerance( asp ), "% between single-stained ",
           "controls for channel(s): ",
-          paste( unique( voltage.mismatches$channel ), collapse = ", " ), "."
+          paste( unique( voltage.mismatches$channel ), collapse = ", " ),
+          if ( any( !is.na( voltage.mismatches$percent.change ) ) )
+            sprintf( " (largest change %+.1f%%)", voltage.mismatches$percent.change[
+              which.max( abs( voltage.mismatches$percent.change ) ) ] )
+          else "",
+          "."
         )
       )
   }
@@ -505,6 +513,19 @@ validate.control.file <- function(
     issues[[ length( issues ) + 1 ]] <-
       .new_issue( "warning", "cytometer_mismatch",
                   message = "Cytometer name does not match asp$cytometer" )
+  }
+
+  serials <- unique( stats::na.omit( vapply( valid, function( v ) {
+    if ( is.null( v$serial ) ) NA_character_ else as.character( v$serial )
+  }, character( 1 ) ) ) )
+
+  if ( length( serials ) > 1 ) {
+    issues[[ length( issues ) + 1 ]] <-
+      .new_issue( "warning", "multiple_cytometer_serials",
+                  message = paste0(
+                    "Single-stained controls were acquired on different ",
+                    "instruments (serial numbers ",
+                    paste( serials, collapse = ", " ), ")." ) )
   }
 
   ## ---------- channel vs parameters ----------

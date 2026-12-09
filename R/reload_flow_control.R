@@ -49,14 +49,12 @@ reload.flow.control <- function(
   spectral.channel <- .derive.spectral.channels( first.fcs, asp )
   spectral.channel.n <- length( spectral.channel )
 
-  # record and store voltages/gain for checks during unmixing
+  # record and store voltages/gain (median across controls) and the
+  # instrument identity for checks during unmixing
   header <- readFCSheader( file.path( control.dir, control.table$filename[ 1 ] ) )[[ 1 ]]
 
-  # determine which keyword suffix applies for this cytometer
-  voltage.suffix <- .spectral.voltage.suffix( asp, header )
-
   spectral.voltages <- tryCatch(
-    .extract.spectral.voltages( header, spectral.channel, voltage.suffix ),
+    .median.control.voltages( control.dir, control.table$filename, spectral.channel, asp ),
     error = function( e ) {
       warning( "Failed to extract spectral voltages/gains: ", e$message,
                call. = FALSE )
@@ -71,7 +69,8 @@ reload.flow.control <- function(
 
   if ( nrow( voltage.mismatches ) > 0 ) {
     warning( sprintf(
-      "Detector voltage/gain settings differ between single-stained controls for channel(s): %s. Unmixing may be inaccurate.",
+      "Detector voltage/gain settings differ by more than %g%% between single-stained controls for channel(s): %s. Unmixing may be inaccurate.",
+      100 * .voltage.tolerance( asp ),
       paste( unique( voltage.mismatches$channel ), collapse = ", " )
     ), call. = FALSE )
   }
@@ -127,6 +126,8 @@ reload.flow.control <- function(
     expr.data.min = asp$expr.data.min,
     spectral.channel = spectral.channel,
     voltages = spectral.voltages,
+    cytometer.model = unname( header[ "$CYT" ] ),
+    cytometer.serial = unname( header[ "$CYTSN" ] ),
     sample = control.table$sample,
     scatter.and.channel.label = flow.scatter.and.channel.label,
     scatter.and.channel.spectral = flow.scatter.and.channel.spectral,

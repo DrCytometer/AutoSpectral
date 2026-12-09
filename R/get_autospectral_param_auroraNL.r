@@ -18,6 +18,11 @@ get.autospectral.param.auroraNL <- function( autosp.param )
   autosp.param$cytometer <- "Aurora"
   autosp.param$cytometer.version <- "NL"
 
+  # Daily QC rescales Cytek detector gains by a few percent to hold signal
+  # constant, so gain differences up to 10% are treated as QC drift rather
+  # than a settings change when checking controls against samples.
+  autosp.param$voltage.tolerance <- 0.10
+
   autosp.param$scatter.data.min.x <- 0
 
   autosp.param$scatter.data.max.x <- 4194304
