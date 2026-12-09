@@ -147,15 +147,12 @@ define.flow.control <- function(
   spectral.channel <- .derive.spectral.channels( first.fcs, asp )
   spectral.channel.n <- length( spectral.channel )
 
-  ## record and store voltages/gain for checks during unmixing
-  # read header from the first file
+  ## record and store voltages/gain (median across controls) and the
+  ## instrument identity for checks during unmixing
   header <- readFCSheader( file.path( control.dir, control.table$filename[ 1 ] ) )[[ 1 ]]
 
-  # determine which keyword suffix applies for this cytometer
-  voltage.suffix <- .spectral.voltage.suffix( asp, header )
-
   spectral.voltages <- tryCatch(
-    .extract.spectral.voltages( header, spectral.channel, voltage.suffix ),
+    .median.control.voltages( control.dir, control.table$filename, spectral.channel, asp ),
     error = function( e ) {
       warning( "Failed to extract spectral voltages/gains: ", e$message,
                call. = FALSE )
@@ -607,6 +604,8 @@ define.flow.control <- function(
     spectral.channel = spectral.channel,
     spectral.channel.n = spectral.channel.n,
     voltages = spectral.voltages,
+    cytometer.model = unname( header[ "$CYT" ] ),
+    cytometer.serial = unname( header[ "$CYTSN" ] ),
     sample = control.table$sample,
     scatter.and.channel = flow.scatter.and.channel,
     scatter.and.channel.label = flow.scatter.and.channel.label,
