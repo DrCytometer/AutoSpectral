@@ -52,7 +52,9 @@ estimate.noise.model(
   seed = asp$bird.seed,
   parallel = TRUE,
   threads = NULL,
-  verbose = TRUE
+  verbose = TRUE,
+  return.groups = FALSE,
+  extra.groups = NULL
 )
 }
 \arguments{
@@ -147,6 +149,14 @@ the variances without AF under other spectra. Default \code{5000}.}
 \code{NULL}.}
 
 \item{verbose}{Logical. Default \code{TRUE}.}
+
+\item{return.groups}{Logical, default \code{FALSE}. Used by
+\code{estimate.noise.model.multi()}: return this folder's fit and calibration
+groups (and its bead negatives) instead of fitting a model.}
+
+\item{extra.groups}{\code{NULL} (default), or the groups of other particle
+folders, built by \code{estimate.noise.model.multi()}, to fit jointly with this
+folder's. Leave \code{NULL} when calling directly.}
 }
 \value{
 A list. For \code{unmix.gls()} and \code{unmix.af.gls()}:

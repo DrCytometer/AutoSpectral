@@ -216,14 +216,8 @@
 # `af.assignment` sets AF profiles. Stops when a cell file is left "auto".
 .noise.folder.samples <- function( model, files, af.assignment = NULL ) {
 
-  table <- define.sample.table( files, model )
   s <- model$samples
-  if ( !is.null( s ) ) {
-    hit <- match( basename( files ), basename( s$file ) )
-    known <- !is.na( hit )
-    cols <- c( "particle", "af.profile", "correction.group" )
-    table[ known, cols ] <- s[ hit[ known ], cols ]
-  }
+  table <- .merge.sample.rows( define.sample.table( files, model ), s )
 
   if ( !is.null( af.assignment ) ) {
     af.assignment <- vapply( af.assignment, as.character, character( 1 ) )

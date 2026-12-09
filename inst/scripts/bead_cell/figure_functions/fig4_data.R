@@ -218,61 +218,96 @@ fluor.mean.angle <- function( d, carry = character( 0 ) ) {
 
 #' Noise-corrected spectral variation of every particle type, per cytometer
 #'
-#' For each cytometer and particle type: the detector noise model fitted to
-#' that particle type's own controls (estimate.noise.model(), the stored
-#' spectra and spectral variants of the results file), then
-#' learn.variant.terms() on the same controls. var.angle is each dye's
-#' spectral variation beyond detector noise, in degrees (see
-#' ?learn.variant.terms). Each cytometer x particle result is cached as
-#' <cache.dir>/variant_terms_<cytometer>_<particle>.rds; delete it (or
-#' refit = TRUE) after re-running the bead-cell analysis.
+#' For each cytometer: one detector noise model fitted jointly to every
+#' particle type's controls (estimate.noise.model.multi(), the stored spectra
+#' and spectral variants of the results file): kappa shared (particle types in
+#' `kappa.exclude` kept out of it), sigma0 per particle type, with the
+#' estimator options in `noise.options`. Then, per particle type,
+#' learn.variant.terms() on its controls with that particle's view of the
+#' model (noise.model.for.particle()). var.angle is each dye's spectral
+#' variation beyond detector noise, in degrees (see ?learn.variant.terms).
+#' Cached as <cache.dir>/noise_model_joint_<cytometer>.rds and
+#' <cache.dir>/variant_terms_joint_<cytometer>_<particle>.rds; delete them (or
+#' refit = TRUE) after re-running the bead-cell analysis. Cytometers in
+#' `exclude.cytometers` are left out (the Xenith: its noise is not described
+#' by this model form).
 #'
 #' v1 simplifications: learn.variant.terms() reads the whole control files
 #' (saturated events dropped), not the scatter gates used for extraction;
-#' the noise model applies its own scatter-core selection.
+#' the noise model applies its own scatter-core selection; the noise model's
+#' held-out calibration (stored with each particle's result as
+#' $noise.calibration) covers every particle type together.
 #'
 #' @param particle.dirs Named list (cytometers) of named character vectors
 #'   (particle type = folder of that particle's controls and
 #'   fcs_control_file.csv, as passed to run.bead.cell.comparison()).
+#' @param reference Particle type with the unstained cells. Default "Cells".
+#' @param kappa.exclude Particle types kept out of the kappa fit. Default "BD".
+#' @param noise.options Named list of estimate.noise.model() options, used for
+#'   every folder.
+#' @param exclude.cytometers Cytometers left out. Default "Xenith".
 #' @param zero.rule "floor": a var.angle of 0 (no variation beyond noise) is
 #'   set to half the smallest positive value of that cytometer x particle,
 #'   flagged in Var.floored; "drop": removed.
 #' @return list( table = long data.frame(Cytometer, Particle, Fluorophore,
 #'   Var.angle, Var.floored, Rho.q99, Term, Shapes, Events, Reason),
 #'   learnt = named list "<cytometer>|<particle>" of learn.variant.terms()
-#'   results, each with the spectra it was learnt with in $spectra )
+#'   results, each with the spectra it was learnt with in $spectra,
+#'   noise = named list (cytometers) of the joint noise models )
 load.noise.corrected.variability <- function(
     results.dir, cytometers, particle.dirs, particles = NULL, exclude.fluorophores = NULL,
     cache.dir, control.filename = "fcs_control_file.csv", max.events = 40000L, seed = 0L,
-    zero.rule = c( "floor", "drop" ), refit = FALSE, verbose = TRUE
+    zero.rule = c( "floor", "drop" ), refit = FALSE, verbose = TRUE,
+    reference = "Cells", kappa.exclude = "BD",
+    noise.options = list( bead.af.rows = 3L, laser.split = TRUE, per.control.quadratic = TRUE ),
+    exclude.cytometers = "Xenith"
 ) {
   zero.rule <- match.arg( zero.rule )
   if ( !dir.exists( cache.dir ) ) dir.create( cache.dir, recursive = TRUE )
   learnt <- list()
-  tab <- do.call( rbind, lapply( names( cytometers ), function( cy ) {
+  noise.models <- list()
+  tab <- do.call( rbind, lapply( setdiff( names( cytometers ), exclude.cytometers ), function( cy ) {
     res <- read.bead.cell.results( results.dir, cytometers[[ cy ]]$results )
     asp <- get.autospectral.param( cytometer = cytometers[[ cy ]]$asp )
+    all.pts <- intersect( names( res$Extraction ), names( particle.dirs[[ cy ]] ) )
+    if ( !reference %in% all.pts ) stop( "No '", reference, "' folder or results for ", cy, call. = FALSE )
     pts <- names( res$Extraction )
     if ( !is.null( particles ) ) pts <- intersect( particles, pts )
+    spectra.of <- function( p ) {
+      sp <- res$Extraction[[ p ]]$spectra
+      sp[ rownames( sp ) != "AF", , drop = FALSE ]
+    }
+    parts <- lapply( stats::setNames( all.pts, all.pts ), function( p ) list(
+      control.dir = particle.dirs[[ cy ]][[ p ]],
+      control.def.file = file.path( particle.dirs[[ cy ]][[ p ]], control.filename ),
+      spectra = spectra.of( p ), spectral.variants = res$Extraction[[ p ]]$variants ) )
+
+    nm.cache <- file.path( cache.dir, paste0( "noise_model_joint_", cy, ".rds" ) )
+    nm <- if ( !refit && file.exists( nm.cache ) ) readRDS( nm.cache ) else {
+      if ( verbose ) message( "Joint noise model: ", cy, " (", paste( all.pts, collapse = ", " ), ")" )
+      out <- do.call( estimate.noise.model.multi, c( list( particles = parts, asp = asp, reference = reference,
+        kappa.exclude = intersect( kappa.exclude, all.pts ), save = FALSE, verbose = verbose ), noise.options ) )
+      saveRDS( out, nm.cache )
+      out
+    }
+    noise.models[[ cy ]] <<- nm
+
     do.call( rbind, lapply( pts, function( p ) {
-      p.dir <- particle.dirs[[ cy ]][[ p ]]
-      if ( is.null( p.dir ) ) stop( "No folder in particle.dirs for ", cy, " / ", p, call. = FALSE )
-      cache <- file.path( cache.dir, paste0( "variant_terms_", cy, "_", p, ".rds" ) )
+      if ( is.null( particle.dirs[[ cy ]][[ p ]] ) )
+        stop( "No folder in particle.dirs for ", cy, " / ", p, call. = FALSE )
+      cache <- file.path( cache.dir, paste0( "variant_terms_joint_", cy, "_", p, ".rds" ) )
       if ( !refit && file.exists( cache ) ) {
         vt <- readRDS( cache )
       } else {
-        if ( verbose ) message( "Noise model and variant terms: ", cy, " / ", p )
-        ex <- res$Extraction[[ p ]]
-        spectra <- ex$spectra[ rownames( ex$spectra ) != "AF", , drop = FALSE ]
-        ctrl <- file.path( p.dir, control.filename )
-        noise <- estimate.noise.model( control.dir = p.dir, control.def.file = ctrl, asp = asp,
-                                       spectra = spectra, spectral.variants = ex$variants,
-                                       save = FALSE, verbose = verbose )
-        model <- autospectral.model( spectra, asp = asp, noise.model = noise )
-        vt <- learn.variant.terms( model, control.dir = p.dir, control.def.file = ctrl, asp = asp,
+        if ( verbose ) message( "Variant terms: ", cy, " / ", p )
+        spectra <- parts[[ p ]]$spectra
+        model <- autospectral.model( spectra, asp = asp,
+                                     noise.model = noise.model.for.particle( nm, p, spectra ) )
+        vt <- learn.variant.terms( model, control.dir = parts[[ p ]]$control.dir,
+                                   control.def.file = parts[[ p ]]$control.def.file, asp = asp,
                                    max.events = max.events, seed = seed, verbose = verbose )
         vt$spectra <- spectra
-        vt$noise.calibration <- noise$calibration
+        vt$noise.calibration <- nm$calibration
         saveRDS( vt, cache )
       }
       learnt[[ paste( cy, p, sep = "|" ) ]] <<- vt
@@ -289,7 +324,7 @@ load.noise.corrected.variability <- function(
                   stringsAsFactors = FALSE, row.names = NULL )
     } ) )
   } ) )
-  list( table = tab, learnt = learnt )
+  list( table = tab, learnt = learnt, noise = noise.models )
 }
 
 #' Does the bead-cell difference lie along the learnt directions of variation?

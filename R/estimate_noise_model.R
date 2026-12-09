@@ -145,6 +145,12 @@
 #' @param parallel,threads Threading of the variant SOMs. Defaults `TRUE`,
 #'   `NULL`.
 #' @param verbose Logical. Default `TRUE`.
+#' @param return.groups Logical, default `FALSE`. Used by
+#'   `estimate.noise.model.multi()`: return this folder's fit and calibration
+#'   groups (and its bead negatives) instead of fitting a model.
+#' @param extra.groups `NULL` (default), or the groups of other particle
+#'   folders, built by `estimate.noise.model.multi()`, to fit jointly with this
+#'   folder's. Leave `NULL` when calling directly.
 #'
 #' @return A list. For `unmix.gls()` and `unmix.af.gls()`:
 #' \describe{
@@ -225,7 +231,9 @@ estimate.noise.model <- function(
     seed                  = asp$bird.seed,
     parallel              = TRUE,
     threads               = NULL,
-    verbose               = TRUE
+    verbose               = TRUE,
+    return.groups         = FALSE,
+    extra.groups          = NULL
 ) {
 
   selection       <- match.arg( selection )
@@ -238,7 +246,8 @@ estimate.noise.model <- function(
     n.bins = n.bins, min.bin.events = min.bin.events, fit.quadratic = fit.quadratic,
     n.irls = n.irls, n.restandardise = n.restandardise, floor.frac = floor.frac,
     bound.sds = bound.sds, per.control.quadratic = per.control.quadratic,
-    sigma0.by.class = sigma0.by.class, sigma0.fallback = sigma0.fallback )
+    sigma0.by.class = sigma0.by.class, sigma0.fallback = sigma0.fallback,
+    sigma0.classes = extra.groups$sigma0.classes, kappa.exclude = extra.groups$kappa.exclude )
 
   if ( is.null( output.dir ) ) output.dir <- asp$variant.dir
   if ( save && !dir.exists( output.dir ) ) dir.create( output.dir, recursive = TRUE )
@@ -673,13 +682,31 @@ estimate.noise.model <- function(
     if ( is.null( sources[[ a.name ]] ) ) sources[[ a.name ]] <- a.name
   }
 
+  # groups of other particle folders (estimate.noise.model.multi())
+  if ( return.groups )
+    return( list( fit.groups = fit.groups, cal.groups = cal.groups, bead.test = bead.test,
+                  negatives = lapply( anchors, `[[`, "fl" ), sources = sources, notes = notes,
+                  detectors = detectors, beads.only = beads.only ) )
+  if ( !is.null( extra.groups ) ) {
+    if ( beads.only )
+      stop( "`extra.groups` needs a reference folder with unstained cells.", call. = FALSE )
+    if ( !identical( extra.groups$detectors, detectors ) )
+      stop( "`extra.groups` were built on other detectors than `spectra`.", call. = FALSE )
+    fit.groups <- c( fit.groups, extra.groups$fit.groups )
+    cal.groups <- c( cal.groups, extra.groups$cal.groups )
+    bead.test  <- c( bead.test, extra.groups$bead.test )
+    sources    <- c( sources, extra.groups$sources )
+    notes      <- c( notes, extra.groups$notes )
+  }
+
   # ---------------------------------------------------------------------------
   # Clamped data
   # ---------------------------------------------------------------------------
 
   clamp <- list( clamped = FALSE, share = NULL )
   if ( clamp.mode == "auto" ) {
-    clamp <- .negatives.clamped( c( if ( !beads.only ) list( u.fl ), lapply( anchors, `[[`, "fl" ) ) )
+    clamp <- .negatives.clamped( c( if ( !beads.only ) list( u.fl ), lapply( anchors, `[[`, "fl" ),
+                                    extra.groups$negatives ) )
     if ( clamp$clamped )
       note( paste0( "Clamped data: the negatives have no values at or below zero on any detector, so ",
                     "their noise is truncated at zero. Use `clamped.weights$noise.model` (",
