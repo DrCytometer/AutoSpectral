@@ -12,6 +12,9 @@ learn.variant.terms(
   max.events = .TERMS.MAX.EVENTS,
   seed = 0L,
   extract.af = TRUE,
+  gating = "automated",
+  singlet.quantiles = .GATING.SINGLET.QUANTILES,
+  remove.doublets = TRUE,
   verbose = TRUE
 )
 }
@@ -27,7 +30,7 @@ fluorophore's control, its control type and universal negative.}
 \item{asp}{The AutoSpectral parameter list (\code{asp$expr.data.max}).}
 
 \item{max.events}{Integer, most events read per control, negative and
-unstained sample (unsaturated, a random subsample of the whole file).
+unstained sample (unsaturated, a random subsample of the gated events).
 Default \code{40000}.}
 
 \item{seed}{Integer, seed of the event order. Default \code{0}.}
@@ -39,6 +42,17 @@ extract it with \code{get.af.spectra()} from \code{control.dir} (\code{TRUE}, th
 default); otherwise the model's only AF profile is used, and with
 several profiles the terms are learnt without an AF row.}
 
+\item{gating}{Which events of each control, negative and unstained file
+are read: \code{"automated"} (default), the cleaning \code{get.spectra.automated()}
+applies to the controls (scatter maxima and, with \code{remove.doublets}, the
+Area/Height singlet gate); a \code{flow.control} from \code{define.flow.control()},
+the events inside each control's scatter gate; or \code{"none"}, every event.
+Use the gating the spectra were isolated with.}
+
+\item{singlet.quantiles, remove.doublets}{The singlet gate of
+\code{gating = "automated"}, as in \code{get.spectra.automated()}. Defaults
+\code{c( 0.85, 0.975 )} and \code{TRUE}.}
+
 \item{verbose}{Logical. Default \code{TRUE}.}
 }
 \value{
@@ -46,7 +60,8 @@ A list of class \code{autospectral.variant.terms}: \code{dyes} (data
 frame per fluorophore: \code{fluorophore}, \code{file}, \code{particle}, \code{events},
 \code{shapes}, \code{dye.q99}, \code{rho.q99}, \code{var.angle}, \code{term}, \code{reason}), \code{terms} (named by
 fluorophore: \code{shapes} (L x detectors), \code{var}, \code{threshold}, \code{ramp}),
-\code{shared.removed}, \code{inputs}, \code{controls.fingerprint} and \code{extracted}
+\code{shared.removed}, \code{gating} (a description of the event gating), \code{inputs},
+\code{controls.fingerprint} and \code{extracted}
 (the AF profile extracted on the way, named, to be added to the
 model), with a \code{built.from} record.
 }

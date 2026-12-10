@@ -6,9 +6,11 @@
 # refit_spread, variance_terms).
 #
 # Simplifications of this version:
-#   * Each control is read whole (unsaturated events), as get.spillover.spread()
-#     reads it; Honeychrome reads the events inside the base gate (Singlets,
-#     else Cells).
+#   * Each control is read in the gating the spectra were isolated with
+#     (`gating`: the cleaning of get.spectra.automated() or a
+#     define.flow.control() flow.control), as get.spillover.spread() reads
+#     it; Honeychrome reads the events inside its base gate (Singlets, else
+#     Cells).
 #   * Events are picked with R's random number generator, so the events read
 #     from each control are not the ones Honeychrome reads.
 #   * A cell control is unmixed with the AF profile extracted from its
@@ -55,9 +57,9 @@
 #' unmixing errors easier to see.
 #'
 #' The maths. Round n unmixes each control with the spread of round n - 1
-#' (round 1 with the first-pass spread). Each control file is read whole,
-#' without saturated events, and at most 80,000 of its events are kept (the
-#' same ones every round). For a control of dye f, the events bright for f
+#' (round 1 with the first-pass spread). Each control file is read in the
+#' event gating (`gating`), without saturated events, and at most 80,000 of
+#' its events are kept (the same ones every round). For a control of dye f, the events bright for f
 #' (own abundance above 2% of its 99th percentile, at most 20,000, picked by
 #' a fixed random order) are cut into 20 quantile bins of that abundance x.
 #' Per bin and target fluorophore g, the variance is the squared normalised
@@ -96,6 +98,9 @@
 #'   4 times as many events are kept from each file.
 #' @param seed Integer, seed of each control's events. Default `0`.
 #' @param use.rcpp,threads As in `unmix.m2pg()`.
+#' @param gating,singlet.quantiles,remove.doublets Which events of each
+#'   control are read, as in `learn.variant.terms()`. Default
+#'   `"automated"`, the cleaning `get.spectra.automated()` applies.
 #' @param verbose Logical. Default `TRUE`.
 #'
 #' @return A list of class `autospectral.settled.spread`: `spread` (source x
@@ -104,8 +109,9 @@
 #'   `change.q50`, `change.q95`, `seconds`), `controls` (data frame:
 #'   `fluorophore`, `file`, `particle`, `af.profile`, `rule`, `events`),
 #'   `extracted` (named list of AF profiles extracted on the way, to be
-#'   added to the model; `set.model.settled.spread()` does this), `inputs`
-#'   and `controls.fingerprint`, with a `built.from` record. `NULL` with a
+#'   added to the model; `set.model.settled.spread()` does this), `gating`
+#'   (a description of the event gating), `inputs` and
+#'   `controls.fingerprint`, with a `built.from` record. `NULL` with a
 #'   warning when no control could be fitted.
 #'
 #' @seealso [set.model.settled.spread()], [get.spillover.spread()],
@@ -127,11 +133,15 @@ settle.spillover.spread <- function(
     seed         = .SETTLE.SEED,
     use.rcpp     = FALSE,
     threads      = NULL,
+    gating       = "automated",
+    singlet.quantiles = .GATING.SINGLET.QUANTILES,
+    remove.doublets   = TRUE,
     verbose      = TRUE
 ) {
 
   .check.model.class( model )
   half.step <- match.arg( half.step )
+  gating <- .event.gating( gating, singlet.quantiles, remove.doublets )
   if ( is.null( model$noise.model ) )
     stop( "The model holds no noise model. Run estimate.noise.model() first.", call. = FALSE )
   if ( is.null( model$spread ) )
@@ -151,7 +161,7 @@ settle.spillover.spread <- function(
 
   counts <- integer( nrow( usable ) )
   read <- function( i ) {
-    ev <- .settle.read( usable[ i, ], control.dir, model, asp, max.events, seed )
+    ev <- .settle.read( usable[ i, ], control.dir, model, asp, max.events, seed, gating )
     counts[ i ] <<- nrow( ev$raw )
     ev
   }
@@ -182,14 +192,17 @@ settle.spillover.spread <- function(
   controls$events <- 0L
   controls$events[ match( usable$fluorophore, controls$fluorophore ) ] <- counts
 
+  gating.desc <- .gating.description( gating )
   out <- list( spread = res$spread, first.pass = first, settled = res$settled, rounds = res$rounds,
-               controls = controls, extracted = ctl$extracted, inputs = .settled.inputs( model, controls$af.profile ),
+               controls = controls, extracted = ctl$extracted, gating = gating.desc,
+               inputs = .settled.inputs( model, controls$af.profile ),
                controls.fingerprint = .settle.control.fingerprint( control.def.file ) )
   class( out ) <- "autospectral.settled.spread"
   attr( out, "built.from" ) <- .built.from(
     model$spectra, control.def.file, step = "set.model.settled.spread()",
     settings = list( max.rounds = max.rounds, settled = settled, half.step = half.step,
-                     prior.lambda = prior.lambda, max.events = max.events, seed = seed ) )
+                     prior.lambda = prior.lambda, max.events = max.events, seed = seed,
+                     gating = gating.desc ) )
   if ( verbose )
     message( sprintf( "Settled spread: %d control(s), %d round(s), %s (median change %.4f).",
                       nrow( usable ), nrow( res$rounds ), if ( res$settled ) "settled" else "not settled",
@@ -221,7 +234,8 @@ print.autospectral.settled.spread <- function( x, ... ) {
 #' spread, the AF profiles its cell controls were unmixed with and the
 #' control file are unchanged; AF profiles added for samples do not affect
 #' it. When one of them changes, the model stops using it (with a warning)
-#' until this function is run again.
+#' until this function is run again. A spread settled with another event
+#' gating is settled again.
 #'
 #' @inheritParams settle.spillover.spread
 #' @param refit Logical, settle again even when the stored spread is
@@ -236,18 +250,23 @@ print.autospectral.settled.spread <- function( x, ... ) {
 #'
 #' @export
 
-set.model.settled.spread <- function( model, control.dir, control.def.file, asp, refit = FALSE, verbose = TRUE,
-                                      ... ) {
+set.model.settled.spread <- function( model, control.dir, control.def.file, asp, refit = FALSE,
+                                      gating = "automated", singlet.quantiles = .GATING.SINGLET.QUANTILES,
+                                      remove.doublets = TRUE, verbose = TRUE, ... ) {
 
   .check.model.class( model )
   stored <- model$settled.spread
+  wanted <- .gating.description( .event.gating( gating, singlet.quantiles, remove.doublets ) )
   if ( !refit && !is.null( stored ) &&
        identical( stored$inputs, .settled.inputs( model, stored$controls$af.profile ) ) &&
-       identical( stored$controls.fingerprint, .settle.control.fingerprint( control.def.file ) ) ) {
+       identical( stored$controls.fingerprint, .settle.control.fingerprint( control.def.file ) ) &&
+       identical( stored$gating, wanted ) ) {
     if ( verbose ) message( "The stored settled spread is current." )
     return( model )
   }
-  res <- settle.spillover.spread( model, control.dir, control.def.file, asp, verbose = verbose, ... )
+  res <- settle.spillover.spread( model, control.dir, control.def.file, asp, gating = gating,
+                                  singlet.quantiles = singlet.quantiles, remove.doublets = remove.doublets,
+                                  verbose = verbose, ... )
   if ( is.null( res ) ) return( model )
   for ( nm in names( res$extracted ) )
     model <- set.model.part( model, "af.profiles", res$extracted[[ nm ]], name = nm )
@@ -387,15 +406,15 @@ set.model.settled.spread <- function( model, control.dir, control.def.file, asp,
   NA_character_
 }
 
-# One control's events for a round: the unsaturated events of its file, at
-# most 4 x max.events in a seeded random subsample, with a seeded random
-# order (priority) that picks the bright events, and log SSC for the AF
-# prior. The same events and order every round.
-.settle.read <- function( rec, control.dir, model, asp, max.events, seed ) {
+# One control's events for a round: the unsaturated events of its file in
+# the gating, at most 4 x max.events in a seeded random subsample, with a
+# seeded random order (priority) that picks the bright events, and log SSC
+# for the AF prior. The same events and order every round.
+.settle.read <- function( rec, control.dir, model, asp, max.events, seed, gating = NULL ) {
   path <- file.path( control.dir, rec$file )
   header <- readFCS( path, return.keywords = FALSE, start.row = 1, end.row = 1 )
   ssc <- .ssc.channel( asp, colnames( header ) )
-  dat <- readFCS( path, columns = c( model$detectors, stats::na.omit( ssc ) ) )
+  dat <- .read.gated.events( path, c( model$detectors, stats::na.omit( ssc ) ), gating, asp )
   raw <- .model.raw( dat, model )
   ceiling <- if ( is.null( asp$expr.data.max ) ) Inf else as.numeric( asp$expr.data.max )
   keep <- which( rowSums( raw >= ceiling ) == 0 )

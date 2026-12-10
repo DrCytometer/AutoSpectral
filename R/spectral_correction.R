@@ -531,8 +531,10 @@ set.model.corrections <- function(
     spread <- NULL
     if ( nrow( rows ) && !is.null( control.dir ) && !is.null( control.def.file ) ) {
       if ( verbose ) message( "Spectral correction, ", g, ": spillover spread under the corrected spectra" )
-      spread <- tryCatch( get.spillover.spread( control.dir, control.def.file, asp, spectra = res$spectra.corrected,
-                                                figures = FALSE, output.dir = tempdir(), verbose = FALSE ),
+      spread <- tryCatch( do.call( get.spillover.spread, c(
+                            list( control.dir, control.def.file, asp, spectra = res$spectra.corrected,
+                                  figures = FALSE, output.dir = tempdir(), verbose = FALSE ),
+                            .spread.gating.args( model$spread ) ) ),
                           error = function( e ) {
                             warning( "Spectral correction, ", g, ": the spread under the corrected spectra could ",
                                      "not be measured (", conditionMessage( e ), "); the base spread is used.",

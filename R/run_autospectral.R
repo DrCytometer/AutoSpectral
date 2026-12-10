@@ -97,7 +97,9 @@
 #'   model without correcting or unmixing.
 #' @param figures Logical, draw the steps' figures. Default `TRUE`.
 #' @param spectra.args Named list of further arguments to
-#'   `get.spectra.automated()`.
+#'   `get.spectra.automated()`. Its `singlet.quantiles` and
+#'   `remove.doublets` also set the event gating of the spread, variant terms
+#'   and settled spread, unless their own argument lists set them.
 #' @param af.args,spread.args,noise.args,terms.args,settle.args As in
 #'   `prepare.unmixing()`.
 #' @param correction.args Named list of further arguments to
@@ -211,10 +213,12 @@ run.autospectral <- function(
 
     # 4. preparation
     model <- .load.run.model( state, spectra.mat, asp, verbose )
+    gating.args <- spectra.args[ intersect( names( spectra.args ), c( "singlet.quantiles", "remove.doublets" ) ) ]
     model <- .prepare.stages(
       state, model, control.dir, control.def.file, asp, unstained.samples, variants, af.shape.bend,
-      figures, list( af = af.args, spread = spread.args, noise = noise.args, terms = terms.args,
-                     settle = settle.args ),
+      figures, list( af = af.args, spread = .with.args( gating.args, spread.args ), noise = noise.args,
+                     terms = .with.args( gating.args, terms.args ),
+                     settle = .with.args( gating.args, settle.args ) ),
       refit, threads, verbose, stop.after = stop.after )
 
     # 5. spectral correction

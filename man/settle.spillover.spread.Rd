@@ -18,6 +18,9 @@ settle.spillover.spread(
   seed = .SETTLE.SEED,
   use.rcpp = FALSE,
   threads = NULL,
+  gating = "automated",
+  singlet.quantiles = .GATING.SINGLET.QUANTILES,
+  remove.doublets = TRUE,
   verbose = TRUE
 )
 }
@@ -53,6 +56,10 @@ Default \code{1}.}
 
 \item{use.rcpp, threads}{As in \code{unmix.m2pg()}.}
 
+\item{gating, singlet.quantiles, remove.doublets}{Which events of each
+control are read, as in \code{learn.variant.terms()}. Default
+\code{"automated"}, the cleaning \code{get.spectra.automated()} applies.}
+
 \item{verbose}{Logical. Default \code{TRUE}.}
 }
 \value{
@@ -62,8 +69,9 @@ target), \code{first.pass} (the matrix the rounds started from), \code{settled}
 \code{change.q50}, \code{change.q95}, \code{seconds}), \code{controls} (data frame:
 \code{fluorophore}, \code{file}, \code{particle}, \code{af.profile}, \code{rule}, \code{events}),
 \code{extracted} (named list of AF profiles extracted on the way, to be
-added to the model; \code{set.model.settled.spread()} does this), \code{inputs}
-and \code{controls.fingerprint}, with a \code{built.from} record. \code{NULL} with a
+added to the model; \code{set.model.settled.spread()} does this), \code{gating}
+(a description of the event gating), \code{inputs} and
+\code{controls.fingerprint}, with a \code{built.from} record. \code{NULL} with a
 warning when no control could be fitted.
 }
 \description{
@@ -85,9 +93,9 @@ spread gives narrower negatives in cell samples, which makes small
 unmixing errors easier to see.
 
 The maths. Round n unmixes each control with the spread of round n - 1
-(round 1 with the first-pass spread). Each control file is read whole,
-without saturated events, and at most 80,000 of its events are kept (the
-same ones every round). For a control of dye f, the events bright for f
+(round 1 with the first-pass spread). Each control file is read in the
+event gating (\code{gating}), without saturated events, and at most 80,000 of
+its events are kept (the same ones every round). For a control of dye f, the events bright for f
 (own abundance above 2\% of its 99th percentile, at most 20,000, picked by
 a fixed random order) are cut into 20 quantile bins of that abundance x.
 Per bin and target fluorophore g, the variance is the squared normalised

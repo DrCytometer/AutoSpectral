@@ -54,7 +54,13 @@ the steps' outputs. Default \code{"AutoSpectral_model"}.}
 \item{af.args, spread.args, noise.args, terms.args, settle.args}{Named lists
 of further arguments to \code{get.af.spectra()}, \code{get.spillover.spread()},
 \code{estimate.noise.model()}, \code{learn.variant.terms()} and
-\code{settle.spillover.spread()}. They are part of the steps' fingerprints.}
+\code{settle.spillover.spread()}. They are part of the steps' fingerprints.
+The spread, variant terms and settled spread read the controls in the
+event gating the spectra were isolated with: \code{gating = "automated"}
+(the default, \code{get.spectra.automated()}'s cleaning, with its
+\code{singlet.quantiles} and \code{remove.doublets}) or a \code{flow.control} from
+\code{define.flow.control()}, given in \code{spread.args}, \code{terms.args} and
+\code{settle.args}.}
 
 \item{refit}{\code{FALSE} (default), \code{TRUE} (build every step again), or the
 names of steps to build again (\code{"af.profiles"}, \code{"spread"},

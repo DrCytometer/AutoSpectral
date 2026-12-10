@@ -4,9 +4,11 @@
 # Honeychrome's variant_terms.py.
 #
 # Simplifications of this version:
-#   * Each control, universal negative and unstained sample is read whole
-#     (unsaturated events); Honeychrome reads the events inside the base gate
-#     (Singlets, else Cells), and the negatives inside "Neg Unstained".
+#   * Each control, universal negative and unstained sample is read in the
+#     gating the spectra were isolated with (`gating`: the cleaning of
+#     get.spectra.automated() or a define.flow.control() flow.control);
+#     Honeychrome reads the events inside its base gate (Singlets, else
+#     Cells), and the negatives inside "Neg Unstained".
 #   * Events are read and ordered with R's random number generator, so the
 #     halves and subsamples are not the ones Honeychrome draws.
 #   * The AF row of the cell design is the first (mean) row of the AF profile
@@ -111,7 +113,7 @@
 #'   fluorophore's control, its control type and universal negative.
 #' @param asp The AutoSpectral parameter list (`asp$expr.data.max`).
 #' @param max.events Integer, most events read per control, negative and
-#'   unstained sample (unsaturated, a random subsample of the whole file).
+#'   unstained sample (unsaturated, a random subsample of the gated events).
 #'   Default `40000`.
 #' @param seed Integer, seed of the event order. Default `0`.
 #' @param extract.af Logical. The AF row of cell controls is the mean AF of
@@ -120,13 +122,23 @@
 #'   extract it with `get.af.spectra()` from `control.dir` (`TRUE`, the
 #'   default); otherwise the model's only AF profile is used, and with
 #'   several profiles the terms are learnt without an AF row.
+#' @param gating Which events of each control, negative and unstained file
+#'   are read: `"automated"` (default), the cleaning `get.spectra.automated()`
+#'   applies to the controls (scatter maxima and, with `remove.doublets`, the
+#'   Area/Height singlet gate); a `flow.control` from `define.flow.control()`,
+#'   the events inside each control's scatter gate; or `"none"`, every event.
+#'   Use the gating the spectra were isolated with.
+#' @param singlet.quantiles,remove.doublets The singlet gate of
+#'   `gating = "automated"`, as in `get.spectra.automated()`. Defaults
+#'   `c( 0.85, 0.975 )` and `TRUE`.
 #' @param verbose Logical. Default `TRUE`.
 #'
 #' @return A list of class `autospectral.variant.terms`: `dyes` (data
 #'   frame per fluorophore: `fluorophore`, `file`, `particle`, `events`,
 #'   `shapes`, `dye.q99`, `rho.q99`, `var.angle`, `term`, `reason`), `terms` (named by
 #'   fluorophore: `shapes` (L x detectors), `var`, `threshold`, `ramp`),
-#'   `shared.removed`, `inputs`, `controls.fingerprint` and `extracted`
+#'   `shared.removed`, `gating` (a description of the event gating), `inputs`,
+#'   `controls.fingerprint` and `extracted`
 #'   (the AF profile extracted on the way, named, to be added to the
 #'   model), with a `built.from` record.
 #'
@@ -142,12 +154,16 @@ learn.variant.terms <- function(
     max.events  = .TERMS.MAX.EVENTS,
     seed        = 0L,
     extract.af  = TRUE,
+    gating      = "automated",
+    singlet.quantiles = .GATING.SINGLET.QUANTILES,
+    remove.doublets   = TRUE,
     verbose     = TRUE
 ) {
 
   .check.model.class( model )
   if ( is.null( model$noise.model ) )
     stop( "The model holds no noise model. Run estimate.noise.model() first.", call. = FALSE )
+  gating <- .event.gating( gating, singlet.quantiles, remove.doublets )
   extracted <- list()
   if ( isTRUE( extract.af ) ) {
     got <- .terms.unstained.profile( model, control.dir, asp, verbose )
@@ -175,7 +191,8 @@ learn.variant.terms <- function(
       path <- if ( is.na( name ) ) unstained else file.path( control.dir, name )
       if ( !is.na( path ) && !file.exists( path ) ) path <- file.path( control.dir, basename( path ) )
       y0 <- if ( is.na( path ) || !file.exists( path ) ) NULL else
-        .terms.read.file( path, model, Inf, max.events, shuffle = FALSE, unsaturated = FALSE )
+        .terms.read.file( path, model, Inf, max.events, shuffle = FALSE, unsaturated = FALSE,
+                          gating = gating, asp = asp )
       negatives[[ key ]] <<- if ( is.null( y0 ) ) FALSE else y0
     }
     if ( isFALSE( negatives[[ key ]] ) ) NULL else negatives[[ key ]]
@@ -193,7 +210,8 @@ learn.variant.terms <- function(
     rec <- controls[ i, ]
     f <- rec$fluor.idx
     if ( verbose ) message( "Variant terms: ", rec$fluorophore, " (", i, "/", nrow( controls ), ")" )
-    y <- .terms.read.file( file.path( control.dir, rec$file ), model, ceiling, max.events )
+    y <- .terms.read.file( file.path( control.dir, rec$file ), model, ceiling, max.events,
+                           gating = gating, asp = asp )
     y0 <- negative( rec$negative )
     if ( is.null( y ) || is.null( y0 ) || nrow( y0 ) < 2L ) {
       dyes$reason[ i ] <- if ( is.null( y ) ) "no events" else "no negative"
@@ -251,12 +269,14 @@ learn.variant.terms <- function(
   }
   for ( nm in names( terms ) ) colnames( terms[[ nm ]]$shapes ) <- model$detectors
 
-  out <- list( dyes = dyes, terms = terms, shared.removed = shared.removed,
+  gating.desc <- .gating.description( gating )
+  out <- list( dyes = dyes, terms = terms, shared.removed = shared.removed, gating = gating.desc,
                inputs = .terms.inputs( model ), controls.fingerprint = .file.fingerprint( control.def.file ),
                extracted = extracted )
   class( out ) <- "autospectral.variant.terms"
   attr( out, "built.from" ) <- .built.from( spectra, control.def.file, step = "set.model.variant.terms()",
-                                            settings = list( max.events = max.events, seed = seed ) )
+                                            settings = list( max.events = max.events, seed = seed,
+                                                             gating = gating.desc ) )
   if ( verbose ) message( length( terms ), " of ", nrow( dyes ), " fluorophore(s) have a variant term." )
   out
 }
@@ -280,7 +300,8 @@ print.autospectral.variant.terms <- function( x, ... ) {
 #' added to the model's AF profiles. Stored
 #' terms are kept while the noise model, the AF row they were learnt with
 #' and the control file are unchanged; otherwise the model stops using them
-#' (with a warning) until this function is run again.
+#' (with a warning) until this function is run again. Terms learnt with
+#' another event gating are learnt again.
 #'
 #' @inheritParams learn.variant.terms
 #' @param refit Logical, learn again even when the stored terms are current.
@@ -295,15 +316,20 @@ print.autospectral.variant.terms <- function( x, ... ) {
 #' @export
 
 set.model.variant.terms <- function( model, control.dir, control.def.file, asp, refit = FALSE,
-                                     verbose = TRUE, ... ) {
+                                     gating = "automated", singlet.quantiles = .GATING.SINGLET.QUANTILES,
+                                     remove.doublets = TRUE, verbose = TRUE, ... ) {
   .check.model.class( model )
   stored <- model$variant.terms
+  wanted <- .gating.description( .event.gating( gating, singlet.quantiles, remove.doublets ) )
   if ( !refit && !is.null( stored ) && identical( stored$inputs, .terms.inputs( model ) ) &&
-       identical( stored$controls.fingerprint, .file.fingerprint( control.def.file ) ) ) {
+       identical( stored$controls.fingerprint, .file.fingerprint( control.def.file ) ) &&
+       identical( stored$gating, wanted ) ) {
     if ( verbose ) message( "The stored variant terms are current." )
     return( model )
   }
-  res <- learn.variant.terms( model, control.dir, control.def.file, asp, verbose = verbose, ... )
+  res <- learn.variant.terms( model, control.dir, control.def.file, asp, gating = gating,
+                              singlet.quantiles = singlet.quantiles, remove.doublets = remove.doublets,
+                              verbose = verbose, ... )
   for ( nm in names( res$extracted ) )
     model <- set.model.part( model, "af.profiles", res$extracted[[ nm ]], name = nm )
   res$extracted <- list()
@@ -368,12 +394,13 @@ set.model.variant.terms <- function( model, control.dir, control.def.file, asp, 
 # Controls and events
 # ---------------------------------------------------------------------------
 
-# Up to max.events events of an FCS file (a random subsample when it holds
-# more), without saturated events unless unsaturated is FALSE (negatives),
-# in a random order unless shuffle is FALSE.
-.terms.read.file <- function( path, model, ceiling, max.events, shuffle = TRUE, unsaturated = TRUE ) {
+# Up to max.events events of an FCS file in the gating (a random subsample
+# when it holds more), without saturated events unless unsaturated is FALSE
+# (negatives), in a random order unless shuffle is FALSE.
+.terms.read.file <- function( path, model, ceiling, max.events, shuffle = TRUE, unsaturated = TRUE,
+                              gating = NULL, asp = NULL ) {
   if ( !file.exists( path ) ) return( NULL )
-  y <- .model.raw( readFCS( path, columns = model$detectors ), model )
+  y <- .model.raw( .read.gated.events( path, model$detectors, gating, asp ), model )
   if ( unsaturated ) {
     top <- max( if ( is.finite( ceiling ) ) ceiling else 0, max( y ) )
     y <- y[ rowSums( y >= .TERMS.SATURATED.FRAC * top ) == 0, , drop = FALSE ]

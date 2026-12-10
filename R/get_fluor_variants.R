@@ -616,7 +616,8 @@ get.fluor.variants <- function(
 #' components plus the fluorophore's reference row for cell controls that are
 #' not collinear with AF; the row alone otherwise). The AF part of that fit is
 #' subtracted from the corrected events. Shared by `get.fluor.variants()` and
-#' `get.spillover.spread()`.
+#' `get.spillover.spread()`. The control and its universal negative are read
+#' in `gating` (from `.event.gating()`; `NULL` reads every event).
 #'
 #' @return `NULL` (with a warning) when fewer than 20 events are positive;
 #'   otherwise a list: `orig.vec` (reference spectrum), `pos.corrected`
@@ -630,7 +631,8 @@ get.fluor.variants <- function(
                                    universal.negative, control.type,
                                    raw.thresholds, flow.channel, af.pcs,
                                    neg.cache, control.data, n.cells,
-                                   k.neighbors, af.collinear.threshold ) {
+                                   k.neighbors, af.collinear.threshold,
+                                   gating = NULL ) {
 
   # reference spectrum for this fluorophore
   original.spectrum <- spectra[ fluor, , drop = FALSE ]
@@ -638,10 +640,8 @@ get.fluor.variants <- function(
   af.collinear <- FALSE
 
   pos.data <- if ( is.null( control.data ) ) {
-    readFCS(
-      file.path( control.dir, file.name[ fluor ] ),
-      columns = union( spectral.channel, scatter.channel )
-    )
+    .read.gated.events(
+      file.path( control.dir, file.name[ fluor ] ), union( spectral.channel, scatter.channel ), gating, asp )
   } else {
     cbind( control.data$spectral, control.data$scatter )
   }
@@ -684,7 +684,7 @@ get.fluor.variants <- function(
       neg.data <- cbind( neg.cache[[ neg.file ]]$spectral, neg.cache[[ neg.file ]]$scatter )
     } else {
       neg.path <- file.path( control.dir, neg.file )
-      neg.data <- readFCS( neg.path, columns = union( spectral.channel, scatter.channel ) )
+      neg.data <- .read.gated.events( neg.path, union( spectral.channel, scatter.channel ), gating, asp )
     }
 
     # remove saturated events

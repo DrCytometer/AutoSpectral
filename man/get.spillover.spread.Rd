@@ -27,7 +27,10 @@ get.spillover.spread(
   huber.k = 1.345,
   huber.max.iter = 100L,
   use.unmixed = TRUE,
-  unstained.sample = NULL
+  unstained.sample = NULL,
+  gating = "automated",
+  singlet.quantiles = .GATING.SINGLET.QUANTILES,
+  remove.doublets = TRUE
 )
 }
 \arguments{
@@ -72,13 +75,22 @@ thresholds or spread are measured (panels of collinear fluorophores).}
 
 \item{unstained.sample}{Optional path to the unstained cell FCS file,
 used when the control file has no \code{AF} row.}
+
+\item{gating, singlet.quantiles, remove.doublets}{Which events of each
+control, universal negative and unstained file are read, as in
+\code{learn.variant.terms()}: \code{"automated"} (default), the cleaning
+\code{get.spectra.automated()} applies to the controls; a \code{flow.control} from
+\code{define.flow.control()}; or \code{"none"}, every event. The AF spectra of the
+unstained cells are extracted from the whole file, as \code{get.af.spectra()}
+does.}
 }
 \value{
 A list: \code{thresholds} and \code{neg.thresholds} (named per fluorophore,
 as in \code{get.spectral.variants()}), \code{raw.thresholds} (99.5th percentile of
 the unstained cells per detector), \code{spillover.spread} and
 \code{spillover.spread.intercept} (source x target; see
-\code{get.spectral.variants()}) and \code{unstained} (the unstained file). It
+\code{get.spectral.variants()}), \code{unstained} (the unstained file) and
+\code{gating} (a description of the event gating). It
 carries a \code{built.from} attribute (fingerprints of the spectra, the
 control file and the settings) so that \code{set.model.part()} can check it
 belongs with the other parts of an \code{autospectral.model}.

@@ -499,8 +499,10 @@ get.af.spectra <- function(
                           function( x ) x / max( abs( x ) ) ) )
   af.spectra <- as.matrix( stats::na.omit( af.spectra ) )
 
-  # Prepend population mean
+  # Prepend population mean, itself scaled to peak 1 as every other row is
   mean.af    <- colMeans( af.spectra )
+  mean.peak  <- max( abs( mean.af ) )
+  if ( mean.peak > 1e-12 ) mean.af <- mean.af / mean.peak
   af.spectra <- rbind( mean.af, af.spectra )
   rownames( af.spectra ) <- paste0( "AF", seq_len( nrow( af.spectra ) ) )
 

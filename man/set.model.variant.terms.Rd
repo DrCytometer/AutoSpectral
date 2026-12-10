@@ -10,6 +10,9 @@ set.model.variant.terms(
   control.def.file,
   asp,
   refit = FALSE,
+  gating = "automated",
+  singlet.quantiles = .GATING.SINGLET.QUANTILES,
+  remove.doublets = TRUE,
   verbose = TRUE,
   ...
 )
@@ -28,6 +31,17 @@ fluorophore's control, its control type and universal negative.}
 \item{refit}{Logical, learn again even when the stored terms are current.
 Default \code{FALSE}.}
 
+\item{gating}{Which events of each control, negative and unstained file
+are read: \code{"automated"} (default), the cleaning \code{get.spectra.automated()}
+applies to the controls (scatter maxima and, with \code{remove.doublets}, the
+Area/Height singlet gate); a \code{flow.control} from \code{define.flow.control()},
+the events inside each control's scatter gate; or \code{"none"}, every event.
+Use the gating the spectra were isolated with.}
+
+\item{singlet.quantiles, remove.doublets}{The singlet gate of
+\code{gating = "automated"}, as in \code{get.spectra.automated()}. Defaults
+\code{c( 0.85, 0.975 )} and \code{TRUE}.}
+
 \item{verbose}{Logical. Default \code{TRUE}.}
 
 \item{...}{Further arguments to \code{learn.variant.terms()}.}
@@ -43,7 +57,8 @@ AF profile it extracted for the noise model's unstained sample, if any,
 added to the model's AF profiles. Stored
 terms are kept while the noise model, the AF row they were learnt with
 and the control file are unchanged; otherwise the model stops using them
-(with a warning) until this function is run again.
+(with a warning) until this function is run again. Terms learnt with
+another event gating are learnt again.
 }
 \seealso{
 \code{\link[=learn.variant.terms]{learn.variant.terms()}}

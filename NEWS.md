@@ -301,6 +301,26 @@ folders, so control files may list controls in subfolders of `control.dir`.
 
 ## Changes
 
+- `get.spillover.spread()`, `learn.variant.terms()` /
+`set.model.variant.terms()` and `settle.spillover.spread()` /
+`set.model.settled.spread()` read the controls, universal negatives and
+unstained cells in the event gating the spectra were isolated with
+(`gating`): `"automated"` (the default) applies `get.spectra.automated()`'s
+cleaning (`read.fcs.clean()`: scatter maxima and the Area/Height singlet gate
+at `singlet.quantiles`, with `remove.doublets`); a `flow.control` from
+`define.flow.control()` uses the events inside each control's scatter gate;
+`"none"` reads every event, as before; Honeychrome reads its base gate.
+`run.autospectral()` passes the `singlet.quantiles` and
+`remove.doublets` of `spectra.args` on to these steps; the stage fingerprints
+and the models' stored terms and settled spread record the gating, so
+existing runs build these steps again. The spread under a correction group's
+corrected spectra is measured in the gating of the model's spread.
+- `get.af.spectra()`: the first row (the mean AF spectrum) is scaled to peak 1
+like every other row, as in Honeychrome. Before, its peak was below 1 (0.875
+for the 7-colour panel's liver), so events given that row reported an AF
+abundance too large by the same factor. Extract the AF profiles again; AF
+priors, AF shape bends, variant terms and settled spreads built with the old
+profiles are refused as stale.
 - The condition-number warning of `get.fluorophore.spectra()`,
 `get.spectra.automated()` and `unmix.fcs()` is given only above the number of
 fluorophores or 10, whichever is larger, as in Honeychrome, so small panels no

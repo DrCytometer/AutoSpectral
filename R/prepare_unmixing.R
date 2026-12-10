@@ -1,10 +1,12 @@
 # prepare_unmixing.R
 #
 # Simplifications of this version: each unstained cell sample gives one AF
-# profile and a sample is unmixed with one profile; the steps read the whole
-# control files (no stored scatter gate); a stage is reused on its inputs'
-# fingerprints (file names, sizes and modification times, the control file's
-# text, the settings), not on the events themselves.
+# profile and a sample is unmixed with one profile; the noise model selects
+# its events by its own scatter core and singlet band, while the spread,
+# variant terms and settled spread read the controls in the gating the
+# spectra were isolated with; a stage is reused on its inputs' fingerprints
+# (file names, sizes and modification times, the control file's text, the
+# settings), not on the events themselves.
 
 # The steps of the preparation, in the order their dependencies force.
 .PREPARE.STAGES <- c( "af.profiles", "spread", "noise.model", "variant.terms", "settled.spread", "af.bend" )
@@ -74,6 +76,12 @@
 #'   of further arguments to `get.af.spectra()`, `get.spillover.spread()`,
 #'   `estimate.noise.model()`, `learn.variant.terms()` and
 #'   `settle.spillover.spread()`. They are part of the steps' fingerprints.
+#'   The spread, variant terms and settled spread read the controls in the
+#'   event gating the spectra were isolated with: `gating = "automated"`
+#'   (the default, `get.spectra.automated()`'s cleaning, with its
+#'   `singlet.quantiles` and `remove.doublets`) or a `flow.control` from
+#'   `define.flow.control()`, given in `spread.args`, `terms.args` and
+#'   `settle.args`.
 #' @param refit `FALSE` (default), `TRUE` (build every step again), or the
 #'   names of steps to build again (`"af.profiles"`, `"spread"`,
 #'   `"noise.model"`, `"variant.terms"`, `"settled.spread"`, `"af.bend"`);
@@ -164,7 +172,7 @@ prepare.unmixing <- function(
   .check.stop.after( "af.profiles", stop.after )
 
   # 2. Spillover spread and thresholds
-  spread.fp <- .inputs.fingerprint( base, controls, args = args$spread )
+  spread.fp <- .inputs.fingerprint( base, controls, args = .gating.args.fingerprint( args$spread ) )
   model <- .run.stage(
     state, "spread", spread.fp, reuse = model, verbose = verbose,
     present = !"spread" %in% redo && !is.null( model$spread ),
@@ -191,7 +199,7 @@ prepare.unmixing <- function(
   .check.stop.after( "noise.model", stop.after )
 
   # 4. Variant terms
-  terms.fp <- .inputs.fingerprint( noise.fp, profiles.fp, controls, args = args$terms )
+  terms.fp <- .inputs.fingerprint( noise.fp, profiles.fp, controls, args = .gating.args.fingerprint( args$terms ) )
   if ( variants ) {
     model <- .run.stage(
       state, "variant.terms", terms.fp, reuse = model, verbose = verbose,
@@ -205,7 +213,8 @@ prepare.unmixing <- function(
   .check.stop.after( "variant.terms", stop.after )
 
   # 5. Settled spread
-  settle.fp <- .inputs.fingerprint( noise.fp, spread.fp, profiles.fp, controls, args = args$settle )
+  settle.fp <- .inputs.fingerprint( noise.fp, spread.fp, profiles.fp, controls,
+                                    args = .gating.args.fingerprint( args$settle ) )
   model <- .run.stage(
     state, "settled.spread", settle.fp, reuse = model, verbose = verbose,
     present = !"settled.spread" %in% redo && !is.null( model$settled.spread ),

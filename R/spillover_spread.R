@@ -57,12 +57,20 @@
 #'   thresholds or spread are measured (panels of collinear fluorophores).
 #' @param unstained.sample Optional path to the unstained cell FCS file,
 #'   used when the control file has no `AF` row.
+#' @param gating,singlet.quantiles,remove.doublets Which events of each
+#'   control, universal negative and unstained file are read, as in
+#'   `learn.variant.terms()`: `"automated"` (default), the cleaning
+#'   `get.spectra.automated()` applies to the controls; a `flow.control` from
+#'   `define.flow.control()`; or `"none"`, every event. The AF spectra of the
+#'   unstained cells are extracted from the whole file, as `get.af.spectra()`
+#'   does.
 #'
 #' @return A list: `thresholds` and `neg.thresholds` (named per fluorophore,
 #'   as in `get.spectral.variants()`), `raw.thresholds` (99.5th percentile of
 #'   the unstained cells per detector), `spillover.spread` and
 #'   `spillover.spread.intercept` (source x target; see
-#'   `get.spectral.variants()`) and `unstained` (the unstained file). It
+#'   `get.spectral.variants()`), `unstained` (the unstained file) and
+#'   `gating` (a description of the event gating). It
 #'   carries a `built.from` attribute (fingerprints of the spectra, the
 #'   control file and the settings) so that `set.model.part()` can check it
 #'   belongs with the other parts of an `autospectral.model`.
@@ -96,10 +104,14 @@ get.spillover.spread <- function(
     huber.k                  = 1.345,
     huber.max.iter           = 100L,
     use.unmixed              = TRUE,
-    unstained.sample         = NULL
+    unstained.sample         = NULL,
+    gating                   = "automated",
+    singlet.quantiles        = .GATING.SINGLET.QUANTILES,
+    remove.doublets          = TRUE
 ) {
 
   spread.estimator <- match.arg( spread.estimator )
+  gating <- .event.gating( gating, singlet.quantiles, remove.doublets )
 
   if ( !is.matrix( spectra ) && !is.data.frame( spectra ) )
     stop( "`spectra` must be a numeric matrix (fluorophores in rows, detectors in columns).",
@@ -125,7 +137,7 @@ get.spillover.spread <- function(
   setup <- .spread.setup(
     ctl$unstained.file, asp, spectra, fluorophores, spectral.channel,
     scatter.channel, control.dir, ctl$control.type, ctl$universal.negative,
-    use.unmixed, parallel, threads, verbose )
+    use.unmixed, parallel, threads, verbose, gating = gating )
 
   if ( verbose )
     message( paste0( "\033[34m", "Measuring spillover spread", "\033[0m" ) )
@@ -140,7 +152,7 @@ get.spillover.spread <- function(
           spectral.channel, scatter.channel, ctl$universal.negative,
           ctl$control.type, setup$raw.thresholds, ctl$flow.channel,
           setup$af.pcs.list, setup$neg.cache, NULL, n.cells, k.neighbors,
-          af.collinear.threshold )
+          af.collinear.threshold, gating = gating )
         if ( is.null( fit ) ) NULL else
           .control.spread.line(
             fit$b.h, fit$resid.lr, spectra, use.unmixed, spread.estimator,
@@ -168,7 +180,8 @@ get.spillover.spread <- function(
     raw.thresholds             = setup$raw.thresholds,
     spillover.spread           = spread$spillover.spread,
     spillover.spread.intercept = spread$spillover.spread.intercept,
-    unstained                  = ctl$unstained.file
+    unstained                  = ctl$unstained.file,
+    gating                     = .gating.description( gating )
   )
   attr( result, "built.from" ) <- .built.from(
     spectra, control.def.file, step = "get.spillover.spread()",
@@ -180,7 +193,8 @@ get.spillover.spread <- function(
                      spread.estimator = spread.estimator, spread.n.bins = spread.n.bins,
                      spread.min.bin.events = spread.min.bin.events, huber.k = huber.k,
                      huber.max.iter = huber.max.iter, use.unmixed = use.unmixed,
-                     unstained = basename( ctl$unstained.file ) ) )
+                     unstained = basename( ctl$unstained.file ),
+                     gating = .gating.description( gating ) ) )
 
   if ( save ) saveRDS( result, file = file.path( output.dir, "spillover_spread.rds" ) )
 
@@ -320,7 +334,9 @@ get.spillover.spread <- function(
 #' detector), their AF spectra, the cell controls' universal negatives read
 #' once with their AF principal directions, and the unmixed thresholds (99.5th
 #' and 0.5th percentiles of the unstained cells unmixed with per-cell AF).
-#' Shared by `get.spectral.variants()` and `get.spillover.spread()`.
+#' Shared by `get.spectral.variants()` and `get.spillover.spread()`. The
+#' unstained cells and universal negatives are read in `gating` (from
+#' `.event.gating()`; `NULL` reads every event).
 #'
 #' @return A list: `raw.thresholds`, `af.spectra`, `neg.cache`,
 #'   `af.pcs.list`, `threads` (resolved), `unmixed.thresholds`,
@@ -330,12 +346,12 @@ get.spillover.spread <- function(
 .spread.setup <- function( unstained.file, asp, spectra, fluorophores,
                            spectral.channel, scatter.channel, control.dir,
                            control.type, universal.negative, use.unmixed,
-                           parallel, threads, verbose ) {
+                           parallel, threads, verbose, gating = NULL ) {
 
   if ( verbose )
     message( paste0( "\033[32m", "Measuring background in unstained samples", "\033[0m" ) )
 
-  unstained <- readFCS( unstained.file, columns = spectral.channel )
+  unstained <- .read.gated.events( unstained.file, spectral.channel, gating, asp )
 
   if ( nrow( unstained ) > asp$gate.downsample.n.cells ) {
     set.seed( asp$bird.seed )
@@ -371,10 +387,8 @@ get.spillover.spread <- function(
 
   # read each unique universal-negative file once
   neg.cache <- lapply( univ.neg.files, function( fn ) {
-    dat <- readFCS(
-      file.path( control.dir, fn ),
-      columns = union( spectral.channel, scatter.channel )
-    )
+    dat <- .read.gated.events(
+      file.path( control.dir, fn ), union( spectral.channel, scatter.channel ), gating, asp )
     list(
       spectral = dat[ , spectral.channel, drop = FALSE ],
       scatter  = dat[ , scatter.channel,  drop = FALSE ]

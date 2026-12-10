@@ -90,7 +90,9 @@ model without correcting or unmixing.}
 \item{figures}{Logical, draw the steps' figures. Default \code{TRUE}.}
 
 \item{spectra.args}{Named list of further arguments to
-\code{get.spectra.automated()}.}
+\code{get.spectra.automated()}. Its \code{singlet.quantiles} and
+\code{remove.doublets} also set the event gating of the spread, variant terms
+and settled spread, unless their own argument lists set them.}
 
 \item{af.args, spread.args, noise.args, terms.args, settle.args}{As in
 \code{prepare.unmixing()}.}

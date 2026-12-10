@@ -10,6 +10,9 @@ set.model.settled.spread(
   control.def.file,
   asp,
   refit = FALSE,
+  gating = "automated",
+  singlet.quantiles = .GATING.SINGLET.QUANTILES,
+  remove.doublets = TRUE,
   verbose = TRUE,
   ...
 )
@@ -27,6 +30,10 @@ envelopes.}
 
 \item{refit}{Logical, settle again even when the stored spread is
 current. Default \code{FALSE}.}
+
+\item{gating, singlet.quantiles, remove.doublets}{Which events of each
+control are read, as in \code{learn.variant.terms()}. Default
+\code{"automated"}, the cleaning \code{get.spectra.automated()} applies.}
 
 \item{verbose}{Logical. Default \code{TRUE}.}
 
@@ -49,7 +56,8 @@ A stored settled spread is kept while the noise model, the first-pass
 spread, the AF profiles its cell controls were unmixed with and the
 control file are unchanged; AF profiles added for samples do not affect
 it. When one of them changes, the model stops using it (with a warning)
-until this function is run again.
+until this function is run again. A spread settled with another event
+gating is settled again.
 }
 \seealso{
 \code{\link[=settle.spillover.spread]{settle.spillover.spread()}}
