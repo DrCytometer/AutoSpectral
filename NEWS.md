@@ -301,6 +301,14 @@ folders, so control files may list controls in subfolders of `control.dir`.
 
 ## Changes
 
+- The condition-number warning of `get.fluorophore.spectra()`,
+`get.spectra.automated()` and `unmix.fcs()` is given only above the number of
+fluorophores or 10, whichever is larger, as in Honeychrome, so small panels no
+longer warn at condition numbers that are normal for them.
+`get.fluorophore.spectra()` gains `check.condition` (default `TRUE`);
+`get.spectra.automated()` turns it off when its legacy fallback re-extracts the
+controls that failed the library check, which warned about the condition number
+of that subset (for example 7.49 for 6 controls and AF of a 40-colour panel).
 - `unmix.fcs()` and `unmix.folder()` now default to `pipeline = "noise"`.
 A call without `model` that leaves `pipeline` at its default falls back to
 `pipeline = "joint"` with a warning, so 1.x scripts still run; pass

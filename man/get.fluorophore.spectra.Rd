@@ -14,7 +14,8 @@ get.fluorophore.spectra(
   refine = FALSE,
   control.dir = NULL,
   control.def.file = NULL,
-  refine.args = list()
+  refine.args = list(),
+  check.condition = TRUE
 )
 }
 \arguments{
@@ -50,6 +51,12 @@ normally be the same files \code{flow.control} was built from.}
 
 \item{refine.args}{Named list of further arguments passed to
 \code{refine.fluorophore.spectra()} when \code{refine = TRUE}.}
+
+\item{check.condition}{Logical, default \code{TRUE}. Whether to warn when the
+condition number of the spectra exceeds the number of fluorophores (or 10,
+for panels of fewer than 10 fluorophores). \code{get.spectra.automated()} sets
+it to \code{FALSE} when it re-extracts a subset of its controls, since the
+subset's condition number says nothing about the panel.}
 }
 \value{
 A matrix with the fluorophore spectra. When \code{refine = TRUE}, also

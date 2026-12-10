@@ -900,7 +900,7 @@ get.spectra.automated <- function(
           allow.duplicate.controls = allow.duplicate.controls
         )
         fc.legacy  <- clean.controls( fc.legacy, asp, main.figures = figures )
-        get.fluorophore.spectra( fc.legacy, asp, figures = figures )
+        get.fluorophore.spectra( fc.legacy, asp, figures = figures, check.condition = FALSE )
       },
       error = function( e ) {
         message( "\033[31m  Legacy pipeline failed: ", e$message, "\033[0m" )
@@ -1065,16 +1065,17 @@ get.spectra.automated <- function(
   # -- 8b. Condition number QC on mixing matrix
   condition.number <- calculate.condition.number( marker.spectra )
 
-  if ( condition.number > nrow( marker.spectra ) ) {
+  condition.limit <- max( nrow( marker.spectra ), .CONDITION.NUMBER.WARNING.MIN )
+  if ( condition.number > condition.limit ) {
     warning(
       sprintf(
         paste(
-          "Mixing matrix (spectra) condition number (%.2f) exceeds the number of",
-          "fluorophores (%d). This indicates a poorly conditioned spectral",
-          "panel and may result in inaccurate unmixing. Check for high",
-          "similarity/collinearity between fluorophore spectra."
+          "Mixing matrix (spectra) condition number (%.2f) exceeds %d (the number",
+          "of fluorophores, or %d for smaller panels). This indicates a poorly",
+          "conditioned spectral panel and may result in inaccurate unmixing. Check",
+          "for high similarity/collinearity between fluorophore spectra."
         ),
-        condition.number, nrow( marker.spectra )
+        condition.number, condition.limit, .CONDITION.NUMBER.WARNING.MIN
       ),
       call. = FALSE
     )

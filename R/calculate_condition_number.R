@@ -1,5 +1,10 @@
 # calculate_condition.number.r
 
+# Condition numbers at or below this are not warned about, however few
+# fluorophores a panel has: a small panel is warned about only above 10, a
+# larger one above its number of fluorophores.
+.CONDITION.NUMBER.WARNING.MIN <- 10
+
 #' @title Calculate Condition Number
 #'
 #' @description

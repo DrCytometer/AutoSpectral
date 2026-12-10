@@ -440,16 +440,17 @@ unmix.fcs <- function(
   # condition number QC on mixing matrix
   condition.number <- calculate.condition.number( spectra )
 
-  if ( condition.number > nrow( spectra ) ) {
+  condition.limit <- max( nrow( spectra ), .CONDITION.NUMBER.WARNING.MIN )
+  if ( condition.number > condition.limit ) {
     warning(
       sprintf(
         paste(
-          "Mixing matrix (spectra) condition number (%.2f) exceeds the number of",
-          "fluorophores (%d). This indicates a poorly conditioned spectral",
-          "panel and may result in inaccurate unmixing. Check for high",
-          "similarity/collinearity between fluorophore spectra."
+          "Mixing matrix (spectra) condition number (%.2f) exceeds %d (the number",
+          "of fluorophores, or %d for smaller panels). This indicates a poorly",
+          "conditioned spectral panel and may result in inaccurate unmixing. Check",
+          "for high similarity/collinearity between fluorophore spectra."
         ),
-        condition.number, nrow( spectra )
+        condition.number, condition.limit, .CONDITION.NUMBER.WARNING.MIN
       ),
       call. = FALSE
     )
