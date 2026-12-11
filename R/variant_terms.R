@@ -131,13 +131,21 @@
 #' @param singlet.quantiles,remove.doublets The singlet gate of
 #'   `gating = "automated"`, as in `get.spectra.automated()`. Defaults
 #'   `c( 0.85, 0.975 )` and `TRUE`.
+#' @param af.basis Optional numeric matrix, detectors x k: directions of AF
+#'   variation (for example the leading right singular vectors of the AF
+#'   profile) removed from each cell control's covariance before its term is
+#'   chosen, C becoming P C P with P the projector orthogonal to them. In
+#'   cell controls, AF that grows with the dye (larger cells carrying more
+#'   of both) is otherwise learnt as the dye's spectral variation. Default
+#'   `NULL`: nothing is removed. Bead controls are not changed.
 #' @param verbose Logical. Default `TRUE`.
 #'
 #' @return A list of class `autospectral.variant.terms`: `dyes` (data
 #'   frame per fluorophore: `fluorophore`, `file`, `particle`, `events`,
 #'   `shapes`, `dye.q99`, `rho.q99`, `var.angle`, `term`, `reason`), `terms` (named by
 #'   fluorophore: `shapes` (L x detectors), `var`, `threshold`, `ramp`),
-#'   `shared.removed`, `gating` (a description of the event gating), `inputs`,
+#'   `shared.removed`, `gating` (a description of the event gating),
+#'   `af.removed` (the fingerprint of `af.basis`, `NULL` without), `inputs`,
 #'   `controls.fingerprint` and `extracted`
 #'   (the AF profile extracted on the way, named, to be added to the
 #'   model), with a `built.from` record.
@@ -157,6 +165,7 @@ learn.variant.terms <- function(
     gating      = "automated",
     singlet.quantiles = .GATING.SINGLET.QUANTILES,
     remove.doublets   = TRUE,
+    af.basis    = NULL,
     verbose     = TRUE
 ) {
 
@@ -164,6 +173,7 @@ learn.variant.terms <- function(
   if ( is.null( model$noise.model ) )
     stop( "The model holds no noise model. Run estimate.noise.model() first.", call. = FALSE )
   gating <- .event.gating( gating, singlet.quantiles, remove.doublets )
+  af.removed <- .terms.af.projector( af.basis, model$detectors )
   extracted <- list()
   if ( isTRUE( extract.af ) ) {
     got <- .terms.unstained.profile( model, control.dir, asp, verbose )
@@ -226,6 +236,10 @@ learn.variant.terms <- function(
         dyes$reason[ i ] <- "too few positives"
         next
       }
+      if ( !is.null( af.removed ) ) {
+        halves$first <- af.removed$p %*% halves$first %*% af.removed$p
+        halves$second <- af.removed$p %*% halves$second %*% af.removed$p
+      }
       fin <- .terms.finish( context, context, y, f, halves$first, halves$second, halves$a2.first )
     } else {
       context <- .terms.dye.context( spectra, f, n.f, y0, y )
@@ -271,12 +285,14 @@ learn.variant.terms <- function(
 
   gating.desc <- .gating.description( gating )
   out <- list( dyes = dyes, terms = terms, shared.removed = shared.removed, gating = gating.desc,
+               af.removed = if ( is.null( af.removed ) ) NULL else af.removed$fingerprint,
                inputs = .terms.inputs( model ), controls.fingerprint = .file.fingerprint( control.def.file ),
                extracted = extracted )
   class( out ) <- "autospectral.variant.terms"
   attr( out, "built.from" ) <- .built.from( spectra, control.def.file, step = "set.model.variant.terms()",
                                             settings = list( max.events = max.events, seed = seed,
-                                                             gating = gating.desc ) )
+                                                             gating = gating.desc,
+                                                             af.removed = out$af.removed ) )
   if ( verbose ) message( length( terms ), " of ", nrow( dyes ), " fluorophore(s) have a variant term." )
   out
 }
@@ -323,7 +339,8 @@ set.model.variant.terms <- function( model, control.dir, control.def.file, asp, 
   wanted <- .gating.description( .event.gating( gating, singlet.quantiles, remove.doublets ) )
   if ( !refit && !is.null( stored ) && identical( stored$inputs, .terms.inputs( model ) ) &&
        identical( stored$controls.fingerprint, .file.fingerprint( control.def.file ) ) &&
-       identical( stored$gating, wanted ) ) {
+       identical( stored$gating, wanted ) &&
+       identical( stored$af.removed, .terms.af.projector( list( ... )$af.basis, model$detectors )$fingerprint ) ) {
     if ( verbose ) message( "The stored variant terms are current." )
     return( model )
   }
@@ -408,6 +425,23 @@ set.model.variant.terms <- function( model, control.dir, control.def.file, asp, 
   if ( nrow( y ) > max.events ) y <- y[ sort( sample.int( nrow( y ), max.events ) ), , drop = FALSE ]
   if ( !nrow( y ) ) return( NULL )
   if ( shuffle ) y[ sample.int( nrow( y ) ), , drop = FALSE ] else y
+}
+
+# The projector P = I - Q Q' orthogonal to the columns of an AF basis
+# (detectors x k, orthonormalised here; rows named by detector are matched
+# to the model's detectors) and the basis' fingerprint. NULL without a basis.
+.terms.af.projector <- function( af.basis, detectors ) {
+  if ( is.null( af.basis ) ) return( NULL )
+  b <- as.matrix( af.basis )
+  if ( !is.null( rownames( b ) ) ) {
+    if ( !all( detectors %in% rownames( b ) ) )
+      stop( "`af.basis` rows must name every detector of the model.", call. = FALSE )
+    b <- b[ detectors, , drop = FALSE ]
+  }
+  if ( nrow( b ) != length( detectors ) )
+    stop( "`af.basis` must have one row per detector of the model.", call. = FALSE )
+  q <- qr.Q( qr( b ) )
+  list( p = diag( length( detectors ) ) - tcrossprod( q ), fingerprint = .object.fingerprint( round( q, 8 ) ) )
 }
 
 # The noise model's unstained cell sample's AF profile, extracted with

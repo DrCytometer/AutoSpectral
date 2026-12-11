@@ -192,7 +192,7 @@ unmix.folder <- function(
     af.assignment          = NULL,
     prior.lambda           = 1,
     af.shape.bend          = TRUE,
-    use.variants           = FALSE,
+    use.variants           = TRUE,
     noise.weights          = c( "auto", "noise.model", "clamped" ),
     use.corrections        = TRUE,
     ...
@@ -367,6 +367,7 @@ unmix.folder <- function(
       if ( verbose ) message( "Fitting the AF priors of ", length( with.af ), " file(s)" )
       model <- set.model.af.priors( model, asp, files = with.af, verbose = verbose )
     }
+    if ( isTRUE( af.shape.bend ) ) model <- .learn.combination.bends( model, asp, verbose )
   }
 
   # unmix.fcs() and define.keywords() need flow.control's per-sample
