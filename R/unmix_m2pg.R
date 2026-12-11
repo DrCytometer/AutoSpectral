@@ -371,8 +371,8 @@ unmix.m2pg <- function(
 
   n <- nrow( raw )
   n.f <- nrow( spectra )
-  outer.sq <- t( vapply( seq_len( ncol( spectra ) ), function( d ) as.vector( tcrossprod( spectra[ , d ] ) ),
-                         numeric( n.f * n.f ) ) )
+  outer.sq <- matrix( vapply( seq_len( ncol( spectra ) ), function( d ) as.vector( tcrossprod( spectra[ , d ] ) ),
+                              numeric( n.f * n.f ) ), ncol = n.f * n.f, byrow = TRUE )
   x.out <- matrix( 0, n, n.f )
   a.out <- numeric( n )
   for ( lo in seq.int( 1L, max( n, 1L ), by = as.integer( chunk.size ) ) ) {

@@ -447,7 +447,8 @@ set.model.settled.spread <- function( model, control.dir, control.def.file, asp,
 #' `log.ssc`); `unmix( i, events, spread )` unmixes them with `spread` and
 #' returns events x fluorophores (NULL to leave the control out). Each round
 #' refits the rows of the controls (`.refit.spread()`), half-steps rows that
-#' reverse, and stops at a median relative change below `settled`.
+#' reverse, and stops at a median relative change below `settled`, or at a
+#' round that changes nothing.
 #'
 #' @return A list (`spread`, `settled`, `rounds`), or NULL when no control
 #'   could be fitted.
@@ -484,6 +485,7 @@ set.model.settled.spread <- function( model, control.dir, control.def.file, asp,
       fitted[ half, ] <- 0.5 * ( fitted[ half, , drop = FALSE ] + latest[ half, , drop = FALSE ] )
     }
     direction <- moved
+    unchanged <- identical( fitted, latest )
     held <- latest[ rows, , drop = FALSE ] > 0
     step <- ( abs( fitted[ rows, , drop = FALSE ] - latest[ rows, , drop = FALSE ] ) )[ held ] /
       latest[ rows, , drop = FALSE ][ held ]
@@ -497,7 +499,10 @@ set.model.settled.spread <- function( model, control.dir, control.def.file, asp,
     if ( verbose )
       message( "\033[32m", sprintf( "  %d row(s), %d half-stepped, median change %.4f", entry$rows, entry$half.stepped,
                         entry$change.q50 ), "\033[0m" )
-    if ( length( step ) && entry$change.q50 < settled ) {
+    # settled when the median relative change is below `settled`, or when
+    # nothing changed (no row refitted, or rows refitted to the same values,
+    # including rows of zeros, where no relative change can be taken)
+    if ( unchanged || ( length( step ) && entry$change.q50 < settled ) ) {
       done <- TRUE
       break
     }

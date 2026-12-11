@@ -54,6 +54,11 @@
 .NOISE.FLAG.SIGMA0.LOW      <- 2L
 .NOISE.FLAG.KAPPA.POOLED    <- 4L
 .NOISE.FLAG.SIGMA0.FALLBACK <- 8L
+# estimate.noise.model() warns when more than .NOISE.MAX.BOUNDED.SHARE of
+# detectors hit a bound (flags 1, 2 or 4) and less than .NOISE.MIN.IN.BAND of
+# the held-out calibration cells are in band (data not clamped).
+.NOISE.MAX.BOUNDED.SHARE   <- 0.5
+.NOISE.MIN.IN.BAND         <- 0.5
 .NOISE.CLASSES   <- c( "cells", "beads" )
 .NOISE.TINY      <- 1e-12
 .NOISE.MAD.VAR.REL <- 2.72

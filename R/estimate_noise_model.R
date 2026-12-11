@@ -810,6 +810,21 @@ estimate.noise.model <- function(
       100 * calibration$in.band, 100 * calibration$in.band.controls ), "\033[0m" )
   }
 
+  # A fit that hit a bound (sigma0 clamped high or raised to the floor, kappa
+  # pooled) on most detectors and fails its held-out calibration was not
+  # determined by the data: the controls or the unstained cells are too few,
+  # too dim or not what they should be. Clamped data are unmixed with the
+  # clamped-data weights, not this model, and are left out.
+  bounded <- bitwAnd( as.integer( model$flags ),
+                      .NOISE.FLAG.SIGMA0.HIGH + .NOISE.FLAG.SIGMA0.LOW + .NOISE.FLAG.KAPPA.POOLED ) > 0
+  if ( !isTRUE( clamp$clamped ) && mean( bounded ) > .NOISE.MAX.BOUNDED.SHARE &&
+       isTRUE( calibration$in.band < .NOISE.MIN.IN.BAND ) )
+    warning( sprintf( paste0(
+      "The noise model hit a bound on %d of %d detectors (sigma0 clamped high or raised to the floor, ",
+      "or kappa pooled; see flag.text), and %.0f%% of held-out detector x intensity cells are in band. ",
+      "Check the unstained cells and the single-stained controls (events, brightness, gating)." ),
+      sum( bounded ), length( bounded ), 100 * calibration$in.band ), call. = FALSE )
+
   if ( save ) saveRDS( noise.model, file = file.path( output.dir, "noise_model.rds" ) )
 
   noise.model

@@ -359,6 +359,18 @@ keyword as missing instead of stopping with "subscript out of bounds".
 held at zero without `solve()`'s conditioning check, as the compiled code
 does; before, it stopped with "system is computationally singular".
 - Fluorophore database: ViaDye Red (Live-or-Dye 615/740).
+- `run.autospectral()`: an unnamed `af.assignment` (one AF profile for every
+cell file) is applied as documented; before, it was read as a file name.
+- `unmix.m2pg( use.rcpp = FALSE )` works on a panel of one fluorophore
+(before: "non-conformable arguments").
+- The settled spread counts as settled at a round that changes nothing (for
+example when the fitted rows are zero, or a one-fluorophore panel), instead
+of running every round and reporting not settled.
+- `estimate.noise.model()` warns when the fit hit a bound (sigma0 clamped
+high or raised to the floor, or kappa pooled) on more than half the
+detectors and less than half of the held-out calibration cells are in band
+(data not clamped): the controls or unstained cells did not determine the
+model.
 
 - `get.spillover.spread()`, `learn.variant.terms()` /
 `set.model.variant.terms()` and `settle.spillover.spread()` /

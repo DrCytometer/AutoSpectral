@@ -319,7 +319,8 @@ run.autospectral <- function(
   }
 
   if ( !is.null( af.assignment ) ) {
-    af.assignment <- vapply( af.assignment, as.character, character( 1 ) )
+    af.assignment <- stats::setNames( vapply( af.assignment, as.character, character( 1 ), USE.NAMES = FALSE ),
+                                      names( af.assignment ) )
     if ( is.null( names( af.assignment ) ) || all( names( af.assignment ) == "" ) ) {
       if ( length( af.assignment ) != 1L )
         stop( "An unnamed `af.assignment` must be one AF profile, used for every cell file.", call. = FALSE )

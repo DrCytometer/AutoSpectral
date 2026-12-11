@@ -65,3 +65,12 @@ test_that( "markers come from the control file and label the axes", {
                 c( "CD4 BV421-A", "PE-A", "AF-A" ) )
   expect_equal( AutoSpectral:::.marker.label( "BV421-A", NULL ), "BV421-A" )
 } )
+
+test_that( "an unnamed af.assignment gives every cell file that profile", {
+  files <- data.frame( path = c( "a cells.fcs", "b beads.fcs" ), folder = "x", stringsAsFactors = FALSE )
+  plan <- data.frame( name = c( "P1", "P2" ), path = c( "u1.fcs", "u2.fcs" ), stringsAsFactors = FALSE )
+  tab <- AutoSpectral:::.run.sample.table( files, plan, NULL, "P2", correction = "none" )
+  expect_equal( tab$af.profile, c( "P2", NA ) )
+  tab <- AutoSpectral:::.run.sample.table( files, plan, NULL, c( "a cells.fcs" = "P1" ), correction = "none" )
+  expect_equal( tab$af.profile[ 1 ], "P1" )
+} )
