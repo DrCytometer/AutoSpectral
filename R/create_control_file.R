@@ -145,6 +145,9 @@ create.control.file <- function(
   } else if ( asp$cytometer == "Xenith" ) {
     detectors <- stats::setNames(
       fluorophore.database$channel.xenith, fluorophore.database$fluorophore )
+  } else if ( asp$cytometer == "Bigfoot" ) {
+    detectors <- stats::setNames(
+      fluorophore.database$channel.bigfoot, fluorophore.database$fluorophore )
   } else if ( asp$cytometer == "Symphony" ) {
     detectors <- stats::setNames(
       fluorophore.database$channel.A5SE, fluorophore.database$fluorophore )
@@ -197,6 +200,7 @@ create.control.file <- function(
     "Opteon"          = "Opteon",
     "Mosaic"          = "Mosaic",
     "Xenith"          = "Xenith",
+    "Bigfoot"         = "Bigfoot",
     "Symphony"        = "A5SE",
     "CytoStellar"     = "CytoStellar",
     stop( "Unsupported cytometer" )

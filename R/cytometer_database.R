@@ -24,6 +24,9 @@
 #' - `Xenith`: ThermoFisher Attune Xenith channels
 #' - `Xenith_description`: Filters for the Xenith
 #' - `Xenith_laser`: Laser associated with each channel on the Xenith
+#' - `Bigfoot`: Thermo Fisher Bigfoot spectral cell sorter channels
+#' - `Bigfoot_description`: Laser and filter of each Bigfoot channel
+#' - `Bigfoot_laser`: Laser associated with each channel on the Bigfoot
 #' - `A5SE`: BD FACSymphony A5 SE channels
 #' - `A5SE_laser`: Laser associated with each channel on the A5 SE
 #' - `CytoStellar_laser`: Laser associated with each channel on the CytoStellar

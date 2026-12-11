@@ -335,9 +335,12 @@ spectral.reference.plot <- function(
 .reference.library.spectra <- function( asp, detector.names ) {
   cyt <- .reference.library.cytometer( asp )
   database.path <- system.file( "extdata", package = "AutoSpectral" )
-  reference.fluors <- utils::read.csv(
-    file.path( database.path, paste0( cyt, "_spectral_reference_library.csv" ) ),
-    row.names = 1, check.names = FALSE )
+  library.file <- file.path( database.path, paste0( cyt, "_spectral_reference_library.csv" ) )
+  # no library for this cytometer (e.g. the Bigfoot): every fluorophore is
+  # reported as having no reference
+  if ( !file.exists( library.file ) )
+    return( matrix( numeric( 0 ), 0L, length( detector.names ), dimnames = list( NULL, detector.names ) ) )
+  reference.fluors <- utils::read.csv( library.file, row.names = 1, check.names = FALSE )
 
   # CytoStellar's reference library stores base detector names (no -A/-H
   # suffix), since users may acquire either or both; match on the base name
