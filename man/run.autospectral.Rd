@@ -17,7 +17,7 @@ run.autospectral(
   variants = TRUE,
   af.shape.bend = TRUE,
   correction = c("table", "all", "folder", "none"),
-  use.variants = TRUE,
+  use.variants = FALSE,
   prior.lambda = 1,
   stop.after = NULL,
   figures = TRUE,
@@ -80,7 +80,7 @@ correction. Bead files and the run's unstained samples are never in a
 group.}
 
 \item{use.variants, prior.lambda}{Unmixing settings, as in \code{unmix.fcs()}.
-Defaults \code{TRUE} and \code{1}.}
+Defaults \code{FALSE} and \code{1}.}
 
 \item{stop.after}{Optional stage name: end the run after that stage
 (\code{"control.file"}, \code{"samples"}, \code{"spectra"}, \code{"af.profiles"},

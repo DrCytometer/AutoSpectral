@@ -44,7 +44,7 @@ unmix.fcs(
   particle = NULL,
   prior.lambda = 1,
   af.shape.bend = TRUE,
-  use.variants = TRUE,
+  use.variants = FALSE,
   noise.weights = c("auto", "noise.model", "clamped"),
   use.corrections = TRUE,
   ...
@@ -235,10 +235,11 @@ shape bend on high-AF events. Default \code{TRUE}; no effect without a bend
 in the model.}
 
 \item{use.variants}{Logical, \code{pipeline = "noise"} only: use the model's
-spectral variant terms (\code{set.model.variant.terms()}). Default \code{TRUE}:
-used for each file the model has current terms for and whose AF is
-fixed before the fluorophores are fitted; files without them (no terms
-learnt, data clamped at zero) are unmixed without them, silently.
+spectral variant terms (\code{set.model.variant.terms()}). Default \code{FALSE}.
+With \code{TRUE}, they are used for each file the model has current terms
+for and whose AF is fixed before the fluorophores are fitted; files
+without them (no terms learnt, data clamped at zero) are unmixed
+without them, silently.
 The discrete variants of \code{spectra.variants} are for \code{"joint"} and
 \code{"legacy"}.}
 

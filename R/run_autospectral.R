@@ -98,7 +98,7 @@
 #'   corrections without using them. Default `NULL`: the files of the
 #'   correction groups, each with its own group.
 #' @param use.variants,prior.lambda Unmixing settings, as in `unmix.fcs()`.
-#'   Defaults `TRUE` and `1`.
+#'   Defaults `FALSE` and `1`.
 #' @param stop.after Optional stage name: end the run after that stage
 #'   (`"control.file"`, `"samples"`, `"spectra"`, `"af.profiles"`,
 #'   `"spread"`, `"noise.model"`, `"variant.terms"`, `"settled.spread"`,
@@ -139,7 +139,7 @@ run.autospectral <- function(
     variants          = TRUE,
     af.shape.bend     = TRUE,
     correction        = c( "table", "all", "folder", "none" ),
-    use.variants      = TRUE,
+    use.variants      = FALSE,
     prior.lambda      = 1,
     stop.after        = NULL,
     figures           = TRUE,

@@ -194,10 +194,11 @@
 #'   shape bend on high-AF events. Default `TRUE`; no effect without a bend
 #'   in the model.
 #' @param use.variants Logical, `pipeline = "noise"` only: use the model's
-#'   spectral variant terms (`set.model.variant.terms()`). Default `TRUE`:
-#'   used for each file the model has current terms for and whose AF is
-#'   fixed before the fluorophores are fitted; files without them (no terms
-#'   learnt, data clamped at zero) are unmixed without them, silently.
+#'   spectral variant terms (`set.model.variant.terms()`). Default `FALSE`.
+#'   With `TRUE`, they are used for each file the model has current terms
+#'   for and whose AF is fixed before the fluorophores are fitted; files
+#'   without them (no terms learnt, data clamped at zero) are unmixed
+#'   without them, silently.
 #'   The discrete variants of `spectra.variants` are for `"joint"` and
 #'   `"legacy"`.
 #' @param noise.weights `pipeline = "noise"` only: `"auto"` (default) uses the
@@ -254,7 +255,7 @@ unmix.fcs <- function(
     particle               = NULL,
     prior.lambda           = 1,
     af.shape.bend          = TRUE,
-    use.variants           = TRUE,
+    use.variants           = FALSE,
     noise.weights          = c( "auto", "noise.model", "clamped" ),
     use.corrections        = TRUE,
     ...
