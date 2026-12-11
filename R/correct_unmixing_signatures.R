@@ -3,6 +3,8 @@
 #' @title Correct Unmixing Signatures
 #'
 #' @description
+#' Deprecated in AutoSpectral 2.0.0: use `fix.my.unmix()` (Spectral Correction) instead.
+#'
 #' Detects and corrects shape errors in a reference `spectra` matrix directly
 #' from stained sample data, for the situation where the available reference
 #' spectra are subtly wrong for the sample being analysed - typically because
@@ -299,6 +301,8 @@ correct.unmixing.signatures <- function(
     min.deg.start           = 0.1,
     verbose                = TRUE
 ) {
+
+  lifecycle::deprecate_warn( "2.0.0", "correct.unmixing.signatures()", "fix.my.unmix()" )
 
   bg.mode <- match.arg( bg.mode )
 

@@ -281,6 +281,8 @@ supplied.}
 }
 }
 \description{
+Deprecated in AutoSpectral 2.0.0: use \code{fix.my.unmix()} (Spectral Correction) instead.
+
 Detects and corrects shape errors in a reference \code{spectra} matrix directly
 from stained sample data, for the situation where the available reference
 spectra are subtly wrong for the sample being analysed - typically because
