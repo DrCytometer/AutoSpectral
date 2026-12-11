@@ -5,7 +5,8 @@
 ### New features
 
 - Spectral Correction, ported from Honeychrome (frozen at Honeychrome
-  `979c85e`, 9 Dec 2026):
+  `d2d4ae0` with its later changes to `stable_subsample` and
+  `glasso_row`, 11 Dec 2026):
   [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md)
   now corrects reference spectra from fully stained samples exactly as
   Honeychrome’s Spectral Correction does, with its defaults: positivity
@@ -27,6 +28,18 @@
   takes an `autospectral.model` and FCS file paths; the 1.x arguments
   (`flow.control`, `variants`, `bg.mode`, `af.spectra` and the others)
   are gone.
+- Spectral Correction has four settings, off by default, that put a
+  graded answer in the place of a yes or no (as Honeychrome’s):
+  `stable.draws` (every subsample and split of the events follows one
+  fixed random order, so a set that gains or loses an event keeps the
+  rest of its subsample), `glasso.share` (a pair’s agreement with the
+  joint lasso is scaled by the share of the lasso’s fits that keep it),
+  `eligibility.ramp` with `eligibility.low` and `eligibility.high` (a
+  pair’s coverage, rise and span tests scale its trust along a ramp
+  about each cut instead of refusing it), and `hypernegative.graded` (a
+  coefficient only partly let through by the hypernegative weight stays
+  whole, with its trust scaled by that part). With the defaults the
+  results are unchanged.
 - [`set.model.corrections()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.corrections.md):
   runs Spectral Correction for each correction group of the model’s
   sample table, measures the spillover spread again on the controls
@@ -76,7 +89,8 @@
   a sample unmixed with the base and with the corrected spectra side by
   side (axis scales shared); whether the run unmixes with the
   corrections and for which sample folders. The Run page and the Samples
-  page no longer set correction groups.
+  page no longer set correction groups. Tick folder ticks every listed
+  sample of a chosen sample folder, keeping the other ticks.
 - Several AF profiles per sample, as in Honeychrome: a sample table’s
   `af.profile` can name several profiles separated by `";"` (for example
   lymphocytes and monocytes). Their spectra are stacked into one AF
@@ -458,6 +472,48 @@
 
 ### Changes
 
+- [`check.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/check.control.file.md)
+  returns a data frame with no rows when it finds no issues, as
+  documented, instead of `TRUE`.
+
+- [`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md):
+  a sample file without every detector of the model (for example one
+  from another cytometer) is marked `"failed"` in `unmixed_files.csv`
+  with the detectors it lacks, and the other files are unmixed; the run
+  no longer stops at it.
+
+- The settled spread stage is recorded as skipped, with the reason, when
+  no control gives enough bright events to fit it; a later call with the
+  same inputs keeps the first-pass spread instead of trying again.
+
+- The detector voltage check reads a detector without a voltage (or
+  gain) keyword as missing instead of stopping with “subscript out of
+  bounds”.
+
+- The R path of the AF shape bend solves the systems in which a shape is
+  held at zero without [`solve()`](https://rdrr.io/r/base/solve.html)’s
+  conditioning check, as the compiled code does; before, it stopped with
+  “system is computationally singular”.
+
+- Fluorophore database: ViaDye Red (Live-or-Dye 615/740).
+
+- [`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md):
+  an unnamed `af.assignment` (one AF profile for every cell file) is
+  applied as documented; before, it was read as a file name.
+
+- `unmix.m2pg( use.rcpp = FALSE )` works on a panel of one fluorophore
+  (before: “non-conformable arguments”).
+
+- The settled spread counts as settled at a round that changes nothing
+  (for example when the fitted rows are zero, or a one-fluorophore
+  panel), instead of running every round and reporting not settled.
+
+- [`estimate.noise.model()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.noise.model.md)
+  warns when the fit hit a bound (sigma0 clamped high or raised to the
+  floor, or kappa pooled) on more than half the detectors and less than
+  half of the held-out calibration cells are in band (data not clamped):
+  the controls or unstained cells did not determine the model.
+
 - [`get.spillover.spread()`](https://drcytometer.github.io/AutoSpectral/reference/get.spillover.spread.md),
   [`learn.variant.terms()`](https://drcytometer.github.io/AutoSpectral/reference/learn.variant.terms.md)
   /
@@ -608,6 +664,10 @@
   ([`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md)).
   They will be removed in a later release.
 - `fix.my.unmix.test()` is no longer exported.
+- [`correct.unmixing.signatures()`](https://drcytometer.github.io/AutoSpectral/reference/correct.unmixing.signatures.md)
+  is deprecated and warns when called; use
+  [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md)
+  (Spectral Correction).
 
 ## AutoSpectral 1.9.1 (2026-12-01)
 

@@ -43,7 +43,10 @@ The stages, in order:
     corrected rows. Each file is recorded in `unmixed_files.csv` once
     written; a file is unmixed again only when its inputs (the model,
     its corrections, its row of the sample table, the unmixing settings,
-    the file itself) changed or its output is missing.
+    the file itself) changed or its output is missing. A file without
+    every detector of the model (for example one from another cytometer)
+    is marked `"failed"`, with the missing detectors in its messages,
+    and the other files are unmixed.
 
 The run stops on missing or unreadable inputs and on an error raised by
 a step. The steps' own quality checks (a noise calibration out of band,

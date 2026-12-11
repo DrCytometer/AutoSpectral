@@ -75,5 +75,7 @@ check.control.file(
 
 ## Value
 
-A dataframe of errors and warnings intended to help the user fix
-problems with the `control.def.file`.
+A data frame of errors and warnings intended to help the user fix
+problems with the `control.def.file` (columns `severity`, `rule`,
+`filename`, `column`, `message`); with no rows when there are none. With
+`strict = TRUE`, errors stop instead.

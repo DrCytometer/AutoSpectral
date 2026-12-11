@@ -59,5 +59,5 @@
 
 ### About
 
-- [17
-  Acknowledgements](https://drcytometer.github.io/AutoSpectral/articles/17_Acknowledgements.md):
+- [17 Acknowledgements &
+  References](https://drcytometer.github.io/AutoSpectral/articles/17_Acknowledgements.md):

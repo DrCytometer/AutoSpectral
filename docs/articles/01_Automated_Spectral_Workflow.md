@@ -623,7 +623,7 @@ spleen](figures/Automated_workflow/af_spectra.jpg)
 
 Autofluorescence profiles in the spleen
 
-The black line is the median AF spectrum (what you might use as a single
+The black line is the mean AF spectrum (what you might use as a single
 AF parameter); the red band is the variation around it:
 
 ![Autofluorescence variation in the

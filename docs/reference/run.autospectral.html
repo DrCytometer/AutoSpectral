@@ -30,7 +30,9 @@ correction group with its group's active corrected rows. Each file is
 recorded in unmixed_files.csv once written; a file is unmixed again
 only when its inputs (the model, its corrections, its row of the
 sample table, the unmixing settings, the file itself) changed or its
-output is missing.
+output is missing. A file without every detector of the model (for
+example one from another cytometer) is marked &quot;failed&quot;, with the
+missing detectors in its messages, and the other files are unmixed.
 
 
 The run stops on missing or unreadable inputs and on an error raised by a
@@ -73,7 +75,9 @@ correction group with its group's active corrected rows. Each file is
 recorded in unmixed_files.csv once written; a file is unmixed again
 only when its inputs (the model, its corrections, its row of the
 sample table, the unmixing settings, the file itself) changed or its
-output is missing.
+output is missing. A file without every detector of the model (for
+example one from another cytometer) is marked &quot;failed&quot;, with the
+missing detectors in its messages, and the other files are unmixed.
 
 
 The run stops on missing or unreadable inputs and on an error raised by a
@@ -136,7 +140,7 @@ session while the run goes on, with read.run.status()."></head><body>
     <li><a class="dropdown-item" href="../articles/01_Full_AutoSpectral_Workflow.html">01 Full Legacy Workflow Example</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>About</h6></li>
-    <li><a class="dropdown-item" href="../articles/17_Acknowledgements.html">17 Acknowledgements</a></li>
+    <li><a class="dropdown-item" href="../articles/17_Acknowledgements.html">17 Acknowledgements &amp; References</a></li>
   </ul></li>
 <li class="active nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -185,7 +189,9 @@ correction group with its group's active corrected rows. Each file is
 recorded in <code>unmixed_files.csv</code> once written; a file is unmixed again
 only when its inputs (the model, its corrections, its row of the
 sample table, the unmixing settings, the file itself) changed or its
-output is missing.</p></li>
+output is missing. A file without every detector of the model (for
+example one from another cytometer) is marked <code>"failed"</code>, with the
+missing detectors in its messages, and the other files are unmixed.</p></li>
 </ol><p>The run stops on missing or unreadable inputs and on an error raised by a
 step. The steps' own quality checks (a noise calibration out of band, a
 spread that did not settle, a control with few positives) only warn; their

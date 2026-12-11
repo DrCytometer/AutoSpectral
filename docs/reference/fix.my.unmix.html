@@ -150,7 +150,7 @@ file's AF profile from the model's sample table (beads by least squares)."></hea
     <li><a class="dropdown-item" href="../articles/01_Full_AutoSpectral_Workflow.html">01 Full Legacy Workflow Example</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>About</h6></li>
-    <li><a class="dropdown-item" href="../articles/17_Acknowledgements.html">17 Acknowledgements</a></li>
+    <li><a class="dropdown-item" href="../articles/17_Acknowledgements.html">17 Acknowledgements &amp; References</a></li>
   </ul></li>
 <li class="active nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -349,6 +349,18 @@ fluorophore phase one changed or phase two accepted: <code>fluorophore</code>,
     <p>Every setting of Honeychrome's Spectral Correction is available through
 <code>settings</code>, under its name with dots (for example <code>max.angle</code>,
 <code>hypernegative.rule</code>); the defaults are Honeychrome's.</p>
+<p>Four settings, off by default, put a graded answer in the place of a yes
+or no. <code>stable.draws</code>: every subsample and split of the events follows
+one fixed random order of the events, so a set that gains or loses an
+event keeps the rest of its subsample. <code>glasso.share</code>: a pair's agreement
+with the joint lasso is scaled by the share of the lasso's fits (on all
+events and on each half, at the chosen penalty and its two neighbours)
+that keep the pair. <code>eligibility.ramp</code>: a pair's coverage, rise and span
+tests scale its trust along a ramp from <code>eligibility.low</code> (default 0.5)
+to <code>eligibility.high</code> (default 2) times each cut, where otherwise a pair
+below a cut is refused. <code>hypernegative.graded</code>: where the hypernegative
+weight lets only part of a coefficient through, the coefficient stays
+whole and its trust is multiplied by that part.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

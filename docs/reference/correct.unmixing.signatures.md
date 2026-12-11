@@ -1,5 +1,9 @@
 # Correct Unmixing Signatures
 
+Deprecated in AutoSpectral 2.0.0: use
+[`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md)
+(Spectral Correction) instead.
+
 Detects and corrects shape errors in a reference `spectra` matrix
 directly from stained sample data, for the situation where the available
 reference spectra are subtly wrong for the sample being analysed -
