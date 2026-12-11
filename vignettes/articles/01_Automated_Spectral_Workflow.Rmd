@@ -453,13 +453,11 @@ Each AF profile is plotted in `figure_autofluorescence` as a spectral trace and 
 knitr::include_graphics("figures/Automated_workflow/af_spectra.jpg")
 ```
 
-The black line is the median AF spectrum (what you might use as a single AF parameter); the red band is the variation around it:
+The black line is the mean AF spectrum (what you might use as a single AF parameter); the red band is the variation around it:
 
 ```{r, echo=FALSE, fig.cap="Autofluorescence variation in the spleen", fig.align="center"}
 knitr::include_graphics("figures/Automated_workflow/af_density.jpg")
 ```
-
-<!-- CHECK: these two figures are from the 1.x workflow; regenerate from AutoSpectral_model/figure_autofluorescence if the 2.0 plots differ. -->
 
 ## Unmixing with the model
 

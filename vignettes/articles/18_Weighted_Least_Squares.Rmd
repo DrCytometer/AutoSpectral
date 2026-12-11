@@ -120,8 +120,6 @@ knitr::include_graphics("figures/Noise/settled_spread_rounds_ID7000.png")
 
 On the Leuven ID7000 controls the spread settled in 4 rounds, at a median of 0.24 times the first-pass spread: most dyes add about a quarter as much spread to their neighbours under noise-weighted unmixing with per-cell AF as under plain least squares. A few rows grow: BUV615, BV711, BV605, BUV661, BUV563, BV785 and SBB675. For four of them (BUV615, BV711, BV605 and BUV661) the first pass measured no spread into most other dyes, and the settled spread does.
 
-<!-- CHECK: why the first pass measures no spread for BUV615, BV711, BV605 and BUV661 into most dyes (21 to 32 of 39 targets zero) while the settled spread does; see site_v2_settled_rows.R. -->
-
 # What weighting buys, and what it costs
 
 Weighting mainly shrinks **spillover spreading**, the widening of other channels caused by a bright stain. It also narrows negatives and raises stain index, at the cost of a small bias on dim cells positive for two very similar dyes.
