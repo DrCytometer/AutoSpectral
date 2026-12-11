@@ -72,8 +72,8 @@
 #' @param fcs.file Path of the AF profile's unstained FCS file.
 #' @param model An `autospectral.model` with the AF profile and the noise
 #'   model.
-#' @param af.profile Character, the AF profile. Default: the model's only
-#'   profile.
+#' @param af.profile Character, the AF profile, or several combined
+#'   (separated by `";"`). Default: the model's only profile.
 #' @param asp The AutoSpectral parameter list (`asp$expr.data.max`, the
 #'   scatter parameter for SSC).
 #' @param af.prior Optional `autospectral.af.prior` of `fcs.file`. Default:
@@ -155,15 +155,21 @@ print.autospectral.af.bend <- function( x, ... ) {
 #' @title Learn and Store the AF Shape Bends of a Model
 #'
 #' @description
-#' Learns the AF shape bend of each AF profile in the model (or of the one
+#' Learns the AF shape bend of each AF profile in the model (or of the ones
 #' named) on the unstained sample its envelope records, with that sample's
 #' AF prior, and stores them in the model's `af.bend` part, keyed by profile.
-#' A stored bend is kept while its profile, the unstained file, the spread
-#' and the noise model are unchanged. See `learn.af.bend()`.
+#' A combination of profiles that a sample of the model's sample table is
+#' given (separated by `";"`) has a bend of its own, learnt with the combined
+#' library on the unstained sample of the first of its profiles that records
+#' one, as Honeychrome does. A stored bend is kept while its profile, the
+#' unstained file, the spread and the noise model are unchanged. See
+#' `learn.af.bend()`.
 #'
 #' @param model An `autospectral.model`.
 #' @param asp The AutoSpectral parameter list.
-#' @param af.profile Optional character, the profiles to learn. Default: all.
+#' @param af.profile Optional character, the profiles (or combinations,
+#'   separated by `";"`) to learn. Default: every profile and every
+#'   combination in the sample table.
 #' @param refit Logical, learn every bend again. Default `FALSE`.
 #' @param verbose Logical. Default `TRUE`.
 #'
@@ -176,15 +182,15 @@ print.autospectral.af.bend <- function( x, ... ) {
 set.model.af.bend <- function( model, asp, af.profile = NULL, refit = FALSE, verbose = TRUE ) {
 
   .check.model.class( model )
-  profiles <- if ( is.null( af.profile ) ) names( model$af.profiles ) else af.profile
+  profiles <- if ( is.null( af.profile ) ) c( names( model$af.profiles ), .af.profile.combinations( model ) ) else
+    unique( vapply( af.profile, function( p ) paste( .af.profile.names( p ), collapse = ";" ), character( 1 ) ) )
   if ( !length( profiles ) ) stop( "The model holds no AF profile.", call. = FALSE )
   bends <- if ( is.null( model$af.bend ) ) list() else unclass( model$af.bend )
   attr( bends, "built.from" ) <- NULL
 
   for ( p in profiles ) {
-    env <- attr( model$af.profiles[[ p ]], "af.envelope" )
-    path <- if ( is.null( env$unstained.path ) ) NA_character_ else env$unstained.path
-    if ( is.na( path ) || !file.exists( path ) ) {
+    path <- .af.reference.path( model, .af.profile.names( p ) )
+    if ( is.na( path ) ) {
       warning( "AF profile ", p, ": its unstained sample cannot be found, so no AF shape bend is learnt. ",
                "Store the path with add.af.envelope().", call. = FALSE )
       next
@@ -197,6 +203,29 @@ set.model.af.bend <- function( model, asp, af.profile = NULL, refit = FALSE, ver
   class( bends ) <- "autospectral.af.bends"
   attr( bends, "built.from" ) <- .built.from( model$spectra, step = "set.model.af.bend()" )
   set.model.part( model, "af.bend", bends )
+}
+
+# The combinations of several AF profiles the model's sample table gives its
+# cell files, each as its ";"-separated name.
+.af.profile.combinations <- function( model ) {
+  s <- model$samples
+  if ( is.null( s ) || !nrow( s ) ) return( character( 0 ) )
+  sets <- lapply( s$af.profile[ s$particle == "cells" & !is.na( s$af.profile ) ], .af.profile.names )
+  sets <- sets[ lengths( sets ) > 1L & vapply( sets, function( x ) all( x %in% names( model$af.profiles ) ), logical( 1 ) ) ]
+  unique( vapply( sets, paste, character( 1 ), collapse = ";" ) )
+}
+
+# Learns the AF shape bends of the profile combinations of the model's sample
+# table that the model holds no current bend for (before a folder is
+# unmixed, once the sample table is set). A combination whose bend cannot be
+# learnt is unmixed without one, with a warning.
+.learn.combination.bends <- function( model, asp, verbose = TRUE ) {
+  combos <- .af.profile.combinations( model )
+  if ( !length( combos ) ) return( model )
+  tryCatch( set.model.af.bend( model, asp, af.profile = combos, verbose = verbose ), error = function( e ) {
+    warning( "The AF shape bends of the AF profile combinations could not be learnt (", conditionMessage( e ),
+             "); those samples are unmixed without one.", call. = FALSE )
+    model } )
 }
 
 # Whether a stored bend still matches its profile, file, spread and noise model.

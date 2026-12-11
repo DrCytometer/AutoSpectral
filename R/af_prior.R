@@ -65,8 +65,9 @@
 #' @param fcs.file Path to the sample's FCS file.
 #' @param model An `autospectral.model` holding the spectra, the AF profile
 #'   with its envelope, the spillover spread and the noise model.
-#' @param af.profile Character, the AF profile the sample is unmixed with.
-#'   Default: the model's only profile.
+#' @param af.profile Character, the AF profile the sample is unmixed with,
+#'   or several combined (separated by `";"`). Default: the model's only
+#'   profile.
 #' @param asp The AutoSpectral parameter list (detector ceiling
 #'   `asp$expr.data.max`, scatter parameters).
 #' @param particle `"cells"` or `"beads"`, the noise class. Default: from
@@ -245,9 +246,8 @@ set.model.af.priors <- function( model, asp, files = NULL, af.profile = NULL, re
   prior <- suppressWarnings( fit.af.prior( fcs.file, model, lib$profile.name, asp, verbose = verbose ) )
   if ( !is.null( prior ) ) return( prior )
 
-  env <- attr( model$af.profiles[[ lib$profile.name ]], "af.envelope" )
-  ref <- if ( is.null( env$unstained.path ) ) NA_character_ else env$unstained.path
-  if ( is.na( ref ) || !file.exists( ref ) ) {
+  ref <- .af.reference.path( model, lib$profile.names )
+  if ( is.na( ref ) ) {
     warning( key, ": too few usable events and the AF profile's unstained sample cannot be found; ",
              "its AF abundance will be clamped. Store the unstained sample's path with add.af.envelope().",
              call. = FALSE )
@@ -259,6 +259,18 @@ set.model.af.priors <- function( model, asp, files = NULL, af.profile = NULL, re
   if ( verbose && !is.null( prior ) )
     message( key, ": too few usable events; using the AF prior of ", basename( ref ), "." )
   prior
+}
+
+# The unstained sample an AF library's prior and AF shape bend fall back on:
+# that of the first of its profiles whose envelope records an unstained file
+# found on this computer, else NA.
+.af.reference.path <- function( model, profile.names ) {
+  for ( p in profile.names ) {
+    env <- attr( model$af.profiles[[ p ]], "af.envelope" )
+    path <- env$unstained.path
+    if ( !is.null( path ) && !is.na( path ) && file.exists( path ) ) return( path )
+  }
+  NA_character_
 }
 
 # Whether a stored prior still matches what it would be fitted from now.
@@ -444,20 +456,26 @@ set.model.af.priors <- function( model, asp, files = NULL, af.profile = NULL, re
 .robust.sd <- function( x ) 1.4826 * stats::median( abs( x - stats::median( x ) ) )
 
 # Every event's chosen variant, its unclamped AF reading on it (k.hat) and on
-# the library's mean spectrum (k.mean), and the AF-free unmix.
+# the library's mean spectrum (k.mean), and the AF-free unmix. With several
+# profiles, k.mean is read on the mean spectrum whose fit removes the most
+# residual.
 .af.estimates <- function( raw, lib, chunk.size = 50000L ) {
   n <- nrow( raw )
   best <- integer( n )
   k.hat <- numeric( n )
   k.mean <- numeric( n )
   u <- matrix( 0, n, nrow( lib$spectra ) )
-  m <- if ( is.null( lib$envelope ) ) 1L else lib$envelope$mean.row
+  means <- if ( is.null( lib$envelope ) ) 1L else lib$envelope$mean.row
   for ( start in seq.int( 1L, n, by = as.integer( chunk.size ) ) ) {
     rows <- start:min( start + as.integer( chunk.size ) - 1L, n )
     blk <- .assign.af.block( raw[ rows, , drop = FALSE ], lib )
+    m <- if ( length( means ) == 1L ) rep( means, length( rows ) ) else
+      means[ max.col( blk$numerator[ , means, drop = FALSE ]^2 / rep( lib$r.dots[ means ], each = length( rows ) ),
+                      ties.method = "first" ) ]
+    idx <- cbind( seq_along( rows ), m )
     best[ rows ] <- blk$best
     k.hat[ rows ] <- blk$numerator[ cbind( seq_along( rows ), blk$best ) ] / lib$k.denom[ blk$best ]
-    k.mean[ rows ] <- blk$numerator[ , m ] / lib$k.denom[ m ]
+    k.mean[ rows ] <- blk$numerator[ idx ] / lib$k.denom[ m ]
     u[ rows, ] <- blk$unmixed
   }
   list( best = best, k.hat = k.hat, k.mean = k.mean, u = u )

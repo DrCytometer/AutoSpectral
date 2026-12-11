@@ -54,9 +54,15 @@
 #' shapes (see `learn.af.bend()`). The AF abundance and AF Index are
 #' unchanged.
 #'
-#' Simplifications of this version: one AF profile per call; the prior mean
-#' depends on log SSC only; events refitted on their unsaturated detectors
-#' are not bent.
+#' **Several AF profiles.** A sample can be given several profiles (for
+#' example lymphocytes and monocytes): their spectra are stacked into one
+#' library, each keeping its own envelope. Positivity is judged at the mean
+#' AF spectrum of the profile that best fits the cell's residual, with that
+#' profile's variance of the negative. The prior and the AF shape bend are
+#' those of the combined library.
+#'
+#' Simplifications of this version: the prior mean depends on log SSC only;
+#' events refitted on their unsaturated detectors are not bent.
 #'
 #' @param raw.data Numeric matrix of raw events, events x detectors. Columns
 #'   are matched to the model's detectors by name; other columns are ignored,
@@ -65,7 +71,8 @@
 #'   and (for the positivity weighting with spread, and the noise-aware
 #'   abundance) the spillover spread and the noise model. The AF choice
 #'   uses the first-pass spread; the settled spread is for `unmix.m2pg()`.
-#' @param af.profile Character, the name of the AF profile in `model`.
+#' @param af.profile Character, the name of the AF profile in `model`, or
+#'   several, as a vector or separated by `";"` (combined into one library).
 #'   Default: the model's only profile.
 #' @param asp The AutoSpectral parameter list; `asp$expr.data.max` is the
 #'   detector ceiling.
@@ -191,9 +198,10 @@ unmix.per.cell.af <- function(
   )
 }
 
-# The library of one AF profile in a model, with its runtime envelope. The
-# envelope's spread is the model's settled spread when it holds a current
-# one (settled = TRUE), otherwise the first-pass spread.
+# The AF library of one AF profile in a model, or of several combined, with
+# its runtime envelope. The envelope's spread is the model's settled spread
+# when it holds a current one (settled = TRUE), otherwise the first-pass
+# spread.
 .model.af.library <- function( model, af.profile, asp, positivity = TRUE, settled = TRUE ) {
   profiles <- model$af.profiles
   if ( !length( profiles ) )
@@ -204,26 +212,146 @@ unmix.per.cell.af <- function(
       stop( "The model holds several AF profiles; name one with `af.profile`.", call. = FALSE )
     af.profile <- names( profiles )[ 1 ]
   }
-  if ( !af.profile %in% names( profiles ) )
-    stop( "The model holds no AF profile called ", af.profile, ".", call. = FALSE )
-  af <- .refresh.af.envelope( profiles[[ af.profile ]], model$spectra )
+  names <- .af.profile.names( af.profile )
+  missing <- setdiff( names, names( profiles ) )
+  if ( !length( names ) || length( missing ) )
+    stop( "The model holds no AF profile called ", paste( missing, collapse = ", " ), ".", call. = FALSE )
   ceiling <- if ( is.null( asp$expr.data.max ) ) Inf else asp$expr.data.max
   spread <- if ( settled && positivity ) .model.settled.spread( model ) else NULL
   if ( is.null( spread ) && !is.null( model$spread ) ) spread <- model$spread$spillover.spread
-  envelope <- if ( positivity ) .runtime.af.envelope( af, model$spectra, spread, ceiling ) else NULL
-  if ( positivity && is.null( envelope ) )
-    warning( "AF profile ", af.profile, " has no negative envelope; the AF choice uses the joint L2 ",
-             "score. Extract it again with get.af.spectra() to store one.", call. = FALSE )
+  afs <- lapply( names, function( p ) .refresh.af.envelope( profiles[[ p ]], model$spectra ) )
+  envelope <- NULL
+  if ( positivity ) {
+    envelopes <- lapply( afs, .runtime.af.envelope, spectra = model$spectra, spread = spread, ceiling = ceiling )
+    envelope <- .combine.af.envelopes( envelopes, vapply( afs, nrow, integer( 1 ) ) )
+    if ( is.null( envelope ) )
+      warning( "AF profile ", paste( names[ vapply( envelopes, is.null, logical( 1 ) ) ], collapse = ", " ),
+               " has no negative envelope; the AF choice uses the joint L2 score. Extract it again with ",
+               "get.af.spectra() to store one.", call. = FALSE )
+  }
+  af <- do.call( rbind, lapply( afs, function( a ) unclass( as.matrix( a ) )[ , colnames( model$spectra ), drop = FALSE ] ) )
   lib <- .af.library( model$spectra, af, envelope )
-  lib$profile.name <- af.profile
-  lib$profile.fingerprint <- .af.profile.fingerprint( af )
+  lib$profile.name <- paste( names, collapse = ";" )
+  lib$profile.names <- names
+  lib$profile.fingerprint <- .af.library.fingerprint( afs )
   lib
+}
+
+# The fingerprint of an AF library's profiles (their spectra and variances
+# of the negative): one profile's own, or of the profiles in order.
+.af.library.fingerprint <- function( afs ) {
+  if ( length( afs ) == 1L ) .af.profile.fingerprint( afs[[ 1 ]] ) else
+    .object.fingerprint( unname( lapply( afs, .af.profile.fingerprint ) ) )
 }
 
 .af.profile.fingerprint <- function( af.spectra ) {
   env <- attr( af.spectra, "af.envelope" )
   .object.fingerprint( list( spectra = unclass( as.matrix( af.spectra ) )[ , , drop = FALSE ],
                              null.var = if ( is.null( env ) ) NULL else env$null.var ) )
+}
+
+#' @title Experiment-Wide AF Index
+#'
+#' @description
+#' The AF Index of each row of an AF library, numbered across every AF
+#' profile the model holds, as Honeychrome numbers it: every spectrum of
+#' every profile gets one index, 1 to N (N the number of AF spectra in the
+#' model), profiles in the order the model stores them, and within a profile
+#' the spectra in order of spectral angle to the profile's mean spectrum,
+#' closest first (ties keep their stored order). So a cell's AF Index names
+#' the same AF spectrum in every file of the experiment, whichever profiles
+#' its sample was given.
+#'
+#' @param model An `autospectral.model`.
+#' @param profile.names The library's profiles, in the order their spectra
+#'   are stacked.
+#'
+#' @return An integer vector, one index per library row; `NULL` when no
+#'   name is a profile of the model.
+#'
+#' @noRd
+.af.index.lookup <- function( model, profile.names ) {
+  offsets <- list()
+  offset <- 0L
+  for ( p in names( model$af.profiles ) ) {
+    af <- unclass( as.matrix( model$af.profiles[[ p ]] ) )
+    n <- nrow( af )
+    rank <- integer( n )
+    rank[ .rank.af.spectra( af ) ] <- seq_len( n )
+    offsets[[ p ]] <- offset + rank
+    offset <- offset + n
+  }
+  parts <- offsets[ intersect( profile.names, names( offsets ) ) ]
+  if ( !length( parts ) ) return( NULL )
+  as.integer( unlist( parts[ profile.names[ profile.names %in% names( parts ) ] ], use.names = FALSE ) )
+}
+
+# The number of AF spectra across the model's AF profiles (the largest AF
+# Index).
+.af.index.total <- function( model ) {
+  sum( vapply( model$af.profiles, function( a ) nrow( as.matrix( a ) ), integer( 1 ) ) )
+}
+
+# One profile's spectra in order of spectral angle to its mean spectrum,
+# closest first (cosine similarity descending, ties in stored order).
+.rank.af.spectra <- function( af ) {
+  if ( !nrow( af ) ) return( integer( 0 ) )
+  norms <- sqrt( rowSums( af^2 ) )
+  norms[ norms < 1e-12 ] <- 1
+  m <- colMeans( af )
+  cosine <- as.vector( af %*% m ) / ( norms * max( sqrt( sum( m^2 ) ), 1e-12 ) )
+  order( -cosine, seq_len( nrow( af ) ) )
+}
+
+#' @title The AF Profile Names of an Assignment
+#'
+#' @description
+#' A sample's AF profile assignment names one profile or several, as a
+#' character vector or in one string separated by `";"` (the sample table's
+#' form). Returns the names, trimmed, empty and missing ones dropped, in
+#' order and without repeats.
+#'
+#' @noRd
+.af.profile.names <- function( x ) {
+  if ( is.null( x ) ) return( character( 0 ) )
+  x <- unlist( strsplit( as.character( x[ !is.na( x ) ] ), ";", fixed = TRUE ), use.names = FALSE )
+  x <- trimws( x )
+  unique( x[ nzchar( x ) ] )
+}
+
+#' @title Envelope of a Combined AF Library
+#'
+#' @description
+#' The runtime envelope of profiles whose spectra are stacked in the order
+#' given, `sizes[ i ]` spectra each: the variance of the negative of each
+#' profile stacked (three rows per profile: c0, c1, c2), the library row of
+#' each profile's mean AF spectrum in `mean.row`, and the spread, ceiling and
+#' saturated share the profiles share. `NULL` when any profile has no
+#' envelope; a single envelope is returned as it is.
+#'
+#' @noRd
+.combine.af.envelopes <- function( envelopes, sizes ) {
+  if ( !length( envelopes ) || any( vapply( envelopes, is.null, logical( 1 ) ) ) ) return( NULL )
+  if ( length( envelopes ) == 1L ) return( envelopes[[ 1 ]] )
+  offsets <- c( 0L, cumsum( as.integer( sizes ) ) )[ seq_along( envelopes ) ]
+  merged <- envelopes[[ 1 ]]
+  merged$null.var <- do.call( rbind, lapply( envelopes, function( e ) e$null.var ) )
+  merged$mean.row <- as.integer( unlist( Map( function( e, o ) e$mean.row + o, envelopes, offsets ) ) )
+  merged
+}
+
+#' @title The Mean AF Row Each Event Is Judged At
+#'
+#' @description
+#' With several profiles in a library, positivity is judged at the mean AF
+#' spectrum of the profile whose fit leaves the smallest proportional
+#' residual (`e.resid`, events x variants); the first wins ties. Returns the
+#' position in `mean.row` per event (1 with one profile).
+#'
+#' @noRd
+.mean.row.pick <- function( e.resid, mean.row ) {
+  if ( length( mean.row ) == 1L ) return( rep( 1L, nrow( e.resid ) ) )
+  max.col( -e.resid[ , mean.row, drop = FALSE ], ties.method = "first" )
 }
 
 # Raw events with the model's detectors, in the model's order.
@@ -268,16 +396,22 @@ unmix.per.cell.af <- function(
   2 * stats::pnorm( -pmax( position, 0 ) / sqrt( pmax( var, .AF.VAR.FLOOR ) ) )
 }
 
-# Fluorophore term of the positivity-weighted score, events x variants.
-.positivity.fluor.term <- function( u, k, lib ) {
+# Fluorophore term of the positivity-weighted score, events x variants. With
+# several profiles, each event is judged at the mean AF row of the profile
+# with the smallest proportional residual (e.resid), with that profile's
+# variance of the negative.
+.positivity.fluor.term <- function( u, k, lib, e.resid ) {
   env <- lib$envelope
   n <- nrow( u )
-  m <- env$mean.row
-  k.mean <- k[ , m ]
-  position <- u - outer( k.mean, lib$v[ , m ] )
+  pick <- .mean.row.pick( e.resid, env$mean.row )
+  m <- env$mean.row[ pick ]
+  k.mean <- k[ cbind( seq_len( n ), m ) ]
+  position <- u - k.mean * t( lib$v )[ m, , drop = FALSE ]
   nv <- env$null.var
-  var <- rep( nv[ 1, ], each = n ) + k.mean * ( rep( nv[ 2, ], each = n ) + k.mean * rep( nv[ 3, ], each = n ) )
-  dim( var ) <- dim( u )
+  c0 <- nv[ 3L * pick - 2L, , drop = FALSE ]
+  c1 <- nv[ 3L * pick - 1L, , drop = FALSE ]
+  c2 <- nv[ 3L * pick, , drop = FALSE ]
+  var <- c0 + k.mean * ( c1 + k.mean * c2 )
   spread.var <- .af.spread.variance( position, env )
   if ( !is.null( spread.var ) ) var <- var + spread.var
   weight <- .positivity.weight( position, var ) * rep( lib$w, each = n )
@@ -317,7 +451,7 @@ unmix.per.cell.af <- function(
   e.resid <- pmax( e.resid, 0 ) / base.e.resid
 
   if ( !is.null( lib$envelope ) ) {
-    e.fluor <- .positivity.fluor.term( unmixed, k, lib )
+    e.fluor <- .positivity.fluor.term( unmixed, k, lib, e.resid )
     score <- log( e.fluor + 1e-12 ) + log( e.resid + 1e-12 )
     return( list( best = .first.within.tolerance( score ), numerator = numerator, unmixed = unmixed ) )
   }

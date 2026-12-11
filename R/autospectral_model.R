@@ -273,7 +273,7 @@ check.autospectral.model <- function( model, spectra = NULL, parts = NULL,
       paste( unique( report$step[ report$part %in% missing ] ), collapse = ", " ), "." ) )
 
   if ( !is.null( model$samples ) && !is.null( model$af.profiles ) ) {
-    unknown <- setdiff( stats::na.omit( model$samples$af.profile ),
+    unknown <- setdiff( .af.profile.names( model$samples$af.profile ),
                         c( "auto", names( model$af.profiles ) ) )
     if ( length( unknown ) )
       problems <- c( problems, paste0(
@@ -314,8 +314,8 @@ check.autospectral.model <- function( model, spectra = NULL, parts = NULL,
 #'   (recycled). Default `NA` (none).
 #'
 #' @return A data frame: `file`, `particle` (`"cells"` or `"beads"`),
-#'   `af.profile` (a profile name, `"auto"`, or `NA` for no AF) and
-#'   `correction.group`.
+#'   `af.profile` (a profile name, several separated by `";"`, `"auto"`, or
+#'   `NA` for no AF) and `correction.group`.
 #'
 #' @export
 
@@ -345,8 +345,10 @@ define.sample.table <- function( files, model = NULL, af.profile = NULL,
 #'
 #' @description
 #' Checks a per-sample table (see `define.sample.table()`) and stores it in
-#' the model: each file's AF profile must be one the model holds, `"auto"`,
-#' or `NA` (no AF), and its particle type `"cells"` or `"beads"`.
+#' the model: each file's AF profile must be one the model holds, several of
+#' them separated by `";"` (combined into one AF library, as for a sample
+#' with lymphocytes and monocytes), `"auto"`, or `NA` (no AF), and its
+#' particle type `"cells"` or `"beads"`.
 #'
 #' @param model An `autospectral.model`.
 #' @param samples Data frame with columns `file`, `particle`, `af.profile`
@@ -373,7 +375,7 @@ set.model.samples <- function( model, samples ) {
     stop( "`particle` must be \"cells\" or \"beads\", not: ", paste( bad, collapse = ", " ), ".",
           call. = FALSE )
   known <- c( "auto", names( model$af.profiles ) )
-  unknown <- setdiff( stats::na.omit( samples$af.profile ), known )
+  unknown <- setdiff( .af.profile.names( samples$af.profile ), known )
   if ( length( unknown ) )
     stop( "The model holds no AF profile called: ", paste( unknown, collapse = ", " ),
           ". Add it with set.model.part( model, \"af.profiles\", ... ) or use \"auto\".",

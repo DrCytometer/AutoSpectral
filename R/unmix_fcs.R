@@ -183,8 +183,8 @@
 #'   at least the noise model and the spillover spread, and the AF profiles
 #'   for AF. Required by `pipeline = "noise"`; not used otherwise.
 #' @param af.profile Character, `pipeline = "noise"` only: the AF profile the
-#'   file is unmixed with, or `NA` for no AF. Default `NULL`: from the model
-#'   (see above).
+#'   file is unmixed with, several combined into one library (separated by
+#'   `";"`), or `NA` for no AF. Default `NULL`: from the model (see above).
 #' @param particle `"cells"` or `"beads"`, `pipeline = "noise"` only.
 #'   Default `NULL`: from the model's sample table or the file name.
 #' @param prior.lambda Numeric, `pipeline = "noise"` only: strength of the
@@ -194,7 +194,10 @@
 #'   shape bend on high-AF events. Default `TRUE`; no effect without a bend
 #'   in the model.
 #' @param use.variants Logical, `pipeline = "noise"` only: use the model's
-#'   spectral variant terms (`set.model.variant.terms()`). Default `FALSE`.
+#'   spectral variant terms (`set.model.variant.terms()`). Default `TRUE`:
+#'   used for each file the model has current terms for and whose AF is
+#'   fixed before the fluorophores are fitted; files without them (no terms
+#'   learnt, data clamped at zero) are unmixed without them, silently.
 #'   The discrete variants of `spectra.variants` are for `"joint"` and
 #'   `"legacy"`.
 #' @param noise.weights `pipeline = "noise"` only: `"auto"` (default) uses the
@@ -251,7 +254,7 @@ unmix.fcs <- function(
     particle               = NULL,
     prior.lambda           = 1,
     af.shape.bend          = TRUE,
-    use.variants           = FALSE,
+    use.variants           = TRUE,
     noise.weights          = c( "auto", "noise.model", "clamped" ),
     use.corrections        = TRUE,
     ...
@@ -753,7 +756,9 @@ unmix.fcs <- function(
         spectral.channel = spectral.channel,
         include.imaging = include.imaging,
         pipeline = if ( method == "AutoSpectral" ) pipeline.arg else NULL,
-        settings = if ( use.noise ) .noise.settings.text( model, sample, af.shape.bend, use.variants ) else NULL
+        settings = if ( use.noise ) .noise.settings.text( model, sample, af.shape.bend, use.variants ) else NULL,
+        af.index = if ( use.noise ) sample$af.index else NULL,
+        n.af.index = if ( use.noise && sample$use.af ) sample$n.af.index else NULL
       )
 
       if ( verbose ) message( paste( "Writing:", file.name ) )

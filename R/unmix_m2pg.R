@@ -100,8 +100,8 @@
 #'   variances give the positivity prior.
 #' @param asp The AutoSpectral parameter list; `asp$expr.data.max` is the
 #'   detector ceiling.
-#' @param af.profile Character, the AF profile in `model`. Default: the
-#'   model's only profile.
+#' @param af.profile Character, the AF profile in `model`, or several
+#'   combined (separated by `";"`). Default: the model's only profile.
 #' @param af.prior Optional `autospectral.af.prior` from `fit.af.prior()`:
 #'   fixes each event's AF at its noise-aware abundance. Without it the AF
 #'   is chosen and solved by M2pg.

@@ -36,9 +36,45 @@ bends and variant terms used as learnt (as Honeychrome does).
 unmixing (`correction = "table"`, the default, uses the sample table's
 correction groups; `"all"`, `"folder"`, `"none"`), with
 `correction.args`; the ticks in `corrections_active.csv` decide which
-corrected rows are used. The app's Run page sets the groups and the
-correction settings Honeychrome's page offers; the Review page shows each
-group's result and spectra and saves the ticks.
+corrected rows are used. `correction.apply` names the sample folders whose
+fully stained cell files are unmixed with the corrected spectra, as
+Honeychrome's "Apply the corrections to the samples of": each takes its own
+group, else its folder's, else the group of all samples.
+- Spectral Correction reads the fully stained samples, the unstained sample
+and the controls in the event gating of the model's spread (by default
+`get.spectra.automated()`'s cleaning: scatter maxima and the Area/Height
+singlet gate), as Honeychrome reads its Singlets gate (`gating`,
+`singlet.quantiles`, `remove.doublets` of `fix.my.unmix()`).
+- The app has a Spectral correction page laid out as Honeychrome's: the fully
+stained samples, corrected together or one sample folder at a time, each
+group's unstained sample (Auto: matched by scatter, or Match Unstained),
+events, seed, fluorophores kept fixed and the advanced settings; Fix Unmix
+runs the run up to its correction stage; the results per group with Active
+ticks, the spectral change heatmap and base against corrected traces; a
+sample unmixed with the base and with the corrected spectra side by side
+(axis scales shared); whether the run unmixes with the corrections and for
+which sample folders. The Run page and the Samples page no longer set
+correction groups.
+- Several AF profiles per sample, as in Honeychrome: a sample table's
+`af.profile` can name several profiles separated by `";"` (for example
+lymphocytes and monocytes). Their spectra are stacked into one AF library,
+each keeping its own variance of the negative; positivity is judged at the
+mean AF spectrum of the profile that best fits each cell's residual, the AF
+prior and AF shape bend are those of the combined library (the bend learnt
+on the first of its profiles' unstained samples), and M2pg's negative
+variance is the first profile's, all as Honeychrome does. The app's Samples
+page sets several profiles per file, and its suggestion gives a file every
+profile of the unstained sample it matches (up to three unstained samples
+with "One unstained sample per file" unticked). Needs AutoSpectralRcpp
+2.0.0 (the per-cell AF kernel takes several mean rows).
+- The noise pipeline numbers the AF Index across the experiment, as
+Honeychrome does: every AF spectrum of every profile in the model has one
+index, 1 to N, profiles in the model's order and, within a profile, spectra
+by spectral angle to its mean, closest first. A cell's AF Index then names
+the same AF spectrum in every file, whichever profiles its sample was given.
+The `AUTOFLUORESCENCE` keyword names its rows `AF<index>` in index order, and
+the AF Index channel's range is N + 1 (`define.keywords( af.index,
+n.af.index )`). Files unmixed before keep their numbering until unmixed again.
 - `learn.variant.terms()`: the `dyes` table has a new column, `var.angle`: each
 dye's spectral variation beyond detector noise as an angle in degrees,
 reported whether or not the dye keeps a term (0 when the noise model accounts
@@ -345,6 +381,34 @@ installs without AutoSpectralRcpp will differ from 1.9.x.
 comparison and AF index imaging figure scripts have moved out of
 `inst/scripts`.
 
+
+- `use.variants` now defaults to `TRUE` in `unmix.fcs()`, `unmix.folder()`,
+`run.autospectral()` and `estimate.unmix.time()`, as the app's Run page already
+did: the spectral variant terms are used for every file the model has current
+terms for and whose AF is fixed before the fluorophores are fitted. Files
+without them (no terms learnt, or data clamped at zero) are unmixed without
+them and no longer warn. Pass `use.variants = FALSE` for the earlier default.
+- Thermo Fisher Bigfoot: `get.autospectral.param( "bigfoot" )`, with the
+scatter channels (`FSC07-A`, `SSC58-A`), data ceiling (100,000) and
+non-spectral channels Honeychrome uses; its 51 detectors, lasers and filters
+in `cytometer_database.csv` (`Bigfoot`, `Bigfoot_description`,
+`Bigfoot_laser`); peak channels in `fluorophore_database.csv`
+(`channel.bigfoot`, from the Xenith's peak channel and the Bigfoot detector
+with the nearest filter on the same laser); "Bigfoot" in the app's cytometer
+menu. There is no Bigfoot spectral reference library, so the library check of
+`get.spectra.automated()` is skipped and the Spectral QC reports "No
+Reference Available".
+- `spectral.reference.plot()` and the app's Spectral QC report "No Reference
+Available" for a cytometer without a reference library instead of stopping.
+
+## Deprecated
+
+- `unmix.gls()`, `unmix.af.gls()` and `correct.spectra.glasso()` are
+deprecated and warn when called: the earlier variant-covariance model they
+belong to was dropped in favour of the `"noise"` pipeline (`unmix.fcs()` with
+a model from `prepare.unmixing()`, `unmix.per.cell.af()`) and Spectral
+Correction (`fix.my.unmix()`). They will be removed in a later release.
+- `fix.my.unmix.test()` is no longer exported.
 
 # AutoSpectral 1.9.1 (2026-12-01)
 

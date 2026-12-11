@@ -39,6 +39,15 @@
 #' the noise pipeline: particle class, AF profile and prior, weights, settled
 #' spread, AF shape bend, variant terms, spectra fingerprint), written as
 #' `UNMIXINGSETTINGS`. Default `NULL` (not written).
+#' @param af.index Optional integer vector, the AF Index the `AF Index`
+#' channel holds for each row of `af.spectra` (the noise pipeline numbers AF
+#' spectra across the experiment, as Honeychrome does). The rows of the
+#' `AUTOFLUORESCENCE` keyword are then named `AF<index>` and written in AF
+#' Index order. Default `NULL`: rows numbered 1 to n in stored order.
+#' @param n.af.index Optional integer, the largest AF Index (the number of AF
+#' spectra in the experiment); the `AF Index` channel's range is then
+#' `n.af.index + 1`, as Honeychrome writes it. Default `NULL`: the number of
+#' rows of `af.spectra`.
 #'
 #' @return The updated keyword list for writing the FCS file.
 #'
@@ -57,7 +66,9 @@ define.keywords <- function(
     spectral.channel = NULL,
     include.imaging = FALSE,
     pipeline = NULL,
-    settings = NULL
+    settings = NULL,
+    af.index = NULL,
+    n.af.index = NULL
 ) {
 
   # Carry over only keywords that stay true for the new file: standard FCS 3.1
@@ -152,7 +163,8 @@ define.keywords <- function(
       param.keywords[[paste0(p.prefix, "S")]] <- "Autofluorescence Index"
       param.keywords[[paste0(p.prefix, "B")]] <- as.character(bit.depth)
       param.keywords[[paste0(p.prefix, "E")]] <- "0,0"
-      param.keywords[[paste0(p.prefix, "R")]] <- as.character(nrow(af.spectra))
+      param.keywords[[paste0(p.prefix, "R")]] <- as.character(
+        if (is.null(n.af.index)) nrow(af.spectra) else n.af.index + 1)
       param.keywords[[paste0(p.prefix, "G")]] <- "1"
       param.keywords[[paste0(custom.prefix, "DISPLAY")]] <- "LIN"
       param.keywords[[paste0(custom.prefix, "TYPE")]] <- "Fluorescence"
@@ -285,7 +297,13 @@ define.keywords <- function(
 
   # add AF spectra if used
   if (!is.null(af.spectra)) {
-    new.keywords[["AUTOFLUORESCENCE"]] <- format.matrix.string(af.spectra)
+    af.out <- af.spectra
+    if (!is.null(af.index) && length(af.index) == nrow(af.spectra)) {
+      row.order <- order(af.index)
+      af.out <- af.spectra[row.order, , drop = FALSE]
+      rownames(af.out) <- paste0("AF", af.index[row.order])
+    }
+    new.keywords[["AUTOFLUORESCENCE"]] <- format.matrix.string(af.out)
   }
 
   # add weights if used
