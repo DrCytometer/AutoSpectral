@@ -1,23 +1,23 @@
 # correction_page.R
 #
 # Spectral correction page, laid out as Honeychrome's Spectral Correction
-# page. Setup: what the run's model holds for the correction. Fix Unmix: the
-# fully stained samples (default: every cell sample that is not an unstained
-# sample), corrected together or one group per sample folder, each group's
-# unstained sample (Auto: matched by scatter), the events, seed, fluorophores
-# kept fixed and the advanced settings; whether the run unmixes with the
-# corrected spectra, and which sample folders. Results: per group, the table
-# of changed fluorophores with an Active tick each, the spectral change
-# heatmap and base against corrected traces. Comparison: a sample unmixed
-# with the base and with the corrected spectra, side by side.
+# page. It sets up the correction stage of the run of the Run page: whether
+# the run corrects the spectra, the fully stained samples (default: every
+# cell sample that is not an unstained sample), corrected together or one
+# group per sample folder, each group's unstained sample (Auto: matched by
+# scatter), the events, seed, fluorophores kept fixed and the advanced
+# settings; whether the run unmixes with the corrected spectra, and which
+# sample folders. Once the run has corrected: per group, the table of changed
+# fluorophores with an Active tick each, the spectral change heatmap and base
+# against corrected traces, and a sample unmixed with the base and with the
+# corrected spectra, side by side.
 #
-# Fix Unmix starts the run of the Run page (run.autospectral()) up to its
-# correction stage: a run not yet prepared is prepared first, and finished
-# stages are kept. The groups, unstained samples and settings go into the
-# run's arguments (the sample table's correction.group, correction.args,
-# correction.apply), so the run folder's run_autospectral.R repeats it. The
-# Active ticks are saved in the run folder (corrections_active.csv); Start on
-# the Run page then unmixes the files whose corrections changed.
+# Start on the Run page asks this page for the setup (a group on Auto is
+# matched by scatter then) and gives it to run.autospectral() as the sample
+# table's correction.group, correction.args and correction.apply, so the run
+# folder's run_autospectral.R repeats it. The Active ticks are saved in the
+# run folder (corrections_active.csv); Start then unmixes the files whose
+# corrections changed.
 
 .SC.AUTO <- "__auto__"
 .SC.COMPARE.EVENTS <- 30000L
@@ -190,9 +190,10 @@
 
 # A sample's events unmixed by the run's noise pipeline with the base and
 # with a group's corrected spectra.
-.app.correction.compare <- function( model, group, file, asp, n, settings, af.profile = NULL ) {
+.app.correction.compare <- function( model, group, file, asp, n, settings, af.profile = NULL, gate = "none" ) {
   total <- as.numeric( readFCSheader( file, keyword = "$TOT" )[[ 1 ]] )
   dat <- readFCS( file, rows = .subsample.idx( total, n, asp$bird.seed ) )
+  dat <- .app.gate.events( dat, gate, model$spread$gating, asp, colnames( model$spectra ), asp$expr.data.max )
   raw <- .model.raw( dat, model )
   fast <- .noise.rcpp.available( verbose = FALSE )
   run <- function( m ) {
@@ -207,10 +208,8 @@
 
 # ---- What the run is given ----
 
-# The page's setup as the Run page passes it to run.autospectral(): `groups`
-# (data frame file, group: the samples corrected), `args` (correction.args),
-# `apply` (correction.apply) and `active` (Fix Unmix has been asked for in
-# this run).
+# The correction arguments of the page's inputs: `groups` (data frame file,
+# group: the samples corrected) and `args` (correction.args).
 .app.correction.run.args <- function( input, groups, unstained ) {
   settings <- list()
   for ( x in .APP.CORRECTION.SETTINGS ) {
@@ -238,8 +237,9 @@
 
 # One line on the correction for the Run page.
 .app.correction.summary <- function( setup ) {
-  if ( is.null( setup ) || !isTRUE( setup$active ) || is.null( setup$groups ) || !nrow( setup$groups ) )
-    return( "none (press Fix Unmix on the Spectral correction page)" )
+  if ( is.null( setup ) || !isTRUE( setup$active ) )
+    return( "off (set it up on the Spectral correction page)" )
+  if ( is.null( setup$groups ) || !nrow( setup$groups ) ) return( "on, but no fully stained sample is ticked" )
   n <- length( unique( setup$groups$group ) )
   use <- if ( !length( setup$apply ) ) "not used for unmixing" else
     paste0( "used for the samples of ", length( setup$apply ), " folder(s)" )
@@ -256,6 +256,9 @@ correction.page.ui <- function( id ) {
 
   div( class = "as-outer",
        div( class = "as-sidebar",
+            div( class = "as-section-label", "Spectral correction" ),
+            checkboxInput( ns( "enable" ), "Correct the spectra in this run", value = FALSE ),
+            div( class = "as-check-output", textOutput( ns( "stage_status" ), container = pre ) ),
             div( class = "as-section-label", "Run folder" ),
             div( class = "dir-display", textOutput( ns( "run_dir_display" ) ) ),
             p( class = "row-editor-hint", "The run of the Run page: open or set it up there." ),
@@ -285,11 +288,9 @@ correction.page.ui <- function( id ) {
                                                     "Only corrections the rounds agree on" = "consensus" ) ),
                           actionButton( ns( "restore_defaults" ), "Restore Defaults", class = "btn-tool" ) ),
 
-            div( class = "as-section-label", "Fix Unmix" ),
+            div( class = "as-section-label", "Unstained samples" ),
             actionButton( ns( "match" ), "Match Unstained", class = "btn-tool btn-sidebar-tool",
                           title = "Match each group to an unstained cell sample by scatter." ),
-            actionButton( ns( "fix" ), "Fix Unmix", class = "btn-as-save" ),
-            div( class = "as-check-output", textOutput( ns( "fix_status" ), container = pre ) ),
 
             div( class = "as-section-label", "Unmixing" ),
             checkboxInput( ns( "use" ), "Use spectral corrections for the run's unmixing", value = TRUE ),
@@ -297,13 +298,12 @@ correction.page.ui <- function( id ) {
             hr( class = "as-hr" ),
             div( class = "as-section-label", "Instructions" ),
             tags$ul( class = "as-instructions",
-                     tags$li( paste( "Choose the fully stained samples (rows ticked in the table) and whether they are corrected",
-                                     "together or one sample folder at a time." ) ),
+                     tags$li( paste( "Tick 'Correct the spectra in this run', then choose the fully stained samples (rows ticked",
+                                     "in the table) and whether they are corrected together or one sample folder at a time." ) ),
                      tags$li( paste( "Each group's unstained sample sets the positivity thresholds. Auto matches it by scatter",
-                                     "when Fix Unmix (or Match Unstained) is pressed." ) ),
-                     tags$li( paste( "Fix Unmix runs the run of the Run page up to its correction stage, preparing it first if",
-                                     "needed; it goes on in its own R process. Then press Start on the Run page to unmix with",
-                                     "the corrected spectra." ) ),
+                                     "when Start is pressed on the Run page (or Match Unstained here)." ) ),
+                     tags$li( paste( "Start on the Run page runs the correction after preparing the run, and by default stops",
+                                     "there so the results can be checked here. Start again unmixes with the corrected spectra." ) ),
                      tags$li( paste( "Untick a row's Active to unmix the group's samples with that fluorophore's base spectrum;",
                                      "Start on the Run page then unmixes the group's files again." ) ),
                      tags$li( paste( "Every fully stained sample in the folders ticked under 'Apply the corrections' is unmixed",
@@ -335,6 +335,7 @@ correction.page.ui <- function( id ) {
                        selectInput( ns( "cmp_file" ), "Sample", choices = character( 0 ), width = "300px" ),
                        selectInput( ns( "cmp_x" ), "x", choices = character( 0 ), width = "170px" ),
                        selectInput( ns( "cmp_y" ), "y", choices = character( 0 ), width = "170px" ),
+                       selectInput( ns( "cmp_gate" ), "Gate", choices = .APP.GATE.CHOICES, width = "130px" ),
                        numericInput( ns( "cmp_events" ), "Events", value = .SC.COMPARE.EVENTS, min = 1000, max = 2e6,
                                      step = 10000, width = "120px" ),
                        actionButton( ns( "cmp_run" ), "Update Plots", class = "btn-tool" ) ),
@@ -349,10 +350,13 @@ correction.page.ui <- function( id ) {
 
 # `samples`: the Samples page's reactive; `unstained`: the shared list of
 # additional unstained samples; `run.dir`: the current run folder; `run`:
-# the Run page's list (start(), state); `setup`: reactiveVal the page fills
-# with what the run is given (see .app.correction.run.args()); `cytometer`:
-# the banner's selection. `restore`: the page as the last session left it;
-# `app.state`: the app's reactiveValues the page keeps its own part in.
+# the Run page's list (its state is used); `setup`: reactiveVal the page fills
+# with the correction as it stands, list( active, groups, args, apply,
+# resolve ): resolve() matches the groups left on Auto by scatter and
+# returns that list for the run, or a character note when the run cannot be
+# given a correction. `cytometer`: the banner's selection. `restore`: the
+# page as the last session left it; `app.state`: the app's reactiveValues
+# the page keeps its own part in.
 correction.page.server <- function( id, cytometer, samples, unstained, run.dir, run, setup, restore = NULL,
                                     app.state = NULL ) {
   moduleServer( id, function( input, output, session ) {
@@ -365,13 +369,12 @@ correction.page.server <- function( id, cytometer, samples, unstained, run.dir, 
     state <- run$state
     # `chosen`: files ticked (NULL: the default samples); `unstained`: group
     # to choice (a path or .SC.AUTO); `matched`: group to the file Match
-    # Unstained found; `active`: Fix Unmix asked for in this run.
-    rv <- reactiveValues( chosen = NULL, unstained = list(), matched = list(), active = FALSE, apply = NULL,
-                          compare = NULL )
+    # Unstained found.
+    rv <- reactiveValues( chosen = NULL, unstained = list(), matched = list(), apply = NULL, compare = NULL )
     # The input id of a group's unstained choice.
     .unst.id <- function( group ) paste0( "unst_", gsub( "[^A-Za-z0-9]", "_", group ) )
 
-    output$run_dir_display <- renderText( if ( is.null( run.dir() ) ) "No run yet (Fix Unmix sets one up)" else run.dir() )
+    output$run_dir_display <- renderText( if ( is.null( run.dir() ) ) "No run yet (Start on the Run page makes one)" else run.dir() )
 
     # ---- The run's model ----
     model <- reactive( {
@@ -511,9 +514,15 @@ correction.page.server <- function( id, cytometer, samples, unstained, run.dir, 
     observeEvent( input$match, .match() )
 
     # ---- Settings ----
+    # The fluorophores that can be kept fixed: the run's spectra once it has
+    # them, else the stained controls of the control file.
     observe( {
       m <- tryCatch( model(), error = function( e ) NULL )
-      fl <- if ( !is.null( m ) ) rownames( m$spectra ) else character( 0 )
+      fl <- if ( !is.null( m ) ) rownames( m$spectra ) else {
+        f <- samples()$control.file
+        tab <- if ( !is.null( f ) && file.exists( f ) ) tryCatch( .app.read.control.file( f ), error = function( e ) NULL )
+        if ( is.null( tab ) ) character( 0 ) else unique( tab$fluorophore[ !tab$is_unstained & nzchar( tab$fluorophore ) ] )
+      }
       updateSelectizeInput( session, "sc_fixed", choices = fl, selected = isolate( input$sc_fixed ), server = FALSE )
     } )
     observeEvent( input$restore_defaults, {
@@ -539,47 +548,36 @@ correction.page.server <- function( id, cytometer, samples, unstained, run.dir, 
     }, ignoreNULL = FALSE, ignoreInit = TRUE )
 
     # ---- What the run is given ----
-    observe( {
+    .apply.folders <- function() if ( !isTRUE( input$use ) ) character( 0 ) else if ( is.null( rv$apply ) ) folders() else rv$apply
+    # Called by Start on the Run page.
+    .resolve <- function() {
+      if ( !isTRUE( input$enable ) ) return( list( active = FALSE ) )
+      if ( !length( groups() ) )
+        return( "Spectral correction is on, but no fully stained sample is ticked on the Spectral correction page." )
+      if ( is.null( resolved() ) ) .match()
       u <- resolved()
+      if ( is.null( u ) )
+        return( "Spectral correction: choose the unstained sample of every group on the Spectral correction page." )
       x <- .app.correction.run.args( input, groups(), u )
-      setup( list( active = rv$active, groups = x$groups, args = x$args,
-                   apply = if ( !isTRUE( input$use ) ) character( 0 ) else if ( is.null( rv$apply ) ) folders() else rv$apply ) )
+      list( active = TRUE, groups = x$groups, args = x$args, apply = .apply.folders() )
+    }
+    observe( {
+      x <- .app.correction.run.args( input, groups(), resolved() )
+      setup( list( active = isTRUE( input$enable ), groups = x$groups, args = x$args, apply = .apply.folders(),
+                   resolve = .resolve ) )
     } )
 
-    # ---- Fix Unmix ----
-    observeEvent( input$fix, {
-      if ( isTRUE( state()$alive ) ) {
-        notes( "Fix Unmix", "The run is going on: wait for it to end, or stop it on the Run page." )
-        return()
-      }
-      if ( !length( groups() ) ) {
-        notes( "Fix Unmix", "Tick at least one fully stained sample." )
-        return()
-      }
-      if ( is.null( resolved() ) && !.match() ) return()
-      if ( is.null( resolved() ) ) {
-        notes( "Fix Unmix", "Choose an unstained sample for every group." )
-        return()
-      }
-      rv$active <- TRUE
-      x <- .app.correction.run.args( input, groups(), resolved() )
-      setup( list( active = TRUE, groups = x$groups, args = x$args,
-                   apply = if ( !isTRUE( input$use ) ) character( 0 ) else if ( is.null( rv$apply ) ) folders() else rv$apply ) )
-      ok <- run$start( "correction" )
-      if ( isTRUE( ok ) ) showNotification( "Fix Unmix started: the run goes up to its correction stage.", type = "message",
-                                            duration = 8 )
-    } )
-    output$fix_status <- renderText( {
+    output$stage_status <- renderText( {
+      if ( !isTRUE( input$enable ) ) return( "Off: the run does not correct the spectra." )
       st <- state()
-      if ( is.null( st ) || is.null( st$stages ) ) return( "Not run." )
-      row <- st$stages[ st$stages$stage == "correction", , drop = FALSE ]
-      if ( st$alive ) {
+      row <- if ( is.null( st ) || is.null( st$stages ) ) NULL else st$stages[ st$stages$stage == "correction", , drop = FALSE ]
+      if ( isTRUE( st$alive ) ) {
         now <- st$stages$stage[ st$stages$status == "running" ]
         return( paste0( "Running: ", if ( length( now ) ) now[ 1 ] else "starting", "." ) )
       }
-      if ( !nrow( row ) ) return( "Not run." )
+      if ( is.null( row ) || !nrow( row ) ) return( "On. Not run yet: press Start on the Run page." )
       switch( row$status[ 1 ],
-              done = , reused = "Done. Press Start on the Run page to unmix with the corrected spectra.",
+              done = , reused = "Done. Check the results; Start on the Run page then unmixes with the corrected spectra.",
               skipped = paste0( "Skipped: ", row$messages[ 1 ], "." ),
               failed = paste0( "Failed: ", row$messages[ 1 ] ),
               paste0( "Correction stage: ", row$status[ 1 ], "." ) )
@@ -590,7 +588,7 @@ correction.page.server <- function( id, cytometer, samples, unstained, run.dir, 
       m <- tryCatch( model(), error = function( e ) NULL )
       r <- rows()
       ch <- chosen()
-      if ( is.null( m ) ) return( p( "No prepared run yet: Fix Unmix prepares the run of the Run page first (spectra, AF",
+      if ( is.null( m ) ) return( p( "No prepared run yet: Start on the Run page prepares the run (spectra, AF",
                                      "profiles, spillover spread, noise model), then corrects." ) )
       with.af <- if ( is.null( r ) ) 0 else sum( !is.na( r$af.profile[ r$file %in% ch ] ) )
       lines <- list(
@@ -626,7 +624,8 @@ correction.page.server <- function( id, cytometer, samples, unstained, run.dir, 
     output$result_summary <- renderUI( {
       m <- tryCatch( model(), error = function( e ) NULL )
       if ( is.null( m ) || is.null( m$corrections ) || !length( m$corrections$groups ) )
-        return( p( class = "row-editor-hint", "No spectral corrections yet: choose the samples and press Fix Unmix." ) )
+        return( p( class = "row-editor-hint",
+                   "No spectral corrections yet: tick 'Correct the spectra in this run' and press Start on the Run page." ) )
       g <- group.entry()
       req( g )
       p( class = "row-editor-hint", sprintf(
@@ -703,13 +702,21 @@ correction.page.server <- function( id, cytometer, samples, unstained, run.dir, 
       updateSelectInput( session, "cmp_file", choices = stats::setNames( files, basename( files ) ),
                          selected = if ( length( cur ) && cur %in% files ) cur else files[ 1 ] )
     } )
+    cmp.choices <- reactiveVal( character( 0 ) )
     observe( {
       m <- model()
       f <- req( input$trace_fluor )
       ch <- c( rownames( m$spectra ), "AF" )
       y <- tryCatch( .app.most.affected( m, input$result_group, f ), error = function( e ) ch[ 2 ] )
+      ch <- .app.channel.choices( ch, run.settings()$args$control.def.file )
+      cmp.choices( ch )
       updateSelectInput( session, "cmp_x", choices = ch, selected = f )
       updateSelectInput( session, "cmp_y", choices = ch, selected = y )
+    } )
+    observeEvent( input$cmp_axis, {
+      a <- input$cmp_axis
+      req( a$value %in% cmp.choices() )
+      updateSelectInput( session, if ( identical( a$axis, "x" ) ) "cmp_x" else "cmp_y", selected = a$value )
     } )
     observeEvent( input$cmp_run, {
       m <- model.ticked()
@@ -723,7 +730,8 @@ correction.page.server <- function( id, cytometer, samples, unstained, run.dir, 
       profile <- if ( is.null( r ) ) NULL else r$af.profile[ match( input$cmp_file, r$file ) ]
       res <- withProgress( message = "Unmixing the sample both ways", value = 0.3,
                            tryCatch( .app.correction.compare( m, input$result_group, input$cmp_file, asp(), n, settings,
-                                                              if ( length( profile ) == 1L ) profile else NULL ),
+                                                              if ( length( profile ) == 1L ) profile else NULL,
+                                                              input$cmp_gate ),
                                      error = function( e ) e ) )
       if ( inherits( res, "error" ) ) {
         notes( "Comparison", conditionMessage( res ) )
@@ -735,7 +743,9 @@ correction.page.server <- function( id, cytometer, samples, unstained, run.dir, 
       res <- rv$compare
       if ( is.null( res ) ) "Press Update Plots to unmix the sample with the base and with the group's corrected spectra." else
         paste0( format( nrow( res$base ), big.mark = "," ), " events of ", basename( isolate( input$cmp_file ) ),
-                ". Drag an axis to change its scale; both plots follow." )
+                " (gate: ", tolower( names( .APP.GATE.CHOICES )[ match( isolate( input$cmp_gate ), .APP.GATE.CHOICES ) ] ),
+                "; a new gate applies at Update Plots). Drag an axis to change its scale; both plots follow. ",
+                "Click an axis label to change its channel." )
     } )
     observe( {
       res <- rv$compare
@@ -745,12 +755,10 @@ correction.page.server <- function( id, cytometer, samples, unstained, run.dir, 
       top <- asp()$expr.data.max
       for ( side in c( "base", "corrected" ) ) {
         dat <- res[[ side ]]
-        session$sendCustomMessage( "as-biaxial", list(
-          id = session$ns( if ( side == "base" ) "cmp_left" else "cmp_right" ), info = "",
-          title = if ( side == "base" ) "Uncorrected" else "Corrected",
-          x = list( name = x, values = signif( unname( as.numeric( dat[ , x ] ) ), 6 ) ),
-          y = list( name = y, values = signif( unname( as.numeric( dat[ , y ] ) ), 6 ) ),
-          top = if ( is.null( top ) ) max( abs( dat[ , c( x, y ) ] ) ) else top ) )
+        session$sendCustomMessage( "as-biaxial", .app.biaxial.message(
+          session$ns( if ( side == "base" ) "cmp_left" else "cmp_right" ), "",
+          if ( side == "base" ) "Uncorrected" else "Corrected", dat, x, y, top, cmp.choices(),
+          session$ns( "cmp_axis" ) ) )
       }
     } )
 
@@ -764,8 +772,9 @@ correction.page.server <- function( id, cytometer, samples, unstained, run.dir, 
       tab <- tryCatch( utils::read.csv( a$samples, stringsAsFactors = FALSE ), error = function( e ) NULL )
       grouped <- if ( is.null( tab ) || !"correction.group" %in% names( tab ) ) NULL else
         tab[ !is.na( tab$correction.group ) & nzchar( tab$correction.group ), , drop = FALSE ]
-      rv$active <- !identical( a$correction, "none" ) && !is.null( grouped ) && nrow( grouped ) > 0
-      if ( rv$active ) {
+      active <- !identical( a$correction, "none" ) && !is.null( grouped ) && nrow( grouped ) > 0
+      updateCheckboxInput( session, "enable", value = active )
+      if ( active ) {
         rv$chosen <- grouped$file
         updateCheckboxInput( session, "per_folder", value = !all( grouped$correction.group == .SC.ALL.GROUP ) )
       }
@@ -792,7 +801,7 @@ correction.page.server <- function( id, cytometer, samples, unstained, run.dir, 
     if ( !is.null( restore ) ) {
       rv$chosen <- restore$chosen
       rv$unstained <- .app.or( restore$unstained, list() )
-      rv$active <- isTRUE( restore$active )
+      updateCheckboxInput( session, "enable", value = isTRUE( restore$active ) )
       rv$apply <- restore$apply
       for ( nm in c( "include_unstained", "include_beads", "per_folder", "use", "sc_shared", "sc_smooth" ) )
         if ( !is.null( restore[[ nm ]] ) ) updateCheckboxInput( session, nm, value = restore[[ nm ]] )
@@ -802,7 +811,7 @@ correction.page.server <- function( id, cytometer, samples, unstained, run.dir, 
     }
     if ( !is.null( app.state ) )
       observe( {
-        keep <- list( chosen = rv$chosen, unstained = rv$unstained, active = rv$active, apply = rv$apply,
+        keep <- list( chosen = rv$chosen, unstained = rv$unstained, active = isTRUE( input$enable ), apply = rv$apply,
                       sc_mode = input$sc_mode )
         for ( nm in c( "include_unstained", "include_beads", "per_folder", "use", "sc_shared", "sc_smooth",
                        "sc_events", "sc_seed", vapply( .APP.CORRECTION.SETTINGS, `[[`, "", "id" ) ) )

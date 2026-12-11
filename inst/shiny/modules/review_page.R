@@ -22,6 +22,50 @@
   readFCS( path, rows = .subsample.idx( total, n, seed ) )
 }
 
+# ---- Biaxial plots ----
+# The gates a biaxial plot can show: every event; the events off the scatter
+# maxima (and, for raw events, with no detector saturated); and those also
+# inside the Area/Height singlet gate. They are the cleaning the controls
+# get (read.fcs.clean()), with the singlet quantiles the model's spread was
+# measured with.
+.APP.GATE.CHOICES <- c( "Ungated" = "none", "Scatter" = "scatter", "Singlets" = "singlets" )
+
+# The events of `dat` inside a gate of .APP.GATE.CHOICES. `gating` is the
+# gating recorded with the model's spread (NULL: the default quantiles);
+# `detectors` and `sat.value` name the raw detectors and their saturation.
+.app.gate.events <- function( dat, gate, gating, asp, detectors = character( 0 ), sat.value = Inf ) {
+  if ( is.null( gate ) || identical( gate, "none" ) ) return( dat )
+  quantiles <- .app.or( gating$singlet.quantiles, .GATING.SINGLET.QUANTILES )
+  .clean.events( dat, detectors, sat.value, quantiles, identical( gate, "singlets" ), asp )
+}
+
+# The channels of a biaxial plot named by their axis labels: the marker of
+# each fluorophore from the control file, as "CD4 BV421-A"; a channel with
+# no marker keeps its name.
+.app.channel.choices <- function( channels, control.file ) {
+  ct <- if ( length( control.file ) == 1L && !is.na( control.file ) && file.exists( control.file ) )
+    tryCatch( utils::read.csv( control.file, stringsAsFactors = FALSE, colClasses = "character" ),
+              error = function( e ) NULL )
+  fluor <- sub( "-A$", "", channels )
+  marker <- if ( !is.null( ct ) && all( c( "fluorophore", "marker" ) %in% names( ct ) ) )
+    trimws( ct$marker[ match( fluor, ct$fluorophore ) ] ) else rep( NA_character_, length( channels ) )
+  named <- !is.na( marker ) & nzchar( marker ) & marker != fluor
+  stats::setNames( channels, ifelse( named, paste( marker, channels ), channels ) )
+}
+
+# The message biaxial.js draws: channels `x` and `y` of `dat` with their
+# labels, and the channels a click on an axis label offers (`choices`, from
+# .app.channel.choices()), reported to the input `axis.input`.
+.app.biaxial.message <- function( id, info, title, dat, x, y, top, choices, axis.input ) {
+  label <- function( ch ) if ( ch %in% choices ) names( choices )[ match( ch, choices ) ] else ch
+  list( id = id, info = info, title = title,
+        x = list( name = x, label = label( x ), values = signif( unname( as.numeric( dat[ , x ] ) ), 6 ) ),
+        y = list( name = y, label = label( y ), values = signif( unname( as.numeric( dat[ , y ] ) ), 6 ) ),
+        top = if ( is.null( top ) ) max( abs( dat[ , c( x, y ) ] ) ) else top,
+        choices = unname( Map( function( v, l ) list( value = v, label = l ), unname( choices ), names( choices ) ) ),
+        axisInput = axis.input )
+}
+
 # ---- Spectral QC ----
 # As spectral.reference.plot() (the QC report) and Honeychrome's Spectral QC
 # viewer: each fluorophore's spectrum against the cytometer's library
@@ -195,6 +239,7 @@ review.page.ui <- function( id ) {
                             selectInput( ns( "plot_file" ), "Unmixed file", choices = c( "(choose)" = "" ), width = "300px" ),
                             selectInput( ns( "plot_x" ), "x", choices = character( 0 ), width = "170px" ),
                             selectInput( ns( "plot_y" ), "y", choices = character( 0 ), width = "170px" ),
+                            selectInput( ns( "plot_gate" ), "Gate", choices = .APP.GATE.CHOICES, width = "130px" ),
                             numericInput( ns( "plot_events" ), "Events", value = 50000, min = 1000, step = 10000, width = "120px" ) ),
                        div( id = ns( "biaxial" ), class = "as-biaxial", tags$canvas( width = 600, height = 560 ) ),
                        div( class = "row-editor-hint", id = ns( "biaxial_info" ) ) ),
@@ -432,7 +477,10 @@ review.page.server <- function( id, cytometer, run.dir ) {
     # ---- Biaxial plot ----
     # The events of the chosen file are read once per file and event count;
     # the two channels are sent to the browser, which draws them (biaxial.js)
-    # with a logicle scale per channel that the axis drags change.
+    # with a logicle scale per channel that the axis drags change. The axis
+    # labels carry the markers of the run's control file; clicking one
+    # switches its channel.
+    plot.choices <- reactiveVal( character( 0 ) )
     observe( {
       st <- state()
       out <- if ( is.null( st$files ) ) character( 0 ) else st$files$output[ st$files$status %in% c( "done", "reused" ) ]
@@ -445,11 +493,18 @@ review.page.server <- function( id, cytometer, run.dir ) {
       req( nzchar( input$plot_file ) )
       ch <- colnames( readFCS( input$plot_file, start.row = 1, end.row = 1 ) )
       ch <- ch[ !grepl( "^(Time|TIME|FSC|SSC)", ch ) ]
+      ch <- .app.channel.choices( ch, tryCatch( control.file(), error = function( e ) NULL ) )
+      plot.choices( ch )
       keep.x <- isolate( input$plot_x )
       keep.y <- isolate( input$plot_y )
       updateSelectInput( session, "plot_x", choices = ch, selected = if ( isTRUE( keep.x %in% ch ) ) keep.x else ch[ 1 ] )
       updateSelectInput( session, "plot_y", choices = ch,
                          selected = if ( isTRUE( keep.y %in% ch ) ) keep.y else ch[ min( 2, length( ch ) ) ] )
+    } )
+    observeEvent( input$biaxial_axis, {
+      a <- input$biaxial_axis
+      req( a$value %in% plot.choices() )
+      updateSelectInput( session, if ( identical( a$axis, "x" ) ) "plot_x" else "plot_y", selected = a$value )
     } )
     n.events <- debounce( reactive( {
       n <- input$plot_events
@@ -460,18 +515,24 @@ review.page.server <- function( id, cytometer, run.dir ) {
       n <- n.events()
       withProgress( message = "Reading events", value = 0.3, .app.read.events( input$plot_file, n, asp()$bird.seed ) )
     } )
+    gated <- reactive( {
+      gating <- tryCatch( model.ok()$spread$gating, error = function( e ) NULL )
+      .app.gate.events( events(), input$plot_gate, gating, asp() )
+    } )
     observe( {
-      dat <- events()
+      all <- events()
+      dat <- gated()
       x <- input$plot_x
       y <- input$plot_y
       req( x %in% colnames( dat ), y %in% colnames( dat ) )
-      top <- asp()$expr.data.max
-      session$sendCustomMessage( "as-biaxial", list(
-        id = session$ns( "biaxial" ), info = session$ns( "biaxial_info" ),
-        title = paste0( basename( isolate( input$plot_file ) ), " (", format( nrow( dat ), big.mark = "," ), " events)" ),
-        x = list( name = x, values = signif( unname( as.numeric( dat[ , x ] ) ), 6 ) ),
-        y = list( name = y, values = signif( unname( as.numeric( dat[ , y ] ) ), 6 ) ),
-        top = if ( is.null( top ) ) max( abs( dat[ , c( x, y ) ] ) ) else top ) )
+      gate <- names( .APP.GATE.CHOICES )[ match( input$plot_gate, .APP.GATE.CHOICES ) ]
+      n <- if ( nrow( dat ) == nrow( all ) ) format( nrow( dat ), big.mark = "," ) else
+        paste0( format( nrow( dat ), big.mark = "," ), " of ", format( nrow( all ), big.mark = "," ) )
+      title <- paste0( basename( isolate( input$plot_file ) ), " (", n, " events",
+                       if ( !is.na( gate ) && gate != "Ungated" ) paste0( ", ", tolower( gate ) ) else "", ")" )
+      session$sendCustomMessage( "as-biaxial", .app.biaxial.message(
+        session$ns( "biaxial" ), session$ns( "biaxial_info" ), title, dat, x, y, asp()$expr.data.max,
+        plot.choices(), session$ns( "biaxial_axis" ) ) )
     } )
   } )
 }

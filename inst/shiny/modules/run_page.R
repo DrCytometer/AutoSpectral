@@ -9,9 +9,10 @@
 # what the run writes (stages.csv, unmixed_files.csv, the model, figures,
 # unmixed files, spectral_correction/, run.lock while it goes on).
 #
-# The spectral correction is set up on the Spectral correction page, whose
-# Fix Unmix starts this page's run up to its correction stage; Start gives
-# the run the same correction.
+# The spectral correction is set up on the Spectral correction page. When it
+# is on, Start stops the run after its correction stage, so the results can
+# be checked there, unless that stage has already run with the same setup;
+# Start then goes on to unmix.
 
 .RUN.SETTINGS.FILE <- "run_settings.rds"
 .RUN.SCRIPT.FILE   <- "run_autospectral.R"
@@ -198,7 +199,7 @@ run.page.ui <- function( id ) {
 
             div( class = "as-section-label", "Preparation" ),
             checkboxInput( ns( "variants" ), "Learn spectral variant terms", value = TRUE ),
-            checkboxInput( ns( "use_variants" ), "Use the variant terms when unmixing", value = TRUE ),
+            checkboxInput( ns( "use_variants" ), "Use the variant terms when unmixing", value = FALSE ),
             checkboxInput( ns( "af_shape_bend" ), "Learn AF shape bends", value = TRUE ),
 
             tags$details( class = "as-advanced",
@@ -209,6 +210,7 @@ run.page.ui <- function( id ) {
                           selectInput( ns( "stop_after" ), "Stop after", choices = stages ) ),
 
             div( class = "as-section-label", "Run" ),
+            checkboxInput( ns( "pause_correction" ), "Stop after spectral correction to check it", value = TRUE ),
             actionButton( ns( "start" ), "Start or resume the run", class = "btn-as-save" ),
             actionButton( ns( "stop" ), "Stop the run", class = "btn-tool-danger btn-sidebar-tool" ),
             hr( class = "as-hr" ),
@@ -219,8 +221,9 @@ run.page.ui <- function( id ) {
                                      "press Start. Its run_autospectral.R makes the same run from R or a terminal, without the app." ) ),
                      tags$li( "The run goes on in its own R process: closing the app or the browser does not stop it. Open its folder again to follow it." ),
                      tags$li( "Start on a stopped or finished run carries on: finished stages whose inputs are unchanged are kept, and finished files are not unmixed again." ),
-                     tags$li( paste( "Spectral correction is set up on its own page, whose Fix Unmix runs this run up to",
-                                     "its correction stage. Start then unmixes with the corrected spectra; after unticking",
+                     tags$li( paste( "Spectral correction is set up on its own page. When it is on, Start stops after the",
+                                     "correction stage (untick 'Stop after spectral correction' to go straight on); check the",
+                                     "results there, then Start again unmixes with the corrected spectra. After unticking",
                                      "corrected rows there, Start unmixes those groups' files again." ) ),
                      tags$li( "On a Mac the computer is kept from idle sleep during the run; closing the lid still puts it to sleep." ) )
        ),
@@ -366,12 +369,18 @@ run.page.server <- function( id, cytometer, controls, samples, unstained, run.di
     observe( .app.check.class( "inputs_panel", if ( length( problems() ) ) "has-warnings" else "all-ok" ) )
 
     # ---- Start, stop ----
-    # Starts the run (Start, or Fix Unmix with stop.after = "correction").
+    # Starts the run; `stop.after` overrides the Stop after setting.
     .start <- function( stop.after = NULL ) {
       p <- problems()
       if ( input$spectra_source == "csv" && is.null( rv$spectra.file ) ) p <- c( p, "Choose the spectra CSV." )
       if ( length( p ) ) {
         notes( "Starting the run", p )
+        return( FALSE )
+      }
+      sc <- correction()
+      if ( !is.null( sc$resolve ) ) sc <- sc$resolve()
+      if ( is.character( sc ) ) {
+        notes( "Starting the run", sc )
         return( FALSE )
       }
       d <- target.dir()
@@ -395,13 +404,26 @@ run.page.server <- function( id, cytometer, controls, samples, unstained, run.di
       }
       s <- samples()
       thr <- input$threads
-      sc <- correction()
       corrected <- isTRUE( sc$active ) && !is.null( sc$groups ) && nrow( sc$groups ) > 0
       table <- s$table
       table$correction.group <- if ( corrected ) sc$groups$group[ match( table$file, sc$groups$file ) ] else NA_character_
       if ( is.null( stop.after ) && nzchar( input$stop_after ) ) stop.after <- input$stop_after
+      # The correction's setup, to tell whether its results have been seen.
+      correction.key <- if ( corrected ) .inputs.fingerprint( table[ , c( "file", "correction.group" ) ], sc$args, sc$apply )
+      pause <- FALSE
+      if ( corrected && is.null( stop.after ) && isTRUE( input$pause_correction ) ) {
+        before.file <- file.path( d, .RUN.SETTINGS.FILE )
+        before <- if ( file.exists( before.file ) ) tryCatch( readRDS( before.file ), error = function( e ) NULL ) else NULL
+        row <- if ( is.null( st$stages ) ) NULL else st$stages[ st$stages$stage == "correction", , drop = FALSE ]
+        seen <- identical( before$correction.key, correction.key ) && !is.null( row ) && nrow( row ) > 0 &&
+          row$status[ 1 ] %in% c( "done", "reused" )
+        if ( !seen ) {
+          stop.after <- "correction"
+          pause <- TRUE
+        }
+      }
       settings <- list(
-        cytometer = .CYTOMETER.CHOICES[[ cytometer() ]], cytometer.label = cytometer(),
+        cytometer = .CYTOMETER.CHOICES[[ cytometer() ]], cytometer.label = cytometer(), correction.key = correction.key,
         args = list(
           control.dir = normalizePath( ctl()$control.dir ), control.def.file = normalizePath( ctl()$control.file ),
           fcs.dir = normalizePath( s$folders ), output.dir = normalizePath( d ),
@@ -423,8 +445,10 @@ run.page.server <- function( id, cytometer, controls, samples, unstained, run.di
       rv$proc <- proc
       .app.remember.run( d )
       .refresh.recent( d )
-      showNotification( paste0( "Run started (process ", proc$get_pid(), "). It goes on if the app is closed." ),
-                        type = "message", duration = 8 )
+      showNotification( paste0( "Run started (process ", proc$get_pid(), "). It goes on if the app is closed.",
+                                if ( pause ) paste( " It stops after spectral correction: check the results on the",
+                                                    "Spectral correction page, then press Start again to unmix." ) ),
+                        type = "message", duration = if ( pause ) 15 else 8 )
       TRUE
     }
     observeEvent( input$start, .start() )

@@ -19,6 +19,12 @@
 // it. Each channel keeps its scale while the page is open, and every plot
 // showing that channel (the two comparison plots of the Spectral correction
 // page) is redrawn with it.
+//
+// The axis labels are the channels' labels (the marker and the channel, as
+// "CD4 BV421-A") when the server sends them. When it also sends `choices`
+// and `axisInput`, clicking an axis label opens a list of the channels, and
+// the one chosen is reported to the Shiny input `axisInput` as
+// { axis: "x" or "y", value: channel }; the server then sends the new plot.
 
 (function () {
   'use strict';
@@ -27,6 +33,7 @@
   const W_PER_PX = 0.004, T_PX_PER_E = 120;
   const MARGIN = { left: 78, right: 18, top: 34, bottom: 66 };
   const BIN_PX = 2, TABLE_N = 2048;
+  const LABEL_PX = 30;   // depth of the axis label strips (below x, left of y)
   const SUPERSCRIPT = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
                         '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '-': '⁻' };
 
@@ -103,6 +110,16 @@
   function scaleOf(name, top) {
     if (!scales[name]) scales[name] = { T: top, W: DEFAULT_W };
     return scales[name];
+  }
+
+  function labelOf(axis) { return axis.label || axis.name; }
+
+  // A small downward triangle after a label that can be clicked.
+  function chooserMark(ctx, x, y) {
+    ctx.beginPath();
+    ctx.moveTo(x, y - 3); ctx.lineTo(x + 8, y - 3); ctx.lineTo(x + 4, y + 2);
+    ctx.closePath();
+    ctx.fill();
   }
 
   function render(id) {
@@ -191,12 +208,16 @@
     ctx.font = '600 13px "DM Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
-    ctx.fillText(p.data.x.name, MARGIN.left + pw / 2, H - 8);
+    const choosable = !!(p.data.choices && p.data.axisInput);
+    const xLabel = labelOf(p.data.x), yLabel = labelOf(p.data.y);
+    ctx.fillText(xLabel, MARGIN.left + pw / 2, H - 8);
+    if (choosable) chooserMark(ctx, MARGIN.left + pw / 2 + ctx.measureText(xLabel).width / 2 + 6, H - 14);
     ctx.save();
     ctx.translate(16, MARGIN.top + ph / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textBaseline = 'top';
-    ctx.fillText(p.data.y.name, 0, 0);
+    ctx.fillText(yLabel, 0, 0);
+    if (choosable) chooserMark(ctx, ctx.measureText(yLabel).width / 2 + 6, 6);
     ctx.restore();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
@@ -206,18 +227,23 @@
     const info = document.getElementById(p.data.info);
     if (info) {
       const fmt = (s) => 'T ' + s.T.toExponential(2) + ', W ' + s.W.toFixed(2);
-      info.textContent = p.data.x.name + ': ' + fmt(sx) + '   ·   ' + p.data.y.name + ': ' + fmt(sy) +
+      info.textContent = labelOf(p.data.x) + ': ' + fmt(sx) + '   ·   ' + labelOf(p.data.y) + ': ' + fmt(sy) +
         '   ·   ' + off.toLocaleString() + ' of ' + xs.length.toLocaleString() + ' events off scale';
     }
   }
 
   // Which axis strip a point is in, and the position along that axis
-  // (0 at the low end, 1 at the top of the scale).
+  // (0 at the low end, 1 at the top of the scale). The outer strips holding
+  // the axis labels are reported as { axis, label: true }.
   function hit(p, ev) {
     const r = p.canvas.getBoundingClientRect();
     const mx = (ev.clientX - r.left) * p.canvas.width / r.width;
     const my = (ev.clientY - r.top) * p.canvas.height / r.height;
     const pw = p.canvas.width - MARGIN.left - MARGIN.right, ph = p.canvas.height - MARGIN.top - MARGIN.bottom;
+    if (mx >= MARGIN.left && mx <= MARGIN.left + pw && my > p.canvas.height - LABEL_PX && my <= p.canvas.height)
+      return { axis: 'x', label: true };
+    if (my >= MARGIN.top && my <= MARGIN.top + ph && mx >= 0 && mx < LABEL_PX)
+      return { axis: 'y', label: true };
     if (mx >= MARGIN.left && mx <= MARGIN.left + pw && my > MARGIN.top + ph && my <= p.canvas.height)
       return { axis: 'x', pos: (mx - MARGIN.left) / pw };
     if (my >= MARGIN.top && my <= MARGIN.top + ph && mx < MARGIN.left && mx >= 0)
@@ -231,6 +257,45 @@
       const q = plots[other];
       if (other !== id && q.data && (q.data.x.name === name || q.data.y.name === name)) render(other);
     }
+  }
+
+  // The list of channels opened by a click on an axis label.
+  let menu = null;
+  function closeMenu() {
+    if (menu) { menu.remove(); menu = null; }
+  }
+  function openMenu(p, axis, ev) {
+    closeMenu();
+    const current = axis === 'x' ? p.data.x.name : p.data.y.name;
+    const sel = document.createElement('select');
+    sel.className = 'as-axis-menu';
+    sel.size = Math.min(12, p.data.choices.length);
+    for (const c of p.data.choices) {
+      const o = document.createElement('option');
+      o.value = c.value;
+      o.textContent = c.label;
+      if (c.value === current) o.selected = true;
+      sel.appendChild(o);
+    }
+    sel.style.position = 'fixed';
+    sel.style.left = Math.max(4, Math.min(ev.clientX - 90, window.innerWidth - 240)) + 'px';
+    sel.style.top = Math.max(4, Math.min(ev.clientY - 20, window.innerHeight - 260)) + 'px';
+    sel.style.zIndex = 2000;
+    const choose = () => {
+      const value = sel.value;
+      closeMenu();
+      if (value && value !== current && window.Shiny)
+        Shiny.setInputValue(p.data.axisInput, { axis, value }, { priority: 'event' });
+    };
+    sel.addEventListener('click', choose);
+    sel.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') choose();
+      if (e.key === 'Escape') closeMenu();
+    });
+    sel.addEventListener('blur', () => window.setTimeout(closeMenu, 150));
+    document.body.appendChild(sel);
+    menu = sel;
+    sel.focus();
   }
 
   function attach(id) {
@@ -248,12 +313,18 @@
     canvas.addEventListener('mousemove', (ev) => {
       if (p.drag) return;
       const h = hit(p, ev);
-      canvas.style.cursor = h ? (h.axis === 'x' ? 'ew-resize' : 'ns-resize') : 'default';
+      const choosable = p.data && p.data.choices && p.data.axisInput;
+      canvas.style.cursor = !h ? 'default' : h.label ? (choosable ? 'pointer' : 'default') :
+        (h.axis === 'x' ? 'ew-resize' : 'ns-resize');
     });
     canvas.addEventListener('mousedown', (ev) => {
       if (!p.data) return;
       const h = hit(p, ev);
       if (!h) return;
+      if (h.label) {
+        if (p.data.choices && p.data.axisInput) { openMenu(p, h.axis, ev); ev.preventDefault(); }
+        return;
+      }
       const name = h.axis === 'x' ? p.data.x.name : p.data.y.name;
       const s = scaleOf(name, p.data.top);
       p.drag = { axis: h.axis, name, zone: h.pos < 0.5 ? 'W' : 'T', x: ev.clientX, y: ev.clientY, T: s.T, W: s.W };
@@ -272,7 +343,7 @@
     canvas.addEventListener('dblclick', (ev) => {
       if (!p.data) return;
       const h = hit(p, ev);
-      if (!h) return;
+      if (!h || h.label) return;
       const name = h.axis === 'x' ? p.data.x.name : p.data.y.name;
       scales[name] = { T: p.data.top, W: DEFAULT_W };
       redraw();

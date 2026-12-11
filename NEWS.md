@@ -48,9 +48,12 @@ singlet gate), as Honeychrome reads its Singlets gate (`gating`,
 - The app has a Spectral correction page laid out as Honeychrome's: the fully
 stained samples, corrected together or one sample folder at a time, each
 group's unstained sample (Auto: matched by scatter, or Match Unstained),
-events, seed, fluorophores kept fixed and the advanced settings; Fix Unmix
-runs the run up to its correction stage; the results per group with Active
-ticks, the spectral change heatmap and base against corrected traces; a
+events, seed, fluorophores kept fixed and the advanced settings. It comes
+before the Run page and only sets up the run's correction stage ("Correct the
+spectra in this run"); Start on the Run page runs it and, by default ("Stop
+after spectral correction to check it"), stops after that stage unless it
+has already run with the same setup. The page then shows the results per
+group with Active ticks, the spectral change heatmap and base against corrected traces; a
 sample unmixed with the base and with the corrected spectra side by side
 (axis scales shared); whether the run unmixes with the corrections and for
 which sample folders. The Run page and the Samples page no longer set
@@ -280,8 +283,8 @@ it carry on.
   It follows the run's stages, files and log, and stops or resumes it; each
   run folder gets `run_autospectral.R`, the same call as a script, and recent
   runs are listed. "Learn spectral variant terms" and "Use the variant terms
-  when unmixing" are both ticked by default; unticking Learn unticks and
-  disables Use.
+  when unmixing": Learn is ticked by default and Use is not; unticking Learn
+  unticks and disables Use.
   - Review page: any run folder's stages, control file issues, samples and
   unmixed files; a Spectral QC table and plot (each spectrum's cosine
   similarity to the cytometer's library spectrum, PASS/WARNING/FAIL as in
@@ -292,7 +295,11 @@ it carry on.
   SD at the dye's brightness, as in Honeychrome); an interactive biaxial (file
   and channels chosen on the page, a logicle scale per channel, and dragging
   an axis changes its scale: near zero the width of the linear region, further
-  out the top of the scale); the run's figures and the model summary.
+  out the top of the scale; axis labels carry the control file's markers, as
+  "CD4 BV421-A", and clicking one switches its channel; a Gate menu shows every
+  event, the events off the scatter maxima, or the singlets, cleaned as the
+  controls are); the run's figures and the model summary. The Spectral
+  correction page's comparison plots work the same way.
   - The app keeps where it was left (cytometer, control folder, file and
   table, sample folders and table, additional unstained samples, run folder)
   in `autospectral_app_state.rds` in its start folder and restores it when
@@ -382,12 +389,13 @@ comparison and AF index imaging figure scripts have moved out of
 `inst/scripts`.
 
 
-- `use.variants` now defaults to `TRUE` in `unmix.fcs()`, `unmix.folder()`,
-`run.autospectral()` and `estimate.unmix.time()`, as the app's Run page already
-did: the spectral variant terms are used for every file the model has current
-terms for and whose AF is fixed before the fluorophores are fitted. Files
-without them (no terms learnt, or data clamped at zero) are unmixed without
-them and no longer warn. Pass `use.variants = FALSE` for the earlier default.
+- `use.variants` stays `FALSE` by default in `unmix.fcs()`, `unmix.folder()`,
+`run.autospectral()` and `estimate.unmix.time()`, and "Use the variant terms
+when unmixing" is now unticked by default on the app's Run page: on a
+40-colour panel the terms widened more negatives than they narrowed. The terms
+are still learnt by default. With `use.variants = TRUE`, files without terms
+(no terms learnt, or data clamped at zero) are unmixed without them and no
+longer warn.
 - Thermo Fisher Bigfoot: `get.autospectral.param( "bigfoot" )`, with the
 scatter channels (`FSC07-A`, `SSC58-A`), data ceiling (100,000) and
 non-spectral channels Honeychrome uses; its 51 detectors, lasers and filters

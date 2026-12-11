@@ -13,11 +13,9 @@ body { font-family: 'DM Sans', sans-serif; font-size: 13.5px;
 .as-banner-cytometer .form-group { margin: 0; display: flex; align-items: center; gap: 10px; }
 .as-banner-cytometer label { color: #7a92a8; font-family: 'DM Mono', monospace; font-size: 11px;
   letter-spacing: 0.06em; text-transform: uppercase; margin: 0; }
-.as-banner-cytometer .selectize-input { background: #162130 !important; border: 1px solid #253d52 !important;
-  color: #d4e6f1 !important; font-size: 12.5px !important; }
-.as-banner-cytometer .selectize-input input, .as-banner-cytometer .selectize-input .item { color: #d4e6f1 !important; }
-.as-banner-cytometer .selectize-dropdown { background: #162130 !important; color: #d4e6f1 !important; }
-.as-banner-cytometer .selectize-dropdown .option.active { background: #00b4d8 !important; color: #fff !important; }
+/* A plain drop-down (no text input for Safari to offer AutoFill in), as wide as its longest name */
+.as-banner-cytometer select.form-control { width: auto; height: auto; padding: 5px 8px; font-size: 12.5px;
+  background-color: #f4f5f7; color: #3a5068; border: 1px solid #dde3ea; border-radius: 6px; cursor: pointer; }
 .as-banner-reset { margin-left: 16px; }
 .as-banner-reset .btn { background: #162130; color: #d4e6f1; border: 1px solid #253d52; font-size: 12px; }
 .as-banner-reset .btn:hover { background: #253d52; color: #fff; }
@@ -138,7 +136,7 @@ details.as-notes[open] > summary { margin-bottom: 14px; }
   padding: 16px 18px 180px; margin-top: 14px; }
 .editor-grid { display: grid;
   grid-template-columns: 140px 170px 230px 170px 160px 110px 110px 110px;
-  gap: 10px 14px; align-items: end; overflow-x: auto; }
+  gap: 10px 14px; align-items: end; }
 .editor-grid.editor-grid-samples { grid-template-columns: 240px 140px 200px 110px 170px; }
 .editor-field { display: flex; flex-direction: column; }
 .editor-field > label { font-family: 'DM Mono', monospace; font-size: 10.5px !important;
@@ -149,6 +147,7 @@ details.as-notes[open] > summary { margin-bottom: 14px; }
   border: 1px solid #b0d4e0 !important; background: #fff !important;
   transition: opacity 0.2s, border-color 0.2s; }
 .editor-field .checkbox label { font-size: 12px !important; color: #2d4356 !important; }
+.editor-field > label .as-optional { display: block; white-space: normal; text-transform: none; letter-spacing: 0; }
 
 /* Greyed-out mixed field */
 .field-mixed > label { color: #b0c8d4 !important; }
@@ -237,3 +236,7 @@ input::-webkit-strong-password-auto-fill-button {
 .as-group-table th, .as-group-table td { padding: 4px 8px; border-bottom: 1px solid #e3e9ef; text-align: left; vertical-align: middle; }
 .as-group-table td .form-group { margin-bottom: 0; }
 .tbl-toolbar-check .form-group, .tbl-toolbar-check .checkbox { margin: 0; }
+
+/* Channel list opened by clicking a biaxial axis label */
+.as-axis-menu { min-width: 200px; font-size: 13px; border: 1px solid #1f2d3d; border-radius: 4px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); background: #ffffff; padding: 2px; }

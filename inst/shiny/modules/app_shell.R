@@ -1,7 +1,7 @@
 # app_shell.R
 #
 # The app's frame (banner with the cytometer, page tabs: Control file,
-# Samples, Run, Spectral correction, Review), the parts shared by the pages
+# Samples, Spectral correction, Run, Review), the parts shared by the pages
 # (notes panel, additional unstained samples) and helpers.
 
 # The folder the app was started in (launch.autospectral.app( dir = )).
@@ -279,7 +279,7 @@ app.ui <- function() {
          h1( "AutoSpectral" ),
          span( class = "as-subtitle", paste( "version", as.character( utils::packageVersion( "AutoSpectral" ) ) ) ),
          div( class = "as-banner-cytometer",
-              selectInput( "cytometer", "Cytometer", choices = cytometers, width = "200px",
+              selectInput( "cytometer", "Cytometer", choices = cytometers, width = "auto", selectize = FALSE,
                            selected = if ( isTRUE( saved$cytometer %in% cytometers ) ) saved$cytometer else cytometers[ 1 ] ) ),
          div( class = "as-banner-reset",
               actionButton( "reset_state", "Start afresh", class = "btn-tool",
@@ -288,8 +288,8 @@ app.ui <- function() {
       id = "page", type = "tabs",
       tabPanel( "Control file", value = "control", control.file.page.ui( "control", restore = saved$control ) ),
       tabPanel( "Samples", value = "samples", samples.page.ui( "samples", restore = saved$samples ) ),
-      tabPanel( "Run", value = "run", run.page.ui( "run" ) ),
       tabPanel( "Spectral correction", value = "correction", correction.page.ui( "correction" ) ),
+      tabPanel( "Run", value = "run", run.page.ui( "run" ) ),
       tabPanel( "Review", value = "review", review.page.ui( "review" ) )
     )
   )
