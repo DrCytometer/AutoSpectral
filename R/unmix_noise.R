@@ -10,7 +10,8 @@
 #   * AF profile: the `af.profile` argument (NA for no AF), else the sample
 #     table, else none for bead files, else the model's only profile; with
 #     several profiles and no choice the file is "auto", and the run stops
-#     naming it;
+#     naming it. A file can take several profiles (separated by ";"), which
+#     are combined into one AF library (.model.af.library());
 #   * AF prior: the model's current prior for the file, fitted when missing
 #     or stale, else the prior of the profile's unstained sample (see
 #     set.model.af.priors());
@@ -83,10 +84,13 @@
 
 #' @title Resolve How a File Is Unmixed by the Noise Pipeline
 #'
-#' @return A list: `file`, `particle`, `af.profile` (a name or NA),
-#'   `use.af`, `prior` (an `autospectral.af.prior` or NULL), `weights`
-#'   (`"noise.model"` or `"clamped"`), `af.spectra` (the profile's matrix or
-#'   NULL) and `ssc.channel` (the prior's SSC channel or NA).
+#' @return A list: `file`, `particle`, `af.profile` (a name, several
+#'   separated by `";"`, or NA), `use.af`, `prior` (an
+#'   `autospectral.af.prior` or NULL), `weights` (`"noise.model"` or
+#'   `"clamped"`), `af.spectra` (the library's AF spectra, profiles stacked,
+#'   or NULL), `af.index` (the experiment-wide AF Index of each library row,
+#'   `.af.index.lookup()`, or NULL), `n.af.index` (the number of AF spectra
+#'   in the model) and `ssc.channel` (the prior's SSC channel or NA).
 #'
 #' @noRd
 .noise.sample <- function( model, fcs.file, asp, af.profile = NULL, particle = NULL,
@@ -100,14 +104,20 @@
 
   if ( is.null( af.profile ) ) af.profile <- .default.af.profile( model, row, particle )
   af.profile <- as.character( af.profile )
+  if ( length( af.profile ) > 1L ) af.profile <- paste( .af.profile.names( af.profile ), collapse = ";" )
   if ( length( af.profile ) != 1L )
-    stop( "`af.profile` must be one AF profile name, or NA for no AF.", call. = FALSE )
+    stop( "`af.profile` must name one AF profile or several (separated by \";\"), or be NA for no AF.",
+          call. = FALSE )
   if ( identical( af.profile, "auto" ) )
     stop( .auto.profile.message( fcs.file, model, single = TRUE ), call. = FALSE )
   use.af <- !is.na( af.profile )
-  if ( use.af && !af.profile %in% names( model$af.profiles ) )
-    stop( "The model holds no AF profile called ", af.profile, ". It holds: ",
-          paste( names( model$af.profiles ), collapse = ", " ), ".", call. = FALSE )
+  if ( use.af ) {
+    unknown <- setdiff( .af.profile.names( af.profile ), names( model$af.profiles ) )
+    if ( length( unknown ) )
+      stop( "The model holds no AF profile called ", paste( unknown, collapse = ", " ), ". It holds: ",
+            paste( names( model$af.profiles ), collapse = ", " ), ".", call. = FALSE )
+    af.profile <- paste( .af.profile.names( af.profile ), collapse = ";" )
+  }
 
   weights <- if ( noise.weights == "auto" ) {
     if ( isTRUE( model$noise.model$clamped ) ) "clamped" else "noise.model"
@@ -125,8 +135,8 @@
 
   fixed.af <- use.af && !is.null( prior )
   noise.weighted <- weights == "noise.model"
-  has.bend <- fixed.af && noise.weighted &&
-    !is.null( suppressWarnings( .model.af.bend( model, .model.af.library( model, af.profile, asp ) ) ) )
+  lib <- if ( use.af ) .model.af.library( model, af.profile, asp ) else NULL
+  has.bend <- fixed.af && noise.weighted && !is.null( suppressWarnings( .model.af.bend( model, lib ) ) )
 
   list(
     file        = fcs.file,
@@ -135,7 +145,9 @@
     use.af      = use.af,
     prior       = prior,
     weights     = weights,
-    af.spectra  = if ( use.af ) model$af.profiles[[ af.profile ]] else NULL,
+    af.spectra  = if ( !use.af ) NULL else if ( length( lib$profile.names ) == 1L ) model$af.profiles[[ af.profile ]] else lib$af,
+    af.index    = if ( use.af ) .af.index.lookup( model, lib$profile.names ) else NULL,
+    n.af.index  = .af.index.total( model ),
     ssc.channel = if ( is.null( prior ) ) NA_character_ else prior$ssc.channel,
     has.settled = use.af && noise.weighted && !is.null( suppressWarnings( .model.settled.spread( model ) ) ),
     has.bend    = has.bend,
@@ -144,10 +156,11 @@
   )
 }
 
-# Unmixes a block of events of the file by unmix.m2pg().
+# Unmixes a block of events of the file by unmix.m2pg(), the AF Index given
+# experiment-wide (sample$af.index; 0 stays 0, no AF).
 .unmix.noise.chunk <- function( raw.data, model, asp, sample, prior.lambda, af.shape.bend,
                                 use.variants, use.rcpp, threads ) {
-  unmix.m2pg(
+  out <- unmix.m2pg(
     raw.data      = raw.data,
     model         = model,
     asp           = asp,
@@ -159,9 +172,16 @@
     use.rcpp      = use.rcpp,
     threads       = threads,
     af.shape.bend = af.shape.bend,
-    use.variants  = use.variants,
+    use.variants  = isTRUE( use.variants ) && isTRUE( sample$has.terms ),
     noise.weights = sample$weights
   )
+  if ( !is.null( sample$af.index ) && "AF Index" %in% colnames( out ) ) {
+    idx <- out[ , "AF Index" ]
+    hit <- idx >= 1 & idx <= length( sample$af.index )
+    idx[ hit ] <- sample$af.index[ idx[ hit ] ]
+    out[ , "AF Index" ] <- idx
+  }
+  out
 }
 
 # Events per second of the noise pipeline on a probe of `sample.n` events

@@ -25,9 +25,12 @@
 # is unmixed, the model is used with the group's active rows in place of the
 # base rows (.corrected.model()).
 #
+# Events. The fully stained samples, the unstained sample and the controls
+# are read in the event gating of the model's spillover spread (by default
+# get.spectra.automated()'s cleaning: scatter maxima removed and the
+# Area/Height singlet gate), as Honeychrome reads its base gate (Singlets).
+#
 # Simplifications of this version:
-#   * files are read whole for their share of events, without a scatter gate
-#     (Honeychrome reads the events in its base gate);
 #   * a group's unstained sample is not matched by scatter, as Honeychrome's
 #     Auto (scatter) does; it follows the group's AF profiles;
 #   * with corrected spectra, the noise model, the settled spread, the AF
@@ -99,8 +102,8 @@
 #' back-solved rows held in the plausibility box; the noise SD of an event
 #' in a target channel is sqrt( var_t + line_st x + square_st x^2 ).
 #'
-#' The events are read from the files (an equal share of `max.events` from
-#' each, seeded), and every event is unmixed by per-cell AF with its own
+#' The events are read from the files in `gating` (an equal share of
+#' `max.events` from each, seeded), and every event is unmixed by per-cell AF with its own
 #' file's AF profile from the model's sample table (beads by least squares).
 #'
 #' @param model An `autospectral.model` with the spectra, the spillover
@@ -122,6 +125,12 @@
 #' @param smooth.updates Logical, run in rounds (see above). Default `TRUE`.
 #' @param fixed.fluorophores Character, fluorophores never corrected (for
 #'   example FlowCode tags). They still count as target channels.
+#' @param gating,singlet.quantiles,remove.doublets Which events of the fully
+#'   stained samples, the unstained sample and the controls are read, as in
+#'   `get.spillover.spread()`: `"automated"` (default), the cleaning
+#'   `get.spectra.automated()` applies (scatter maxima removed and the
+#'   Area/Height singlet gate), as Honeychrome reads its Singlets gate; a
+#'   `flow.control` from `define.flow.control()`; or `"none"`, every event.
 #' @param settings Named list of further settings (see Details). The ones
 #'   worth changing: `spread.kappa` (2 to 4, default 3), `unstained.threshold`
 #'   (0.95 to 0.99, default 0.95), `unstained.margin` (1.3 to 2, default
@@ -166,6 +175,9 @@ fix.my.unmix <- function(
     seed               = .SC.SEED,
     smooth.updates     = TRUE,
     fixed.fluorophores = NULL,
+    gating             = "automated",
+    singlet.quantiles  = .GATING.SINGLET.QUANTILES,
+    remove.doublets    = TRUE,
     settings           = list(),
     true.spectra       = NULL,
     use.rcpp           = TRUE,
@@ -183,6 +195,7 @@ fix.my.unmix <- function(
   if ( is.null( threads ) ) threads <- asp$worker.process.n
   if ( is.null( threads ) || !is.finite( threads ) || threads == 0 ) threads <- parallelly::availableCores()
   threads <- as.integer( max( threads, 1L ) )
+  gating <- .event.gating( gating, singlet.quantiles, remove.doublets )
 
   s <- .sc.settings( c( settings, list( seed = as.integer( seed ), smooth.updates = isTRUE( smooth.updates ),
                                         n.threads = threads, use.kernel = isTRUE( use.rcpp ),
@@ -198,14 +211,14 @@ fix.my.unmix <- function(
   u.profile <- .sc.unstained.profile( model, unstained.sample, profiles )
 
   if ( verbose ) message( "Spectral correction: reading the unstained sample ", basename( unstained.sample ) )
-  u.raw <- .sc.read.events( unstained.sample, model, max.events, seed )
+  u.raw <- .sc.read.events( unstained.sample, model, max.events, seed, gating, asp )
   if ( nrow( u.raw ) < .SC.MIN.EVENTS )
     stop( "Only ", nrow( u.raw ), " unstained events in ", basename( unstained.sample ), ".", call. = FALSE )
   raws <- list()
   counts <- stats::setNames( integer( length( files ) ), basename( files ) )
   for ( i in seq_along( files ) ) {
     if ( verbose ) message( sprintf( "Spectral correction: reading %s (%d/%d)", basename( files[ i ] ), i, length( files ) ) )
-    raws[[ i ]] <- .sc.read.events( files[ i ], model, share, seed )
+    raws[[ i ]] <- .sc.read.events( files[ i ], model, share, seed, gating, asp )
     counts[ i ] <- nrow( raws[[ i ]] )
   }
   if ( sum( counts ) < .SC.MIN.EVENTS )
@@ -216,10 +229,10 @@ fix.my.unmix <- function(
   lib.keys <- names( sort( ev.by.profile[ !is.na( names( ev.by.profile ) ) ], decreasing = TRUE ) )
   lib.keys <- setdiff( lib.keys, NA_character_ )
   if ( !is.na( u.profile ) && !u.profile %in% lib.keys ) lib.keys <- c( lib.keys, u.profile )
-  offsets <- stats::setNames( c( 0L, cumsum( vapply( lib.keys, function( k ) nrow( model$af.profiles[[ k ]] ),
-                                                    integer( 1 ) ) ) )[ seq_along( lib.keys ) ], lib.keys )
-  background <- .sc.background( lapply( lib.keys, function( k ) unclass( as.matrix( model$af.profiles[[ k ]] ) )[ , colnames( spectra ), drop = FALSE ] ),
-                                ncol( spectra ) )
+  lib.spectra <- lapply( lib.keys, function( k ) .sc.library.spectra( model, k, colnames( spectra ) ) )
+  offsets <- stats::setNames( c( 0L, cumsum( vapply( lib.spectra, nrow, integer( 1 ) ) ) )[ seq_along( lib.keys ) ],
+                              lib.keys )
+  background <- .sc.background( lib.spectra, ncol( spectra ) )
   base.spread <- .align.spread( model$spread$spillover.spread, rownames( spectra ) )
 
   libraries.for <- function( sp ) stats::setNames( lapply( lib.keys, function( k )
@@ -234,7 +247,8 @@ fix.my.unmix <- function(
     } else {
       if ( verbose ) message( "Spectral correction: fitting the noise of each control" )
       pair.noise <- .sc.pair.noise( model, control.dir, control.def.file, asp,
-                                    if ( is.na( u.profile ) ) NULL else base.libs[[ u.profile ]], fast, seed, verbose )
+                                    if ( is.na( u.profile ) ) NULL else base.libs[[ u.profile ]], fast, seed, verbose,
+                                    gating )
     }
   }
 
@@ -284,6 +298,7 @@ fix.my.unmix <- function(
   result$n.unstained <- nrow( u.raw )
   result$pair.noise <- pair.noise
   result$af.profiles <- stats::setNames( profiles, basename( files ) )
+  result$gating <- .gating.description( gating )
   result
 }
 
@@ -301,28 +316,44 @@ print.autospectral.fix <- function( x, ... ) {
 # Events and projections
 # ---------------------------------------------------------------------------
 
-# At most `cap` events of a file's detectors, a seeded random subsample
-# (the seed depends on the file name, so each file draws its own rows).
-.sc.read.events <- function( path, model, cap, seed ) {
-  total <- as.numeric( readFCSheader( path, keyword = "$TOT" )[[ 1 ]] )
+# At most `cap` events of a file's detectors in the gating, a seeded random
+# subsample (the seed depends on the file name, so each file draws its own
+# rows). Without gating only the drawn rows are read.
+.sc.read.events <- function( path, model, cap, seed, gating = NULL, asp = NULL ) {
   key <- sum( utf8ToInt( basename( path ) ) * seq_along( utf8ToInt( basename( path ) ) ) )
-  rows <- .sc.with.seed( seed, .subsample.idx( total, cap, .sc.seed( seed, key ) ) )
-  raw <- if ( length( rows ) == total ) readFCS( path, columns = model$detectors ) else
-    readFCS( path, columns = model$detectors, rows = rows )
-  .model.raw( raw, model )
+  if ( is.null( gating ) || identical( gating$type, "none" ) ) {
+    total <- as.numeric( readFCSheader( path, keyword = "$TOT" )[[ 1 ]] )
+    rows <- .sc.with.seed( seed, .subsample.idx( total, cap, .sc.seed( seed, key ) ) )
+    raw <- if ( length( rows ) == total ) readFCS( path, columns = model$detectors ) else
+      readFCS( path, columns = model$detectors, rows = rows )
+    return( .model.raw( raw, model ) )
+  }
+  raw <- .read.gated.events( path, model$detectors, gating, asp )
+  rows <- .sc.with.seed( seed, .subsample.idx( nrow( raw ), cap, .sc.seed( seed, key ) ) )
+  .model.raw( raw[ rows, , drop = FALSE ], model )
 }
 
-# The AF library of one of the model's profiles on the given spectra, its
-# envelope measured again from the profile's stored unstained events when the
-# spectra differ from the ones it was measured with, and carrying the
-# first-pass spread.
+# The AF library of one of the model's profiles, or of several combined
+# (named together, separated by ";"), on the given spectra: each profile's
+# envelope measured again from its stored unstained events when the spectra
+# differ from the ones it was measured with, carrying the first-pass spread.
 .sc.library <- function( model, profile, spectra, spread, asp ) {
-  af <- .refresh.af.envelope( model$af.profiles[[ profile ]], spectra )
+  names <- .af.profile.names( profile )
+  afs <- lapply( names, function( p ) .refresh.af.envelope( model$af.profiles[[ p ]], spectra ) )
   ceiling <- if ( is.null( asp$expr.data.max ) ) Inf else asp$expr.data.max
-  env <- .runtime.af.envelope( af, spectra, spread, ceiling )
+  env <- .combine.af.envelopes( lapply( afs, .runtime.af.envelope, spectra = spectra, spread = spread,
+                                        ceiling = ceiling ), vapply( afs, nrow, integer( 1 ) ) )
+  af <- do.call( rbind, lapply( afs, function( a ) unclass( as.matrix( a ) )[ , colnames( spectra ), drop = FALSE ] ) )
   lib <- .af.library( spectra, af, env )
   lib$profile.name <- profile
   lib
+}
+
+# The stacked AF spectra of a library key (one profile, or several separated
+# by ";") on the given detectors.
+.sc.library.spectra <- function( model, key, detectors ) {
+  do.call( rbind, lapply( .af.profile.names( key ), function( p )
+    unclass( as.matrix( model$af.profiles[[ p ]] ) )[ , detectors, drop = FALSE ] ) )
 }
 
 # Events unmixed by per-cell AF with a library (by least squares without
@@ -349,9 +380,11 @@ print.autospectral.fix <- function( x, ... ) {
   if ( identical( profile, "auto" ) )
     stop( basename( file ), " has AF profile \"auto\": name its profile in the model's sample table ",
           "(set.model.samples()).", call. = FALSE )
-  if ( !is.na( profile ) && !profile %in% names( model$af.profiles ) )
-    stop( "The model holds no AF profile called ", profile, ".", call. = FALSE )
-  profile
+  if ( is.na( profile ) ) return( profile )
+  unknown <- setdiff( .af.profile.names( profile ), names( model$af.profiles ) )
+  if ( length( unknown ) )
+    stop( "The model holds no AF profile called ", paste( unknown, collapse = ", " ), ".", call. = FALSE )
+  paste( .af.profile.names( profile ), collapse = ";" )
 }
 
 # The unstained sample behind the AF profile most of the events use, else
@@ -360,20 +393,27 @@ print.autospectral.fix <- function( x, ... ) {
   used <- profiles[ !is.na( profiles ) ]
   if ( length( used ) ) {
     top <- names( sort( table( used ), decreasing = TRUE ) )[ 1 ]
-    env <- attr( model$af.profiles[[ top ]], "af.envelope" )
-    path <- env$unstained.path
-    if ( !is.null( path ) && !is.na( path ) && file.exists( path ) ) return( path )
+    path <- .af.reference.path( model, .af.profile.names( top ) )
+    if ( !is.na( path ) ) return( path )
   }
   u <- model$noise.model$unstained
   if ( !is.null( u ) && !is.na( u ) && file.exists( u ) ) return( u )
   NA_character_
 }
 
-# The unstained sample's AF profile: the one measured on it, else the one
-# most of the stained events use.
+# The unstained sample's AF profiles, as Honeychrome takes them: those its
+# row of the sample table names, else every profile measured on it, else the
+# one most of the stained events use.
 .sc.unstained.profile <- function( model, unstained, profiles ) {
-  p <- .profile.of.negative( model, basename( unstained ) )
-  if ( !is.na( p ) ) return( p )
+  row <- .sample.row( model, unstained )
+  assigned <- if ( is.null( row ) ) character( 0 ) else
+    intersect( .af.profile.names( row$af.profile ), names( model$af.profiles ) )
+  if ( length( assigned ) ) return( paste( assigned, collapse = ";" ) )
+  measured <- Filter( function( nm ) {
+    env <- attr( model$af.profiles[[ nm ]], "af.envelope" )
+    !is.null( env ) && identical( tolower( basename( as.character( env$unstained.file ) ) ), tolower( basename( unstained ) ) )
+  }, names( model$af.profiles ) )
+  if ( length( measured ) ) return( paste( measured, collapse = ";" ) )
   used <- profiles[ !is.na( profiles ) ]
   if ( length( used ) ) return( names( sort( table( used ), decreasing = TRUE ) )[ 1 ] )
   NA_character_
@@ -383,7 +423,8 @@ print.autospectral.fix <- function( x, ... ) {
 # on the control's events unmixed as the samples are (cell controls with
 # per-cell AF from `lib`, beads by least squares), through its bright events
 # (own abundance above 2% of its 99th percentile, at most 20,000).
-.sc.pair.noise <- function( model, control.dir, control.def.file, asp, lib, fast, seed, verbose ) {
+.sc.pair.noise <- function( model, control.dir, control.def.file, asp, lib, fast, seed, verbose,
+                            gating = NULL ) {
   fluors <- rownames( model$spectra )
   controls <- tryCatch( .control.file.controls( model, control.dir, control.def.file, asp, FALSE, "fix.my.unmix()" ),
                         error = function( e ) {
@@ -397,7 +438,8 @@ print.autospectral.fix <- function( x, ... ) {
   for ( k in seq_len( nrow( controls ) ) ) {
     i <- controls$fluor.idx[ k ]
     path <- file.path( control.dir, controls$file[ k ] )
-    raw <- tryCatch( .model.raw( readFCS( path, columns = model$detectors ), model ), error = function( e ) {
+    raw <- tryCatch( .model.raw( .read.gated.events( path, model$detectors, gating, asp ), model ),
+                     error = function( e ) {
       warning( "Spectral correction: control ", controls$file[ k ], " not read for its noise (", conditionMessage( e ),
                ").", call. = FALSE )
       NULL } )
@@ -457,8 +499,10 @@ print.autospectral.fix <- function( x, ... ) {
 #' the base rows. The base spectra are not changed; untick a row with
 #' `set.correction.active()`.
 #'
-#' Bead files take no part. A group whose files, unstained sample, settings
-#' and model are unchanged since it was stored is kept unless `refit`.
+#' Bead files take no part. The events are read in the gating the model's
+#' spread was measured in (`gating` of `get.spillover.spread()`). A group
+#' whose files, unstained sample, settings and model are unchanged since it
+#' was stored is kept unless `refit`.
 #'
 #' @param model An `autospectral.model` (see `prepare.unmixing()`) whose
 #'   sample table gives each file's AF profile and correction group.
@@ -510,12 +554,13 @@ set.model.corrections <- function(
           "`groups`.", call. = FALSE )
   stored <- model$corrections
   base.fp <- model$fingerprint$spectra
+  gating.args <- suppressWarnings( .spread.gating.args( model$spread ) )
   out.groups <- list()
   for ( g in names( groups ) ) {
     files <- groups[[ g ]]
     u.file <- if ( !is.null( unstained ) && !is.null( unstained[ g ] ) && !is.na( unstained[ g ] ) ) unstained[[ g ]] else NULL
     inputs <- .sc.group.inputs( model, files, u.file, control.def.file, max.events, seed, smooth.updates,
-                                fixed.fluorophores, settings )
+                                fixed.fluorophores, settings, gating.args )
     old <- if ( is.null( stored ) ) NULL else stored$groups[[ g ]]
     if ( !refit && !is.null( old ) && identical( old$inputs, inputs ) ) {
       if ( verbose ) message( "Spectral correction, ", g, ": inputs unchanged, kept." )
@@ -523,10 +568,11 @@ set.model.corrections <- function(
       next
     }
     if ( verbose ) message( "\033[34m", "Spectral correction, group ", g, " (", length( files ), " file(s))", "\033[0m" )
-    res <- fix.my.unmix( model, files, u.file, asp, control.dir = control.dir, control.def.file = control.def.file,
-                         max.events = max.events, seed = seed, smooth.updates = smooth.updates,
-                         fixed.fluorophores = fixed.fluorophores, settings = settings, use.rcpp = use.rcpp,
-                         threads = threads, verbose = verbose )
+    res <- do.call( fix.my.unmix, c(
+      list( model, files, u.file, asp, control.dir = control.dir, control.def.file = control.def.file,
+            max.events = max.events, seed = seed, smooth.updates = smooth.updates,
+            fixed.fluorophores = fixed.fluorophores, settings = settings, use.rcpp = use.rcpp,
+            threads = threads, verbose = verbose ), gating.args ) )
     rows <- res$table[ res$table$accepted, , drop = FALSE ]
     spread <- NULL
     if ( nrow( rows ) && !is.null( control.dir ) && !is.null( control.def.file ) ) {
@@ -534,7 +580,7 @@ set.model.corrections <- function(
       spread <- tryCatch( do.call( get.spillover.spread, c(
                             list( control.dir, control.def.file, asp, spectra = res$spectra.corrected,
                                   figures = FALSE, output.dir = tempdir(), verbose = FALSE ),
-                            .spread.gating.args( model$spread ) ) ),
+                            gating.args ) ),
                           error = function( e ) {
                             warning( "Spectral correction, ", g, ": the spread under the corrected spectra could ",
                                      "not be measured (", conditionMessage( e ), "); the base spread is used.",
@@ -543,7 +589,7 @@ set.model.corrections <- function(
     }
     entry <- list(
       samples = res$samples, unstained = res$unstained, events = res$events, n.unstained = res$n.unstained,
-      af.profiles = res$af.profiles,
+      af.profiles = res$af.profiles, gating = res$gating,
       fluorophores = data.frame( fluorophore = rows$fluorophore, active = rep( TRUE, nrow( rows ) ),
                                  angle = rows$angle, stringsAsFactors = FALSE ),
       spectra = res$spectra.corrected, spread = spread,
@@ -685,14 +731,17 @@ unmix.corrected <- function( fcs.dir, model, asp, control.dir = NULL, control.de
 # What a group's correction is built from: the model's parts it reads, its
 # files and unstained sample, and the settings.
 .sc.group.inputs <- function( model, files, unstained, control.def.file, max.events, seed, smooth.updates,
-                              fixed.fluorophores, settings ) {
-  profiles <- unique( stats::na.omit( vapply( files, function( f ) .sc.file.profile( model, f ), character( 1 ) ) ) )
+                              fixed.fluorophores, settings, gating.args = NULL ) {
+  profiles <- .af.profile.names( vapply( files, function( f ) .sc.file.profile( model, f ), character( 1 ) ) )
   .object.fingerprint( list(
     spectra = model$fingerprint$spectra,
     spread = .object.fingerprint( model$spread$spillover.spread ),
     profiles = vapply( profiles, function( p ) .af.profile.fingerprint( model$af.profiles[[ p ]] ), character( 1 ) ),
     files = .files.info( files ), unstained = if ( is.null( unstained ) ) NULL else .files.info( unstained ),
     controls = .file.fingerprint( control.def.file ),
+    gating = if ( is.null( gating.args ) ) NULL else
+      .gating.description( .event.gating( gating.args$gating, gating.args$singlet.quantiles,
+                                          gating.args$remove.doublets ) ),
     settings = list( max.events = max.events, seed = seed, smooth.updates = smooth.updates,
                      fixed = fixed.fluorophores, settings = settings ),
     version = as.character( utils::packageVersion( "AutoSpectral" ) ) ) )
@@ -749,9 +798,10 @@ unmix.corrected <- function( fcs.dir, model, asp, control.dir = NULL, control.de
   m$af.profiles <- lapply( m$af.profiles, .refresh.af.envelope, spectra = spectra )
   if ( length( m$af.bend ) ) {
     for ( p in names( m$af.bend ) ) {
-      if ( is.null( m$af.profiles[[ p ]] ) || is.null( m$af.bend[[ p ]] ) ) next
+      names.p <- .af.profile.names( p )
+      if ( !length( names.p ) || !all( names.p %in% names( m$af.profiles ) ) || is.null( m$af.bend[[ p ]] ) ) next
       b <- restamp( m$af.bend[[ p ]] )
-      b$profile.fingerprint <- .af.profile.fingerprint( m$af.profiles[[ p ]] )
+      b$profile.fingerprint <- .af.library.fingerprint( m$af.profiles[ names.p ] )
       m$af.bend[[ p ]] <- b
     }
     m$af.bend <- restamp( m$af.bend )
