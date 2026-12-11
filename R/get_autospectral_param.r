@@ -7,7 +7,7 @@
 #' @param cytometer The type of cytometer, default is `aurora`. Supported options
 #' include `aurora`, `auroraNL` for Northern Lights, `id7000`, `discover` (BD
 #' FACSDiscover family), `a8` and `s8` (specific FACSDiscover models), `a5se`,
-#' `opteon`, `mosaic`, `xenith` and `cytostellar`. Matching is case-insensitive
+#' `opteon`, `mosaic`, `xenith`, `bigfoot` and `cytostellar`. Matching is case-insensitive
 #' and supports unambiguous partial matches (e.g. `"aur"` matches `"aurora"`).
 #' @param figures Logical indicating whether to set up directory parameters for
 #' figures and tables, default is `TRUE`
@@ -55,7 +55,7 @@ get.autospectral.param <- function(
 
   # canonical cytometer names dispatched directly (function name == suffix)
   cytometer.direct <- c(
-    "aurora", "auroraNL", "id7000", "a5se", "opteon", "mosaic", "xenith", "cytostellar"
+    "aurora", "auroraNL", "id7000", "a5se", "opteon", "mosaic", "xenith", "bigfoot", "cytostellar"
   )
 
   cytometer.valid <- c( cytometer.direct, names( cytometer.synonym ) )
@@ -111,6 +111,7 @@ get.autospectral.param <- function(
   "Opteon"          = "opteon",
   "Mosaic"          = "mosaic",
   "Xenith"          = "xenith",
+  "Bigfoot"         = "bigfoot",
   "Symphony A5SE"   = "a5se",
   "CytoStellar"     = "cytostellar"
 )

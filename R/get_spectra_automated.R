@@ -94,6 +94,7 @@
   else if ( grepl( "Opteon",   cytometer, ignore.case = TRUE ) ) "Opteon"
   else if ( grepl( "Mosaic",   cytometer, ignore.case = TRUE ) ) "Mosaic"
   else if ( grepl( "Xenith",   cytometer, ignore.case = TRUE ) ) "Xenith"
+  else if ( grepl( "Bigfoot",  cytometer, ignore.case = TRUE ) ) "Bigfoot"
   else if ( grepl( "Symphony", cytometer, ignore.case = TRUE ) ) "A5SE"
   else "Aurora"
 }

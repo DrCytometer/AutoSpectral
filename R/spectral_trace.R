@@ -122,6 +122,9 @@ spectral.trace <- function(
   } else if ( asp$cytometer == "Xenith" ) {
     detectors <- stats::setNames(
       cytometer.database$Xenith, cytometer.database$Xenith_laser )
+  } else if ( asp$cytometer == "Bigfoot" ) {
+    detectors <- stats::setNames(
+      cytometer.database$Bigfoot, cytometer.database$Bigfoot_laser )
   } else if ( asp$cytometer == "Symphony" ) {
     detectors <- stats::setNames(
       cytometer.database$A5SE, cytometer.database$A5SE_laser )

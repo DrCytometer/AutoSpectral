@@ -93,6 +93,8 @@ check.channels <- function( spectral.channels, asp ) {
     detectors <- cytometers$Mosaic
   } else if ( asp$cytometer == "Xenith" ) {
     detectors <- cytometers$Xenith
+  } else if ( asp$cytometer == "Bigfoot" ) {
+    detectors <- cytometers$Bigfoot
   } else if ( asp$cytometer == "Symphony" ) {
     detectors <- cytometers$A5SE
   } else if ( asp$cytometer == "CytoStellar" ) {

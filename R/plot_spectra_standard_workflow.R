@@ -63,6 +63,8 @@
     "channel.mosaic"
   } else if ( asp$cytometer == "Xenith" ) {
     "channel.xenith"
+  } else if ( asp$cytometer == "Bigfoot" ) {
+    "channel.bigfoot"
   } else if ( asp$cytometer == "Symphony" ) {
     "channel.A5SE"
   } else if ( asp$cytometer == "CytoStellar" ) {

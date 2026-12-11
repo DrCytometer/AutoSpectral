@@ -36,6 +36,7 @@ utils::globalVariables( c( "label.x", "label.text" ) )
     "Opteon"          = "Opteon",
     "Mosaic"          = "Mosaic",
     "Xenith"          = "Xenith",
+    "Bigfoot"         = "Bigfoot",
     "Symphony"        = "A5SE",
     "CytoStellar"     = "CytoStellar",
     NULL
