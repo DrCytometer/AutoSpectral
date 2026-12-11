@@ -48,8 +48,10 @@ same fluorophore (diagnostic/QC use only).}
 \code{TRUE}.}
 }
 \value{
-A dataframe of errors and warnings intended to help the user fix
-problems with the \code{control.def.file}.
+A data frame of errors and warnings intended to help the user fix
+problems with the \code{control.def.file} (columns \code{severity}, \code{rule},
+\code{filename}, \code{column}, \code{message}); with no rows when there are none. With
+\code{strict = TRUE}, errors stop instead.
 }
 \description{
 Attempts to find potential failure points and input errors in the control file

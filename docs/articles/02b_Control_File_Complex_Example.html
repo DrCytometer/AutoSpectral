@@ -6,22 +6,12 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <title>02b Control File — Complex Panels • AutoSpectral</title>
-<!-- mathjax math --><script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script><script>
-  window.MathJax = {
-    chtml: {
-      fontURL: "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/output/chtml/fonts/woff-v2"
-    }
-  };
-</script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<!-- katex math --><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous" onload="renderMathInElement(document.body);"></script><script src="../katex-auto.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="02b Control File — Complex Panels">
-<script>
-  window.MathJax = {
-    tex: { packages: {'[+]': ['boldsymbol']} }
-  };
-</script>
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -31,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">AutoSpectral</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.8.7</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.0.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -40,33 +30,47 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
-<li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="../articles/01_Automated_Spectral_Workflow.html">01 Automated Spectral Workflow</a></li>
-    <li><a class="dropdown-item" href="../articles/01_Full_AutoSpectral_Workflow.html">01 Full Legacy Workflow Example</a></li>
+<li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Getting started</h6></li>
+    <li><a class="dropdown-item" href="../articles/Whats_New_2_0.html">What's New in 2.0</a></li>
+    <li><a class="dropdown-item" href="../articles/AutoSpectral_App.html">The AutoSpectral App</a></li>
+    <li><a class="dropdown-item" href="../articles/01_Automated_Spectral_Workflow.html">01 Scripted Workflow</a></li>
     <li><a class="dropdown-item" href="../articles/02_Control_File_example.html">02 Creating the Control File</a></li>
     <li><a class="dropdown-item" href="../articles/02b_Control_File_Complex_Example.html">02b Control File — Complex Panels</a></li>
-    <li><a class="dropdown-item" href="../articles/03_Aurora_example.html">03 Aurora AutoSpectral Example</a></li>
-    <li><a class="dropdown-item" href="../articles/04_ID7000_WLS_example.html">04 ID7000 WLS Example</a></li>
+    <li><a class="dropdown-item" href="../articles/03_Aurora_example.html">03 Aurora Example</a></li>
+    <li><a class="dropdown-item" href="../articles/04_ID7000_WLS_example.html">04 ID7000 Example</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Controls and spectra</h6></li>
     <li><a class="dropdown-item" href="../articles/05_Preparing_Controls.html">05 Preparing Controls</a></li>
     <li><a class="dropdown-item" href="../articles/06_Gating.html">06 Gating</a></li>
     <li><a class="dropdown-item" href="../articles/07_Gating_Parameters_Density.html">07 Gating parameters for density gating</a></li>
     <li><a class="dropdown-item" href="../articles/08_Advanced_Gating.html">08 Controlled Gating: Landmarks and Tuning</a></li>
     <li><a class="dropdown-item" href="../articles/09_Cleaning.html">09 Control clean-up</a></li>
-    <li><a class="dropdown-item" href="../articles/10_Single_Cell_AutoFluorescence.html">10 Single Cell Autofluorescence</a></li>
-    <li><a class="dropdown-item" href="../articles/11_Per_Cell_Optimization.html">11 Per Cell Optimization</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>How it works</h6></li>
+    <li><a class="dropdown-item" href="../articles/10_Single_Cell_AutoFluorescence.html">10 Per-Cell Autofluorescence</a></li>
+    <li><a class="dropdown-item" href="../articles/11_Per_Cell_Optimization.html">11 Spectral Variation: Variant Terms</a></li>
+    <li><a class="dropdown-item" href="../articles/18_Weighted_Least_Squares.html">18 Noise Modelling and Weighted Unmixing</a></li>
+    <li><a class="dropdown-item" href="../articles/19_Correcting_Unmixing_Errors.html">19 Spectral Correction (Fix My Unmix)</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Using the results</h6></li>
     <li><a class="dropdown-item" href="../articles/12_Reload_AutoSpectral.html">12 Re-running AutoSpectral</a></li>
     <li><a class="dropdown-item" href="../articles/13_Plotting.html">13 Plotting</a></li>
     <li><a class="dropdown-item" href="../articles/14_Speed_It_Up.html">14 Speed It Up (Why So Slow?)</a></li>
-    <li><a class="dropdown-item" href="../articles/15_Updates_And_Issues.html">15 Updates and Issues</a></li>
-    <li><a class="dropdown-item" href="../articles/16_Development.html">16 Development</a></li>
-    <li><a class="dropdown-item" href="../articles/17_Acknowledgements.html">17 Acknowledgements &amp; References</a></li>
-    <li><a class="dropdown-item" href="../articles/18_Weighted_Least_Squares.html">18 Weighted Least Squares Unmixing</a></li>
-    <li><a class="dropdown-item" href="../articles/19_Correcting_Unmixing_Errors.html">19 Correcting Unmixing Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Legacy</h6></li>
+    <li><a class="dropdown-item" href="../articles/Legacy_Pipelines.html">Legacy Pipelines (1.x)</a></li>
+    <li><a class="dropdown-item" href="../articles/01_Full_AutoSpectral_Workflow.html">01 Full Legacy Workflow Example</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>About</h6></li>
+    <li><a class="dropdown-item" href="../articles/17_Acknowledgements.html">17 Acknowledgements</a></li>
   </ul>
 </li>
+<li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
+<li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul>
 <ul class="navbar-nav">
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/DrCytometer/AutoSpectral/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
@@ -378,9 +382,101 @@ in manually.</li>
 </ul>
 </div>
 <div class="section level2">
+<h2 id="a-worked-example-a-47-colour-panel">A worked example: a 47-colour panel<a class="anchor" aria-label="anchor" href="#a-worked-example-a-47-colour-panel"></a>
+</h2>
+<p>The 7C panel is a 47-colour mouse panel on a 5-laser Aurora, with
+stained spleen, lung and liver, an unstained sample of each tissue, and
+single-stained controls on cells for every fluorophore and on beads for
+many of them. It shows most of what this article covers in one control
+file.</p>
+<p>The data are on Mendeley Data: <a href="https://data.mendeley.com/datasets/vzdxy8n7wf/1" class="external-link">AutoSpectral:
+Difficult cell controls</a>.</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">asp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get.autospectral.param.html">get.autospectral.param</a></span><span class="op">(</span> cytometer <span class="op">=</span> <span class="st">"aurora"</span>, figures <span class="op">=</span> <span class="cn">TRUE</span> <span class="op">)</span></span>
+<span><span class="va">control.dir</span> <span class="op">&lt;-</span> <span class="st">"./Raw/Single stain controls"</span></span>
+<span><span class="fu"><a href="../reference/create.control.file.html">create.control.file</a></span><span class="op">(</span> <span class="va">control.dir</span>, <span class="va">asp</span> <span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/check.control.file.html">check.control.file</a></span><span class="op">(</span> <span class="va">control.dir</span>, <span class="st">"fcs_control_file.csv"</span>, <span class="va">asp</span> <span class="op">)</span></span></code></pre></div>
+<p><code><a href="../reference/create.control.file.html">create.control.file()</a></code> matches all 47 fluorophores from
+the file names, finds each peak channel, makes the unstained cells
+(<code>C1 Unstained (Cells)_Slow.fcs</code>) the <code>AF</code> row and
+the universal negative of every cell control, recognises ViaKrome 808 as
+a viability dye, and tells cells from beads by their file names. The
+check then reports two errors:</p>
+<ul>
+<li>
+<strong>Duplicate fluorophores.</strong> 17 fluorophores have both a
+cell and a bead control (SBV475, SBV515, SBV570, BV605, BV650, BB515,
+RB613, RB705, PerCP-Fire 806, PE, PE-eFluor 610, PE-Fire 700, PE-Fire
+810, eFluor 660, Spark NIR 685, Alexa Fluor 700 and APC-Fire 750).</li>
+<li>
+<strong>No match.</strong> The BioLegend positive beads
+(<code>G1 BioLegend positive beads (Beads)_Slow.fcs</code>) are
+unstained beads, but their name does not say so.</li>
+</ul>
+<p>and warnings: no markers (optional), and fewer than 5,000 events in 7
+of the bead controls.</p>
+<p>The fixes:</p>
+<ol style="list-style-type: decimal">
+<li>
+<strong>One control per fluorophore.</strong> Here we keep the cell
+control every time: the samples are cells, and several bead controls are
+small. (If you want to compare the two, name the bead row
+<code>PE beads</code> and so on, as above.) That removes 17 rows.</li>
+<li>
+<strong>The bead negative.</strong> Set G1’s
+<code>fluorophore</code> to <code>Negative</code>. It becomes the
+universal negative for the one bead control left, APC.</li>
+</ol>
+<p>The check of the edited file reports only the missing markers.</p>
+<p><strong>Several tissues.</strong> The unstained spleen, lung and
+liver are not controls, so they do not go in the control file. They are
+given to the run as <code>unstained.samples</code>, each becoming an AF
+profile, and <code>af.assignment</code> matches each stained sample to
+its tissue:</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/run.autospectral.html">run.autospectral</a></span><span class="op">(</span></span>
+<span>  control.dir       <span class="op">=</span> <span class="va">control.dir</span>,</span>
+<span>  control.def.file  <span class="op">=</span> <span class="st">"fcs_control_file_edited.csv"</span>,</span>
+<span>  fcs.dir           <span class="op">=</span> <span class="st">"./Raw/Samples"</span>,</span>
+<span>  asp               <span class="op">=</span> <span class="va">asp</span>,</span>
+<span>  output.dir        <span class="op">=</span> <span class="st">"AutoSpectral_run"</span>,</span>
+<span>  unstained.samples <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span> Spleen <span class="op">=</span> <span class="st">"./Raw/AF samples/A10 Spleen_unstained_Slow.fcs"</span>,</span>
+<span>                         Lung   <span class="op">=</span> <span class="st">"./Raw/AF samples/A11 Lung_unstained_Slow.fcs"</span>,</span>
+<span>                         Liver  <span class="op">=</span> <span class="st">"./Raw/AF samples/A12 Liver_unstained_Slow.fcs"</span> <span class="op">)</span>,</span>
+<span>  af.assignment     <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span> <span class="st">"A1 Spleen_Slow.fcs"</span> <span class="op">=</span> <span class="st">"Spleen"</span>,</span>
+<span>                         <span class="st">"A2 Lung_Slow.fcs"</span>   <span class="op">=</span> <span class="st">"Lung"</span>,</span>
+<span>                         <span class="st">"A3 Liver_Slow.fcs"</span>  <span class="op">=</span> <span class="st">"Liver"</span> <span class="op">)</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<p>The run took 3 minutes on a MacBook Air with AutoSpectralRcpp, half
+of it settling the spread over 47 controls. It reports one pair of very
+similar spectra, KIRAVIA Blue 520 and BB515 (cosine similarity 0.964):
+two distinct dyes, but a pair to watch. Of the 47 fluorophores, 32 keep
+a spectral variant term; the rest had too few bright events, or too
+little variation to matter (see <a href="11_Per_Cell_Optimization.html">Spectral Variation</a>).</p>
+<p>Using the right AF profile for each tissue matters most in the lung.
+Here is the lung sample unmixed with the unstained splenocytes’ AF
+profile (the control file’s <code>AF</code> row) and with the lung’s
+own, in BUV496 against BV421 (see <a href="10_Single_Cell_AutoFluorescence.html">Per-Cell
+Autofluorescence</a>):</p>
+<div class="figure" style="text-align: center">
+<img src="figures/AF/Lung_7C_splenocyte_AF_BUV496_BV421.jpg" class="r-plt" alt="Lung, splenocyte AF profile" width="60%"><p class="caption">
+Lung, splenocyte AF profile
+</p>
+</div>
+<div class="figure" style="text-align: center">
+<img src="figures/AF/Lung_7C_lung_AF_BUV496_BV421.jpg" class="r-plt" alt="Lung, lung AF profile" width="60%"><p class="caption">
+Lung, lung AF profile
+</p>
+</div>
+<p>With the splenocyte profile, lung cells with AF that no splenocyte
+has are left with a diagonal smear into BV421 and a population bending
+below zero in BV421 at high BUV496. With the lung profile, both are
+gone.</p>
+</div>
+<div class="section level2">
 <h2 id="running-the-check">Running the check<a class="anchor" aria-label="anchor" href="#running-the-check"></a>
 </h2>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">issues</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/check.control.file.html">check.control.file</a></span><span class="op">(</span><span class="va">control.dir</span>, <span class="va">control.file</span>, <span class="va">asp</span><span class="op">)</span></span></code></pre></div>
 <p>The check is run in automated mode (<code>legacy = FALSE</code> by
 default), so gating columns are not validated. Pay attention to:</p>
@@ -412,7 +508,7 @@ absent or set to <code>beads</code>
 </table>
 <p>Fix all errors before proceeding. When the check passes with a green
 message, run spectral extraction:</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">spectra</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get.spectra.automated.html">get.spectra.automated</a></span><span class="op">(</span></span>
 <span>  control.dir      <span class="op">=</span> <span class="va">control.dir</span>,</span>
 <span>  control.def.file <span class="op">=</span> <span class="va">control.file</span>,</span>

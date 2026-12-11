@@ -19,7 +19,7 @@ modelled explicitly.
 ``` r
 estimate.unmix.time(
   fcs.file,
-  spectra,
+  spectra = NULL,
   asp,
   method = c("AutoSpectral", "OLS", "WLS", "Poisson", "FastPoisson"),
   af.spectra = NULL,
@@ -29,7 +29,7 @@ estimate.unmix.time(
   parallel = TRUE,
   threads = if (parallel) 0 else 1,
   n.variants = NULL,
-  pipeline = c("joint", "legacy"),
+  pipeline = c("joint", "legacy", "noise"),
   n.passes = 1L,
   n.af.passes = 1L,
   cell.weight = if (asp$cytometer == "ID7000") TRUE else FALSE,
@@ -44,7 +44,14 @@ estimate.unmix.time(
   balance.weight = 0.5,
   sample.events = 5000,
   chunk.size = 2e+06,
-  verbose = TRUE
+  verbose = TRUE,
+  model = NULL,
+  af.profile = NULL,
+  particle = NULL,
+  prior.lambda = 1,
+  af.shape.bend = TRUE,
+  use.variants = FALSE,
+  noise.weights = c("auto", "noise.model", "clamped")
 )
 ```
 
@@ -84,6 +91,9 @@ estimate.unmix.time(
   Execution and pipeline selection arguments, passed through unchanged;
   see
   [`?unmix.fcs`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md).
+  With `pipeline = "noise"` the probe runs the noise pipeline with
+  `model`; it is skipped as unnecessary when AutoSpectralRcpp 2.0.0 or
+  later is installed.
 
 - n.passes, n.af.passes, cell.weight, noise.floor:
 
@@ -118,14 +128,22 @@ estimate.unmix.time(
 
   Logical, whether to print the estimate. Default `TRUE`.
 
+- model, af.profile, particle, prior.lambda, af.shape.bend,
+  use.variants, noise.weights:
+
+  Noise-pipeline arguments, as in
+  [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md).
+  The file's AF prior is taken from the model, or fitted when missing.
+
 ## Value
 
 Invisibly, a list with `total.events`, `sample.events`,
 `events.per.second`, `estimated.unmix.seconds`,
 `estimated.read.seconds`, `estimated.total.seconds`, and `chunk.n`; or
-`NULL` (invisibly) if `method` is not `"AutoSpectral"` or
-`spectra.variants` is `NULL`, in which case the timing probe is skipped
-as unnecessary and, if `verbose`, a message explains why.
+`NULL` (invisibly) when the method is fast enough that the timing probe
+is skipped as unnecessary: not `"AutoSpectral"`, `Poisson` or
+`FastPoisson`; `"AutoSpectral"` without `spectra.variants` in the joint
+and legacy pipelines; the noise pipeline with AutoSpectralRcpp.
 
 ## Details
 

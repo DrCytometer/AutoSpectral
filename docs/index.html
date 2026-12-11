@@ -6,24 +6,14 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <title>Tools for Unmixing Spectral Flow Cytometry Data • AutoSpectral</title>
-<!-- mathjax math --><script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script><script>
-  window.MathJax = {
-    chtml: {
-      fontURL: "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/output/chtml/fonts/woff-v2"
-    }
-  };
-</script><script src="deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<!-- katex math --><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous" onload="renderMathInElement(document.body);"></script><script src="katex-auto.js"></script><script src="deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><meta property="og:title" content="Tools for Unmixing Spectral Flow Cytometry Data">
 <meta name="description" content="Isolates and refines clean spectral signatures from single stained controls. Deals with autofluorescence contamination in controls effectively. Unmix FCS files with ordinary or weighted least squares, or with the hallmark AutoSpectral approach to deal with autofluorescence and fluorophore variability on a per-cell basis.">
 <meta property="og:description" content="Isolates and refines clean spectral signatures from single stained controls. Deals with autofluorescence contamination in controls effectively. Unmix FCS files with ordinary or weighted least squares, or with the hallmark AutoSpectral approach to deal with autofluorescence and fluorophore variability on a per-cell basis.">
-<script>
-  window.MathJax = {
-    tex: { packages: {'[+]': ['boldsymbol']} }
-  };
-</script>
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -33,7 +23,7 @@
 
     <a class="navbar-brand me-2" href="index.html">AutoSpectral</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.8.7</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.0.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -42,33 +32,47 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
-<li class="nav-item"><a class="nav-link" href="reference/index.html">Reference</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="articles/01_Automated_Spectral_Workflow.html">01 Automated Spectral Workflow</a></li>
-    <li><a class="dropdown-item" href="articles/01_Full_AutoSpectral_Workflow.html">01 Full Legacy Workflow Example</a></li>
+<li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Getting started</h6></li>
+    <li><a class="dropdown-item" href="articles/Whats_New_2_0.html">What's New in 2.0</a></li>
+    <li><a class="dropdown-item" href="articles/AutoSpectral_App.html">The AutoSpectral App</a></li>
+    <li><a class="dropdown-item" href="articles/01_Automated_Spectral_Workflow.html">01 Scripted Workflow</a></li>
     <li><a class="dropdown-item" href="articles/02_Control_File_example.html">02 Creating the Control File</a></li>
     <li><a class="dropdown-item" href="articles/02b_Control_File_Complex_Example.html">02b Control File — Complex Panels</a></li>
-    <li><a class="dropdown-item" href="articles/03_Aurora_example.html">03 Aurora AutoSpectral Example</a></li>
-    <li><a class="dropdown-item" href="articles/04_ID7000_WLS_example.html">04 ID7000 WLS Example</a></li>
+    <li><a class="dropdown-item" href="articles/03_Aurora_example.html">03 Aurora Example</a></li>
+    <li><a class="dropdown-item" href="articles/04_ID7000_WLS_example.html">04 ID7000 Example</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Controls and spectra</h6></li>
     <li><a class="dropdown-item" href="articles/05_Preparing_Controls.html">05 Preparing Controls</a></li>
     <li><a class="dropdown-item" href="articles/06_Gating.html">06 Gating</a></li>
     <li><a class="dropdown-item" href="articles/07_Gating_Parameters_Density.html">07 Gating parameters for density gating</a></li>
     <li><a class="dropdown-item" href="articles/08_Advanced_Gating.html">08 Controlled Gating: Landmarks and Tuning</a></li>
     <li><a class="dropdown-item" href="articles/09_Cleaning.html">09 Control clean-up</a></li>
-    <li><a class="dropdown-item" href="articles/10_Single_Cell_AutoFluorescence.html">10 Single Cell Autofluorescence</a></li>
-    <li><a class="dropdown-item" href="articles/11_Per_Cell_Optimization.html">11 Per Cell Optimization</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>How it works</h6></li>
+    <li><a class="dropdown-item" href="articles/10_Single_Cell_AutoFluorescence.html">10 Per-Cell Autofluorescence</a></li>
+    <li><a class="dropdown-item" href="articles/11_Per_Cell_Optimization.html">11 Spectral Variation: Variant Terms</a></li>
+    <li><a class="dropdown-item" href="articles/18_Weighted_Least_Squares.html">18 Noise Modelling and Weighted Unmixing</a></li>
+    <li><a class="dropdown-item" href="articles/19_Correcting_Unmixing_Errors.html">19 Spectral Correction (Fix My Unmix)</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Using the results</h6></li>
     <li><a class="dropdown-item" href="articles/12_Reload_AutoSpectral.html">12 Re-running AutoSpectral</a></li>
     <li><a class="dropdown-item" href="articles/13_Plotting.html">13 Plotting</a></li>
     <li><a class="dropdown-item" href="articles/14_Speed_It_Up.html">14 Speed It Up (Why So Slow?)</a></li>
-    <li><a class="dropdown-item" href="articles/15_Updates_And_Issues.html">15 Updates and Issues</a></li>
-    <li><a class="dropdown-item" href="articles/16_Development.html">16 Development</a></li>
-    <li><a class="dropdown-item" href="articles/17_Acknowledgements.html">17 Acknowledgements &amp; References</a></li>
-    <li><a class="dropdown-item" href="articles/18_Weighted_Least_Squares.html">18 Weighted Least Squares Unmixing</a></li>
-    <li><a class="dropdown-item" href="articles/19_Correcting_Unmixing_Errors.html">19 Correcting Unmixing Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Legacy</h6></li>
+    <li><a class="dropdown-item" href="articles/Legacy_Pipelines.html">Legacy Pipelines (1.x)</a></li>
+    <li><a class="dropdown-item" href="articles/01_Full_AutoSpectral_Workflow.html">01 Full Legacy Workflow Example</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>About</h6></li>
+    <li><a class="dropdown-item" href="articles/17_Acknowledgements.html">17 Acknowledgements</a></li>
   </ul>
 </li>
+<li class="nav-item"><a class="nav-link" href="reference/index.html">Reference</a></li>
+<li class="nav-item"><a class="nav-link" href="news/index.html">Changelog</a></li>
       </ul>
 <ul class="navbar-nav">
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/DrCytometer/AutoSpectral/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
@@ -91,14 +95,14 @@
 <p>The goal of AutoSpectral is to provide you with the best possible spectral signatures of the fluorophores in your single-stained controls. Whether or not these accurately model your fully stained samples will depend on what you’ve chosen to use for the controls, how they were prepared and other factors such as machine condition and any divergence in handling between samples and controls.</p>
 <p>More to the point, AutoSpectral is intended to make working with messy cell-based controls as easy as compensation beads. This should give you better accuracy and precision in your spectral definition and thus in your unmixing. AutoSpectral does not negate the requirement for good controls or good panel design. It will work better with better controls.</p>
 <p>AutoSpectral aims to provide reproducible unmixing, meaning that anyone should be able to obtain reliably good (probably better) unmixing from the same set of controls. The aim is to remove the human “fiddling” part, which is slow and not always so scientific.</p>
-<p>Plus, you can extract each cell’s individual autofluorescent background in a manner specific to that cell, producing better unmixing with less spread. Per-cell fluorescence spectral optimization can reduce unmixing errors in some cases.</p>
+<p>Plus, you can extract each cell’s individual autofluorescent background in a manner specific to that cell, producing better unmixing with less spread. Each detector is weighted by how noisy it actually is for that cell, measured from your own controls, and the cell-to-cell variation of each fluorophore’s spectrum can be allowed for in the unmixing.</p>
 <p>The central ideas are as follows:</p>
 <ul>
 <li>Encode Roederer’s Rules for controls (Roederer, 2002; Ferrer-Font et al., 2021) as much as possible.</li>
 <li>Deal with cellular autofluorescence interfering with identifying fluorophore signatures.</li>
 <li>Autofluorescence is variable on a cell-to-cell basis, both in magnitude and in type. We can figure out, more or less, what this should be for each cell. Manually defining multiple autofluorescence signatures is the established approach to this problem (Niewold et al., 2020; Wanner et al., 2022; Jameson et al., 2022; Roet et al., 2024; Pilkington, 2024); AutoSpectral automates the choice of signature for each cell.</li>
 <li>Fluorophore emissions are variable, and this variability manifests on the level of the cell. Again, we can more or less figure this out and deal with it. Spectral collinearity between fluorophores amplifies the resulting errors (Novo, 2022; Kmet &amp; Novo, 2025; Mage et al., 2026).</li>
-<li>By formalizing the unmixing workflow, we make it reproducible and available to users of any experience level (although this is currently limited by the R interface).</li>
+<li>By formalizing the unmixing workflow, we make it reproducible and available to users of any experience level, from a point-and-click app or from R scripts.</li>
 </ul>
 <p>At the moment, the following cytometers are supported:</p>
 <ul>
@@ -143,33 +147,42 @@
 <div class="section level3">
 <h3 id="latest-stable-release">Latest Stable Release<a class="anchor" aria-label="anchor" href="#latest-stable-release"></a>
 </h3>
-<p><strong>Version 1.8.7</strong></p>
-<p>Version 1.6+ provides a new automated approach to extracting spectral profiles. Most of the development here has been by Nathan Laniewksi. This is fast, highly reproducible, clean and avoids all the issues with gating. Try it out with <code><a href="reference/get.spectra.automated.html">get.spectra.automated()</a></code>.</p>
-<p>Version 1.6+ also provides a new unmixing pipeline for per-cell fluorophore optimization to eliminate discontinuities that appeared in some data sets. To use this approach, call <code><a href="reference/unmix.fcs.html">unmix.fcs()</a></code> or <code><a href="reference/unmix.folder.html">unmix.folder()</a></code> with <code>pipeline = "joint"</code>. Otherwise the unmixing will default to the original approach.</p>
-<p>This has been tested on Windows 11 and on macOS Sequoia 15.2 (Apple Silicon).</p>
-<p>Version 1.0+ is intended to greatly speed up the process of unmixing. This is done by pre-screening the variation in autofluorescence and fluorophores for each cell, identifying likely “best” candidates rather than using a brute force approach. If you are using <a href="https://github.com/DrCytometer/AutoSpectralRcpp" class="external-link">AutoSpectralRcpp</a>, you will need to update that for compatibility.</p>
-<p>To install the latest, hopefully stable version, install using <code>pak</code> or <code>remotes</code>. As of version 1.7.0, AutoSpectral relies primarily on self-organizing maps (SOM; Kohonen, 1995) via an in-house port of the batched parallel SOM from <code>EmbedSOM</code> (<a href="https://pubmed.ncbi.nlm.nih.gov/32518625/" class="external-link">PubMed 32518625</a>) via <code>AutoSpectralRcpp</code>. If you do not install <code>AutoSpectralRcpp</code>, you will need to install <code>FlowSOM</code> (Van Gassen et al., 2015) via Bioconductor or using <code>pak</code>.</p>
+<p><strong>Version 2.0.0</strong></p>
+<p>Version 2.0 changes how AutoSpectral unmixes, and how you run it:</p>
+<ul>
+<li>
+<strong>The noise pipeline</strong> is the new default unmixing. Each detector counts according to how noisy it is for that cell, from a noise model measured on your own controls (<a href="https://drcytometer.github.io/AutoSpectral/articles/18_Weighted_Least_Squares.html">Noise Modelling</a>); each cell gets its own AF spectrum, chosen so that real staining is not mistaken for AF and scaled with the cell’s noise in mind, and high-AF cells may bend their AF a little (<a href="https://drcytometer.github.io/AutoSpectral/articles/10_Single_Cell_AutoFluorescence.html">Per-Cell Autofluorescence</a>); and the cell-to-cell variation of each dye’s spectrum can be allowed for (<a href="https://drcytometer.github.io/AutoSpectral/articles/11_Per_Cell_Optimization.html">Spectral Variation</a>).</li>
+<li>
+<strong>The AutoSpectral app</strong>, <code><a href="reference/launch.autospectral.app.html">launch.autospectral.app()</a></code>, sets up the control file and the samples, runs the whole pipeline in the background and shows the results (<a href="https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.html">The AutoSpectral App</a>).</li>
+<li>
+<strong><code><a href="reference/run.autospectral.html">run.autospectral()</a></code></strong> does the whole pipeline from the control file to the unmixed files in one call, and carries on where it stopped if it is interrupted (<a href="https://drcytometer.github.io/AutoSpectral/articles/01_Automated_Spectral_Workflow.html">Scripted Workflow</a>).</li>
+</ul>
+<p>Scripts written for 1.x still run: an unmixing call without a model falls back to the 1.x <code>joint</code> pipeline with a warning. See the <a href="https://drcytometer.github.io/AutoSpectral/news/index.html">NEWS</a> for everything that changed.</p>
+<p>The automated extraction of spectra from the controls, <code><a href="reference/get.spectra.automated.html">get.spectra.automated()</a></code>, came in version 1.6, with most of the development by Nathan Laniewski.</p>
+<p>This has been tested on Windows 11 and on macOS (Apple Silicon). <!-- CHECK: tested OS versions for 2.0.0. --></p>
+<p>To install the latest, hopefully stable version, install using <code>pak</code> or <code>remotes</code>. As of version 1.7.0, AutoSpectral relies primarily on self-organizing maps (SOM; Kohonen, 1995) via an in-house port of the batched parallel SOM from <code>EmbedSOM</code> (<a href="https://pubmed.ncbi.nlm.nih.gov/32518625/" class="external-link">PubMed 32518625</a>) via <code>AutoSpectralRcpp</code>. Without <code>AutoSpectralRcpp</code>, the same batch SOM runs in base R, giving the same result more slowly.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># You'll need pak or remotes to install from GitHub.</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"pak"</span><span class="op">)</span></span>
 <span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"DrCytometer/AutoSpectral"</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># recommended</span></span>
-<span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"DrCytometer/AutoSpectralRcpp"</span><span class="op">)</span></span>
-<span></span>
-<span><span class="co"># required if you don't install AutoSpectralRcpp</span></span>
-<span><span class="va">pak</span><span class="op">:</span><span class="fu">pak</span><span class="op">(</span><span class="st">"FlowSOM"</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"DrCytometer/AutoSpectralRcpp"</span><span class="op">)</span></span></code></pre></div>
 <p>Installation should take less than 5 minutes.</p>
-<p>As of version 0.8.7, there is a Shiny helper tool to assist you in setting up your AutoSpectral control files. This is an interactive html app that opens in RStudio. Hopefully this makes things easier. It is new, so again, imperfect. To try it, visit <a href="https://github.com/DrCytometer/AutoSpectralHelper" class="external-link">AutoSpectralHelper</a>. If you update AutoSpectral, I recommend downloading a new version of the app to ensure compatibility.</p>
-<p>To install a specific release, e.g., a previous one, use the version number:</p>
+<p>The AutoSpectral app (formerly the separate AutoSpectralHelper) now ships with the package. It needs a few suggested packages:</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"DrCytometer/AutoSpectral@v1.5.6"</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"shiny"</span>, <span class="st">"DT"</span>, <span class="st">"shinyFiles"</span>, <span class="st">"shinyjs"</span>, <span class="st">"callr"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu">AutoSpectral</span><span class="fu">::</span><span class="fu"><a href="reference/launch.autospectral.app.html">launch.autospectral.app</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<p>See <a href="https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.html">The AutoSpectral App</a> for a walk-through.</p>
+<p>To install a specific release, e.g., a previous one, use the version number:</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"DrCytometer/AutoSpectral@v1.9.1"</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level3">
 <h3 id="dev-branch">Dev branch<a class="anchor" aria-label="anchor" href="#dev-branch"></a>
 </h3>
 <p>New features and patches will be implemented first in <code>dev</code> branch. So, at any given point, this may not be working well and is not advised for general use.</p>
-<p>AutoSpectral is open source. If you are interested in contributing, please visit <a href="https://drcytometer.github.io/AutoSpectral/articles/16_Development.html">Development</a> for suggestions of where help is needed most.</p>
+<p>AutoSpectral is open source. If you are interested in contributing, get in touch via <a href="https://github.com/DrCytometer/AutoSpectral/discussions" class="external-link">Discussions</a>.</p>
 </div>
 </div>
 <div class="section level2">
@@ -182,8 +195,8 @@
 <p>For more general problems, like not being clear on how to do things, something doesn’t work well, or maybe you have an idea for something new or better, visit the <a href="https://github.com/DrCytometer/AutoSpectral/discussions" class="external-link">Discussions page</a>.</p>
 <p>Since one of my recent updates broke things, I’ll be moving to using tagged releases that should be easier to install if the latest version has flaws. I’ve also set up a separate development branch, which will get the updates first. Things probably should have been that way from the start, but this is all new to me.</p>
 <p>Please check the <a href="https://drcytometer.github.io/AutoSpectral/">help pages and articles</a> if you’re struggling to understand how to do something. There’s a lot of info there.</p>
-<p>In particular, see the <a href="https://drcytometer.github.io/AutoSpectral/articles/01_Full_AutoSpectral_Workflow.html">Full Workflow</a>.</p>
-<p>Resolved issues, bug patches and improvements will be announced via the NEWS, in <a href="https://github.com/DrCytometer/AutoSpectral/discussions/24" class="external-link">Discussions</a>, and also tracked in the <a href="https://drcytometer.github.io/AutoSpectral/articles/15_Updates_And_Issues.html">Updates and Issues</a> article.</p>
+<p>In particular, see <a href="https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.html">The AutoSpectral App</a> and the <a href="https://drcytometer.github.io/AutoSpectral/articles/01_Automated_Spectral_Workflow.html">Scripted Workflow</a>.</p>
+<p>Resolved issues, bug patches and improvements will be announced via the NEWS, in <a href="https://github.com/DrCytometer/AutoSpectral/discussions/24" class="external-link">Discussions</a>, and in the <a href="https://drcytometer.github.io/AutoSpectral/news/index.html">NEWS</a>.</p>
 <div class="section level3">
 <h3 id="known-shortcomings">Known shortcomings<a class="anchor" aria-label="anchor" href="#known-shortcomings"></a>
 </h3>
@@ -191,7 +204,6 @@
 <li>Not all unmixing errors will be fixed. Still working on this.</li>
 <li>AutoSpectral may not work well for unmixing of samples run on different PMT/APD voltage settings than what were used for the controls.</li>
 <li>Data from the A5SE may be more problematic–I’m looking into this.</li>
-<li>This would be better with a graphical interface.</li>
 <li>This is my first R package.</li>
 <li>R is not exactly a fast or modern programming language.</li>
 <li>The documentation is probably not amazingly clear. You can help with this by highlighting points that are unclear, or, even better, providing example workflows and explanations for other users.</li>
@@ -227,13 +239,13 @@
 <div class="section level2">
 <h2 id="updates-and-news">Updates and news<a class="anchor" aria-label="anchor" href="#updates-and-news"></a>
 </h2>
-<p>See the article <a href="https://drcytometer.github.io/AutoSpectral/articles/15_Updates_And_Issues.html">Updates and Issues</a> for more on this, or read the NEWS with the latest release.</p>
+<p>See the <a href="https://drcytometer.github.io/AutoSpectral/news/index.html">NEWS</a> for every release.</p>
 </div>
 <div class="section level2">
 <h2 id="citation">Citation<a class="anchor" aria-label="anchor" href="#citation"></a>
 </h2>
 <p>If you use AutoSpectral, please cite the manuscript:</p>
-<p>Burton OT, Laniewski N, Rogers SS, Lopez Munoz-de-Leon A, Khan S, Arunthavalingam J, Smith E, Bücken L, De Vuyst L, Humblet-Baron S, Cerveira J, Scheible K, Dooley J, Liston A (2025). AutoSpectral improves spectral flow cytometry accuracy through optimised spectral unmixing and autofluorescence-matching at the cellular level. <em>bioRxiv</em> <a href="https://doi.org/10.1101/2025.10.27.684855" class="external-link">doi: 10.1101/2025.10.27.684855</a></p>
+<p>Burton OT, Laniewski N, Rogers SS, Lopez Munoz-de-Leon A, Khan S, Arunthavalingam J, Smith E, Bücken L, De Vuyst L, Humblet-Baron S, Cerveira J, Scheible K, Dooley J, Liston A. AutoSpectral improves spectral flow cytometry accuracy through optimised spectral unmixing and autofluorescence-matching at the cellular level. Manuscript; citation details will be updated on publication.</p>
 <p>The automated gating and robust linear modelling used to extract spectra from single-stained controls were developed in AutoSpill (Roca et al., 2021), so please cite that paper too.</p>
 </div>
 <div class="section level2">
@@ -266,10 +278,6 @@
 <li>Van Gassen S, Callebaut B, Van Helden MJ, Lambrecht BN, Demeester P, Dhaene T, Saeys Y (2015). FlowSOM: Using self-organizing maps for visualization and interpretation of cytometry data. <em>Cytometry A</em> 87(7):636-645. <a href="https://doi.org/10.1002/cyto.a.22625" class="external-link">doi:10.1002/cyto.a.22625</a>
 </li>
 <li>Wanner N, Barnhart J, Apostolakis N, Zlojutro V, Asosingh K (2022). Using the Autofluorescence Finder on the Sony ID7000 Spectral Cell Analyzer to identify and unmix multiple highly autofluorescent murine lung populations. <em>Front Bioeng Biotechnol</em> 10:827987. <a href="https://doi.org/10.3389/fbioe.2022.827987" class="external-link">doi:10.3389/fbioe.2022.827987</a>
-</li>
-<li>Nguyen R, Perfetto S, Mahnke YD, Chattopadhyay P, Roederer M (2013). Quantifying spillover spreading for comparing instrument performance and aiding in multicolor panel design. <em>Cytometry A</em> 83*3(:306-15). <a href="https://doi.org/10.1002/cyto.a.22251" class="external-link">doi: 10.1002/cyto.a.22251</a>
-</li>
-<li>Cai X, Garcia-Garcia S, Kuhnen L, Gianniou M, Garcia Vallejo JJ (2026). Unmixing Spread Estimation Based on Residual Model in Spectral Flow Cytometry. <em>bioRxiv</em> (pre-print). <a href="https://doi.org/10.64898/2026.01.27.701929" class="external-link">doi: 10.64898/2026.01.27.701929</a>
 </li>
 </ul>
 </div>

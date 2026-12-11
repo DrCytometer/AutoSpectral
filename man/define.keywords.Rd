@@ -15,7 +15,11 @@ define.keywords(
   file.name,
   weights = NULL,
   spectral.channel = NULL,
-  include.imaging = FALSE
+  include.imaging = FALSE,
+  pipeline = NULL,
+  settings = NULL,
+  af.index = NULL,
+  n.af.index = NULL
 )
 }
 \arguments{
@@ -46,6 +50,26 @@ unmixing. Should match \code{weights} in length (one weight per channel).}
 \item{include.imaging}{A logical value indicating whether to include imaging
 parameters in the written FCS file. Default is \code{FALSE} to provide smaller
 output files.}
+
+\item{pipeline}{Optional character, the AutoSpectral pipeline (\code{"joint"},
+\code{"legacy"} or \code{"noise"}), written as \code{AUTOSPECTRALPIPELINE}. Default \code{NULL}
+(not written).}
+
+\item{settings}{Optional character, what decided the unmixed values (for
+the noise pipeline: particle class, AF profile and prior, weights, settled
+spread, AF shape bend, variant terms, spectra fingerprint), written as
+\code{UNMIXINGSETTINGS}. Default \code{NULL} (not written).}
+
+\item{af.index}{Optional integer vector, the AF Index the \verb{AF Index}
+channel holds for each row of \code{af.spectra} (the noise pipeline numbers AF
+spectra across the experiment, as Honeychrome does). The rows of the
+\code{AUTOFLUORESCENCE} keyword are then named \verb{AF<index>} and written in AF
+Index order. Default \code{NULL}: rows numbered 1 to n in stored order.}
+
+\item{n.af.index}{Optional integer, the largest AF Index (the number of AF
+spectra in the experiment); the \verb{AF Index} channel's range is then
+\code{n.af.index + 1}, as Honeychrome writes it. Default \code{NULL}: the number of
+rows of \code{af.spectra}.}
 }
 \value{
 The updated keyword list for writing the FCS file.

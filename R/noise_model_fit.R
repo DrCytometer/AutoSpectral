@@ -54,6 +54,11 @@
 .NOISE.FLAG.SIGMA0.LOW      <- 2L
 .NOISE.FLAG.KAPPA.POOLED    <- 4L
 .NOISE.FLAG.SIGMA0.FALLBACK <- 8L
+# estimate.noise.model() warns when more than .NOISE.MAX.BOUNDED.SHARE of
+# detectors hit a bound (flags 1, 2 or 4) and less than .NOISE.MIN.IN.BAND of
+# the held-out calibration cells are in band (data not clamped).
+.NOISE.MAX.BOUNDED.SHARE   <- 0.5
+.NOISE.MIN.IN.BAND         <- 0.5
 .NOISE.CLASSES   <- c( "cells", "beads" )
 .NOISE.TINY      <- 1e-12
 .NOISE.MAD.VAR.REL <- 2.72
@@ -77,6 +82,13 @@
 #' @param per.control.quadratic Logical. Default `FALSE`.
 #' @param sigma0.by.class Logical. Default `FALSE`.
 #' @param sigma0.fallback `"floor"` (default) or `"laser"`.
+#' @param sigma0.classes Character vector or `NULL` (default). The particle
+#'   classes that each get their own sigma0, in order (the first is the
+#'   top-level class); any `cls` labels, not only cells and beads. Overrides
+#'   `sigma0.by.class` when given.
+#' @param kappa.exclude Character vector or `NULL` (default). Classes kept out
+#'   of the kappa (and c) fit: the model is fitted without their groups, then
+#'   their sigma0 and c_g are fitted with kappa (and c) held at that fit.
 #'
 #' @return A named list.
 #'
@@ -92,7 +104,9 @@
     bound.sds             = 1,
     per.control.quadratic = FALSE,
     sigma0.by.class       = FALSE,
-    sigma0.fallback       = c( "floor", "laser" )
+    sigma0.fallback       = c( "floor", "laser" ),
+    sigma0.classes        = NULL,
+    kappa.exclude         = NULL
 ) {
   list(
     n.bins = as.integer( n.bins ), min.bin.events = as.integer( min.bin.events ),
@@ -100,7 +114,9 @@
     n.restandardise = as.integer( n.restandardise ), floor.frac = floor.frac,
     bound.sds = bound.sds, per.control.quadratic = isTRUE( per.control.quadratic ),
     sigma0.by.class = isTRUE( sigma0.by.class ),
-    sigma0.fallback = match.arg( sigma0.fallback )
+    sigma0.fallback = match.arg( sigma0.fallback ),
+    sigma0.classes = if ( length( sigma0.classes ) ) as.character( sigma0.classes ) else NULL,
+    kappa.exclude = if ( length( kappa.exclude ) ) as.character( kappa.exclude ) else NULL
   )
 }
 
@@ -338,16 +354,29 @@
   pred
 }
 
-.noise.solve.rows <- function( rows, projections, lay, ok, n.irls ) {
+.noise.solve.rows <- function( rows, projections, lay, ok, n.irls, fixed = NULL ) {
   w <- ifelse( ok, rows$n / pmax( rows$b, .NOISE.TINY )^2, 0 )
   ne  <- .noise.normal.equations( rows, projections, lay, w )
-  sol <- .nnls.normal( ne$G, ne$h )
+  sol <- .nnls.fixed( ne, lay, fixed )
   for ( pass in seq_len( max( 0L, n.irls ) ) ) {
     pred <- .noise.row.predict( rows, projections, lay, sol )
     w    <- ifelse( ok, rows$n / pmax( pred, .NOISE.TINY )^2, 0 )
     ne   <- .noise.normal.equations( rows, projections, lay, w )
-    sol  <- .nnls.normal( ne$G, ne$h )
+    sol  <- .nnls.fixed( ne, lay, fixed )
   }
+  sol
+}
+
+# NNLS on the normal equations with some columns held at given values
+# (`fixed`: list of `cols` and `values`, or NULL): the fixed part is moved to
+# the target, h_rest - G_rest,fixed x_fixed.
+.nnls.fixed <- function( ne, lay, fixed = NULL ) {
+  if ( is.null( fixed ) || !length( fixed$cols ) ) return( .nnls.normal( ne$G, ne$h ) )
+  sol  <- numeric( lay$n.cols )
+  sol[ fixed$cols ] <- fixed$values
+  rest <- setdiff( seq_len( lay$n.cols ), fixed$cols )
+  h.rest <- ne$h[ rest ] - as.vector( ne$G[ rest, fixed$cols, drop = FALSE ] %*% fixed$values )
+  sol[ rest ] <- .nnls.normal( ne$G[ rest, rest, drop = FALSE ], h.rest )
   sol
 }
 
@@ -459,14 +488,21 @@
 #'
 #' @noRd
 
-.fit.noise.model <- function( groups, detectors, settings = .noise.settings(), lasers = NULL ) {
+.fit.noise.model <- function( groups, detectors, settings = .noise.settings(), lasers = NULL,
+                              fixed.g = NULL, fixed.c = NULL ) {
 
   s <- settings
   d <- length( detectors )
   n.groups <- length( groups )
   group.cls <- vapply( groups, function( gr ) if ( is.null( gr$cls ) ) "cells" else gr$cls, character( 1 ) )
 
-  classes <- if ( s$sigma0.by.class ) {
+  if ( is.null( fixed.g ) && length( s$kappa.exclude ) && any( group.cls %in% s$kappa.exclude ) )
+    return( .fit.noise.model.kappa.exclude( groups, detectors, s, lasers, group.cls ) )
+
+  classes <- if ( !is.null( s$sigma0.classes ) ) {
+    cl <- s$sigma0.classes[ s$sigma0.classes %in% group.cls ]
+    if ( length( cl ) == 0L ) group.cls[ 1 ] else cl
+  } else if ( s$sigma0.by.class ) {
     cl <- .NOISE.CLASSES[ .NOISE.CLASSES %in% group.cls ]
     if ( length( cl ) == 0L ) .NOISE.CLASSES[ 1 ] else cl
   } else {
@@ -477,6 +513,14 @@
   controls <- if ( s$per.control.quadratic )
     which( vapply( groups, function( gr ) gr$kind == "control", logical( 1 ) ) ) else integer( 0 )
   lay <- .noise.layout( d, k.n, cls.of.group, s$fit.quadratic, controls )
+  fixed <- NULL
+  if ( !is.null( fixed.g ) ) {
+    fixed <- list( cols = lay$g.cols, values = as.numeric( fixed.g ) )
+    if ( lay$quadratic ) {
+      fixed$cols   <- c( fixed$cols, lay$c.cols )
+      fixed$values <- c( fixed$values, if ( is.null( fixed.c ) ) numeric( d ) else as.numeric( fixed.c ) )
+    }
+  }
 
   projections <- lapply( groups, .noise.project, keep.centred = FALSE )
   members <- mapply( function( p, gr ) .bin.members( p, s$n.bins, s$min.bin.events, is.null( gr$design ) ),
@@ -487,7 +531,7 @@
     ok   <- is.finite( rows$b ) & rows$b > 0
     if ( !any( ok ) )
       stop( "Every binned residual variance is zero or not finite.", call. = FALSE )
-    sol <- .noise.solve.rows( rows, projections, lay, ok, s$n.irls )
+    sol <- .noise.solve.rows( rows, projections, lay, ok, s$n.irls, fixed )
     c( list( rows = rows, ok = ok ), .noise.split( sol, lay, n.groups ) )
   }
 
@@ -546,10 +590,11 @@
     current <- .noise.row.predict( rows, projections, lay, sol.cur )
     w   <- ifelse( ok, rows$n / pmax( current, .NOISE.TINY )^2, 0 )
     ne  <- .noise.normal.equations( rows, projections, lay, w )
-    s.idx <- unlist( lay$s.cols )
+    s.idx <- c( unlist( lay$s.cols ), fixed$cols )
     rest  <- setdiff( seq_len( lay$n.cols ), s.idx )
     h.rest <- ne$h[ rest ] - as.vector( ne$G[ rest, s.idx, drop = FALSE ] %*% sol.cur[ s.idx ] )
     sub <- numeric( lay$n.cols )
+    sub[ fixed$cols ] <- fixed$values
     sub[ rest ] <- .nnls.normal( ne$G[ rest, rest, drop = FALSE ], h.rest )
     parts <- .noise.split( sub, lay, n.groups )
     g  <- parts$g
@@ -610,6 +655,41 @@
     dimnames( model$sigma0.sq.by.class ) <- list( classes, detectors )
     dimnames( model$flags.by.class )     <- list( classes, detectors )
   }
+  model
+}
+
+# Classes kept out of kappa (`settings$kappa.exclude`): the model is fitted
+# without their groups; their sigma0 (one per excluded class) and c_g are then
+# fitted with g (and c) held at that fit, and the two are merged. The first
+# class of the merged model is the first class of the main fit.
+.fit.noise.model.kappa.exclude <- function( groups, detectors, settings, lasers, group.cls ) {
+  excl <- group.cls %in% settings$kappa.exclude
+  if ( all( excl ) )
+    stop( "Every group is in `kappa.exclude`: nothing is left to fit kappa from.", call. = FALSE )
+  s.main <- settings
+  s.main$kappa.exclude <- NULL
+  main <- .fit.noise.model( groups[ !excl ], detectors, s.main, lasers )
+  side <- .fit.noise.model( groups[ excl ], detectors, s.main, lasers, fixed.g = main$g, fixed.c = main$c )
+  by.class <- function( m, what ) {
+    x <- m[[ paste0( what, ".by.class" ) ]]
+    if ( !is.null( x ) ) return( x )
+    matrix( if ( what == "sigma0.sq" ) m$sigma0.sq else m$flags, 1L,
+            dimnames = list( m$classes[ 1 ], detectors ) )
+  }
+  s.mat <- rbind( by.class( main, "sigma0.sq" ), by.class( side, "sigma0.sq" ) )
+  f.mat <- rbind( by.class( main, "flags" ), by.class( side, "flags" ) )
+  storage.mode( f.mat ) <- "integer"
+  model <- main
+  model$classes            <- rownames( s.mat )
+  model$sigma0.sq.by.class <- s.mat
+  model$flags.by.class     <- f.mat
+  model$flags     <- stats::setNames( as.integer( apply( f.mat, 2, function( f ) Reduce( bitwOr, f, 0L ) ) ),
+                                      detectors )
+  model$group.c   <- c( main$group.c, side$group.c )
+  model$fit.table <- rbind( main$fit.table, side$fit.table )
+  model$groups    <- rbind( main$groups, side$groups )
+  model$kappa.excluded <- side$classes
+  model$settings  <- settings
   model
 }
 

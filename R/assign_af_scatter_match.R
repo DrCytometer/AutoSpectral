@@ -115,13 +115,13 @@ assign.af.scatter.match <- function(
   fcs.cols.needed <- union( scatter.param, colnames( spectra ) )
 
   if ( is.character( test.data ) ) {
-    if ( verbose ) message( "Reading test FCS: ", test.data )
+    if ( verbose ) message( "\033[32m", "Reading test FCS: ", test.data, "\033[0m" )
     probe.cols <- colnames( readFCS( test.data, start.row = 1, end.row = 1 ) )
     test.data  <- readFCS( test.data, columns = intersect( fcs.cols.needed, probe.cols ) )
   }
 
   if ( is.character( ref.data ) ) {
-    if ( verbose ) message( "Reading reference FCS: ", ref.data )
+    if ( verbose ) message( "\033[32m", "Reading reference FCS: ", ref.data, "\033[0m" )
     probe.cols <- colnames( readFCS( ref.data, start.row = 1, end.row = 1 ) )
     ref.data   <- readFCS( ref.data, columns = intersect( fcs.cols.needed, probe.cols ) )
   }
@@ -186,10 +186,10 @@ assign.af.scatter.match <- function(
 
   if ( verbose ) {
     message(
-      sprintf(
+      "\033[32m", sprintf(
         "Scatter-match kNN: %d test cells  |  %d reference cells  |  k = %d  |  %d spectral channels",
         n.test, nrow( ref.data ), k, length( spectral.cols )
-      )
+      ), "\033[0m"
     )
   }
 
@@ -215,7 +215,7 @@ assign.af.scatter.match <- function(
   # 5. kNN in scatter space
   # ---------------------------------------------------------------------------
 
-  if ( verbose ) message( "Computing kNN index in scatter space ..." )
+  if ( verbose ) message( "\033[32m", "Computing kNN index in scatter space ...", "\033[0m" )
 
   nn.index <- FNN::knnx.index(
     data  = ref.scatter.scaled,
@@ -228,7 +228,7 @@ assign.af.scatter.match <- function(
   # 6. Average spectral channels across the k reference neighbours
   # ---------------------------------------------------------------------------
 
-  if ( verbose ) message( "Averaging reference spectra over k neighbours ..." )
+  if ( verbose ) message( "\033[32m", "Averaging reference spectra over k neighbours ...", "\033[0m" )
 
   # Efficient: for each test cell, sum k rows of ref.spectral then divide by k.
   # Avoid a loop by using index arithmetic on the full flat index vector.
@@ -253,7 +253,7 @@ assign.af.scatter.match <- function(
   # 7. Per-cell cosine similarity: test spectral vs scatter-matched average
   # ---------------------------------------------------------------------------
 
-  if ( verbose ) message( "Computing cosine similarities ..." )
+  if ( verbose ) message( "\033[32m", "Computing cosine similarities ...", "\033[0m" )
 
   # row norms with epsilon guard
   test.norms <- sqrt( rowSums( test.spectral^2 ) ) + 1e-12
@@ -273,7 +273,7 @@ assign.af.scatter.match <- function(
 
   if ( !is.null( af.spectra ) ) {
 
-    if ( verbose ) message( "Assigning AF variants by cosine similarity to reference average ..." )
+    if ( verbose ) message( "\033[32m", "Assigning AF variants by cosine similarity to reference average ...", "\033[0m" )
 
     af.spectra <- as.matrix( af.spectra )
 
@@ -336,7 +336,7 @@ assign.af.scatter.match <- function(
 
   if ( verbose ) {
     message(
-      sprintf(
+      "\033[32m", sprintf(
         "  Mean cosine = %.4f  |  Median = %.4f  |  rSD = %.4f  |  >0.9: %.1f%%  |  >0.95: %.1f%%  |  Mean error = %.4f  |  rSD error = %.4f",
         summary.df$mean.cosine,
         summary.df$median.cosine,
@@ -345,7 +345,7 @@ assign.af.scatter.match <- function(
         summary.df$pct.above.0.95,
         summary.df$mean.unmix.err,
         summary.df$rsd.unmix.err
-      )
+      ), "\033[0m"
     )
   }
 
@@ -436,7 +436,7 @@ benchmark.af.scatter.match <- function(
   }
 
   # ---- Scatter-match ----
-  if ( verbose ) message( "\n--- Method: scatter.match ---" )
+  if ( verbose ) message( "\033[32m", "\n--- Method: scatter.match ---", "\033[0m" )
   sm.result <- assign.af.scatter.match(
     test.data     = test.data,
     ref.data      = ref.data,
@@ -448,15 +448,15 @@ benchmark.af.scatter.match <- function(
   )
 
   # ---- Existing methods ----
-  if ( verbose ) message( "\n--- Method: assign.af.fluorophores ---" )
+  if ( verbose ) message( "\033[32m", "\n--- Method: assign.af.fluorophores ---", "\033[0m" )
   idx.fluor  <- assign.af.fluorophores( test.spectral, spectra, af.spectra )
   cs.fluor   <- cosine.from.assignment( idx.fluor )
 
-  if ( verbose ) message( "\n--- Method: assign.af.residuals ---" )
+  if ( verbose ) message( "\033[32m", "\n--- Method: assign.af.residuals ---", "\033[0m" )
   idx.resid  <- assign.af.residuals( test.spectral, spectra, af.spectra )
   cs.resid   <- cosine.from.assignment( idx.resid )
 
-  if ( verbose ) message( "\n--- Method: assign.af.joint.cov ---" )
+  if ( verbose ) message( "\033[32m", "\n--- Method: assign.af.joint.cov ---", "\033[0m" )
   idx.joint  <- assign.af.joint.cov( test.spectral, spectra, af.spectra )
   cs.joint   <- cosine.from.assignment( idx.joint )
 
@@ -481,7 +481,7 @@ benchmark.af.scatter.match <- function(
   )
 
   if ( verbose ) {
-    message( "\n===== Benchmark summary =====" )
+    message( "\033[32m", "\n===== Benchmark summary =====", "\033[0m" )
     print( comparison, digits = 4, row.names = FALSE )
   }
 

@@ -1,10 +1,16 @@
-# 03 Aurora AutoSpectral Example
+# 03 Aurora Example
 
-*NOTE* This has not yet been updated to reflect changes in version
-1.5.0. See the [full workflow
-article](https://drcytometer.github.io/AutoSpectral/articles/01_Automated_Spectral_Workflow.html)
-for more detail. This will still work as before, but more control over
-the process is now available.
+This example runs AutoSpectral 2.0 on data from a 5-laser Cytek Aurora,
+first as one call to
+[`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)
+(the noise pipeline: per-cell autofluorescence and noise-weighted
+unmixing), then with standard OLS unmixing for comparison, and finally
+with the gating-based control processing of AutoSpectral 1.x. The
+[Scripted
+Workflow](https://drcytometer.github.io/AutoSpectral/articles/01_Automated_Spectral_Workflow.html)
+explains every step and option in more detail; [The AutoSpectral
+App](https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.html)
+does the same with a graphical interface.
 
 ``` r
 
@@ -49,8 +55,67 @@ For now, we’ll use the pre-filled control file, which you can get from
 control.file <- "~/AutoSpectral_data/Aurora_example/aurora_fcs_control_file.csv"
 ```
 
-Now we are ready to read in the FCS files, gate the cells and organize
-the experiment.
+## The whole pipeline in one call
+
+[`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)
+checks the control file, extracts the spectra with
+[`get.spectra.automated()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectra.automated.md),
+builds the AF profile from the unstained cell control (the `AF` row),
+fits the noise model, measures the spillover spread and unmixes every
+file in `fcs.dir`:
+
+``` r
+
+fully.stained.dir <- "~/AutoSpectral_data/Aurora_example/Aurora_fully_stained"
+
+run.autospectral(
+  control.dir      = control.dir,
+  control.def.file = control.file,
+  fcs.dir          = fully.stained.dir,
+  asp              = asp,
+  output.dir       = "AutoSpectral_run"
+)
+```
+
+With one AF profile, every cell file gets it, so `af.assignment` is not
+needed. If your samples come from tissues other than the controls, add
+an unstained sample of each tissue with `unstained.samples` and say
+which profile each file takes with `af.assignment` (see the [Scripted
+Workflow](https://drcytometer.github.io/AutoSpectral/articles/01_Automated_Spectral_Workflow.html)).
+
+The unmixed files are in `AutoSpectral_run/unmixed/`, with the model,
+the figures of every step, and the run’s stage table. Follow a run, or
+look at it afterwards, with:
+
+``` r
+
+read.run.status( "AutoSpectral_run" )
+```
+
+Called again with the same `output.dir`, the run reuses every finished
+step whose inputs are unchanged.
+
+## Standard OLS unmixing
+
+To compare with what you get in SpectroFlo, unmix with ordinary least
+squares and a single AF parameter. Use the spectra the run extracted, or
+extract them directly:
+
+``` r
+
+spectra <- get.spectra.automated(
+  control.dir      = control.dir,
+  control.def.file = control.file,
+  asp              = asp
+)
+```
+
+## Gating-based control processing (1.x)
+
+The gating route of AutoSpectral 1.x is still available, for example
+when the automated extraction fails a control. Its spectra can be passed
+to `run.autospectral( spectra = )`. Read in the FCS files, gate the
+cells and organize the experiment:
 
 ``` r
 
@@ -69,7 +134,7 @@ will be covered in a separate article.
 Control cleaning is always recommended. The default option downsamples
 and sets universal negatives, provided these are specified in the
 control file. More detail on this in the [Cleaning
-article](https://drcytometer.github.io/AutoSpectral/articles/05_Cleaning.html).
+article](https://drcytometer.github.io/AutoSpectral/articles/09_Cleaning.html).
 
 ``` r
 
@@ -101,14 +166,29 @@ Normalized fluorophore signatures: ![Spectral
 Trace](figures/UniversalNegativeSpectra.jpg) Spectral heatmap:
 ![Spectral heatmap](figures/Viridis_spectral_heatmap.jpg)
 
-Now we can unmix.
+These spectra can be used for OLS unmixing as below, or passed to
+`run.autospectral( spectra = spectra )`, which drops the AF row because
+per-cell AF takes its place.
 
-In this example we’re just going to cover basic unmixing using ordinary
-least squares, which is what you’ll get in SpectroFlo on the Aurora. By
-default, AutoSpectral extracts a single AF parameter, much like
+## Unmixing with OLS
+
+Here we cover basic unmixing using ordinary least squares, which is what
+you’ll get in SpectroFlo on the Aurora, with spectra from either route
+above.
+[`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md)
+takes the fluorophore and marker names from `flow.control`. With the
+gating route you already have it; with spectra from
+[`get.spectra.automated()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectra.automated.md),
+make a minimal one with
+[`reload.flow.control()`](https://drcytometer.github.io/AutoSpectral/reference/reload.flow.control.md)
+(see the [Scripted
+Workflow](https://drcytometer.github.io/AutoSpectral/articles/01_Automated_Spectral_Workflow.html)).
+Spectra from the gating route include a single AF row, much like
 selecting the “spectral unmixing with autofluorescence extraction”
-option. To unmix without AF extraction, remove this from the spectral
-matrix:
+option; spectra from
+[`get.spectra.automated()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectra.automated.md)
+do not. To unmix without AF extraction, remove the AF row from the
+spectral matrix:
 
 ``` r
 
@@ -120,7 +200,7 @@ We can unmix a single FCS file using standard OLS unmixing:
 ``` r
 
 unmix.fcs(
-  "~/AutoSpectral_data/Aurora_example/Aurora_fully_stained/E1 Fresh_100ul_TS_BS_005.fcs",
+  file.path( fully.stained.dir, "E1 Fresh_100ul_TS_BS_005.fcs" ),
   spectra,
   asp,
   flow.control,
@@ -133,7 +213,7 @@ Or, if we have a bunch of files in the folder, we can unmix them all:
 ``` r
 
 unmix.folder(
-  "~/AutoSpectral_data/Aurora_example/AutoSpectral/Aurora_fully_stained/",
+  fully.stained.dir,
   spectra,
   asp,
   flow.control,

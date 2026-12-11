@@ -556,7 +556,7 @@ spectra.legacy.steps.plot <- function(
   if ( is.null( fluorophores ) ) {
     fluorophores <- all.fluor.names[ 1L ]
     if ( verbose )
-      message( "No `fluorophores` specified; illustrating: ", fluorophores )
+      message( "\033[32m", "No `fluorophores` specified; illustrating: ", fluorophores, "\033[0m" )
   }
 
   missing.fluor <- setdiff( fluorophores, all.fluor.names )

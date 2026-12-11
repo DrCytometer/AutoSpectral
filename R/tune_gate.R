@@ -156,11 +156,11 @@ tune.gate <- function(
     files.to.use <- control.table$filename[ file.idx ]
 
     message(
-      paste(
+      "\033[32m", paste(
         "Unstained samples were included in the files to be used for gating.",
         "These have been removed:",
         unstained.samples
-      )
+      ), "\033[0m"
     )
   }
 
@@ -183,7 +183,7 @@ tune.gate <- function(
   viability   <- check.consistency( control.table$is.viability[ file.idx ], "is.viability" )
 
   # read in up to 100k events, split between files
-  message( "Combining scatter data from all files for plotting" )
+  message( "\033[32m", "Combining scatter data from all files for plotting", "\033[0m" )
   max.event.n <- ceiling( 1e5 / sample.n )
 
   plot.data <- do.call( rbind, lapply( files.to.use, function( f ) {
@@ -224,7 +224,7 @@ tune.gate <- function(
   names( pooled.scatter.list ) <- names( files.channels )
 
   # set up for plotting
-  message( "Generating scatter plot" )
+  message( "\033[32m", "Generating scatter plot", "\033[0m" )
 
   if ( !is.null( fsc.lims ) ) {
     asp$scatter.data.min.x <- fsc.lims[ 1 ]
@@ -242,7 +242,7 @@ tune.gate <- function(
   # check that we actually have data here
   if ( is.null( plot.data ) || nrow( plot.data ) == 0 ) {
     message( "\n\033[31mError: No data found for plotting gate: ", gate.name, "\033[0m" )
-    message( "Files checked: ", paste( names( files.channels ), collapse = ", " ) )
+    message( "\033[32m", "Files checked: ", paste( names( files.channels ), collapse = ", " ), "\033[0m" )
     stop( "Execution halted: no data in FCS files. Check if FCS files are empty or paths are correct." )
   }
 
@@ -390,7 +390,7 @@ tune.gate <- function(
   counter <- 1
 
   # now, for loops for both cell.n and percentiles
-  message( "Generating contour gates for each parameter combination" )
+  message( "\033[32m", "Generating contour gates for each parameter combination", "\033[0m" )
 
   for ( n in n.cells ) {
     # subset the landmark cells
@@ -460,6 +460,6 @@ tune.gate <- function(
     base_height = height
   )
 
-  message( paste( "Tuning grid saved to:", final.filename ) )
+  message( "\033[32mTuning grid saved to: ", final.filename, "\033[0m" )
   return( combined.plot )
 }

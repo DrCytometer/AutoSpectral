@@ -27,7 +27,7 @@ get.autospectral.param.id7000 <- function( autosp.param )
 
   autosp.param$expr.data.min <- -111
 
-  autosp.param$expr.data.max <- 1000000
+  autosp.param$expr.data.max <- 1048576
 
   autosp.param$default.scatter.parameter <- c( "FSC-A", "SSC-A" )
 
@@ -35,7 +35,7 @@ get.autospectral.param.id7000 <- function( autosp.param )
 
   autosp.param$default.transformation.param <- list(
     length = 256,
-    max.range = 1000000,
+    max.range = 1048576,
     pos = 5,
     neg = 0,
     width = -250

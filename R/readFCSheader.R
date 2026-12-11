@@ -15,7 +15,7 @@
 #'
 #' @export
 #'
-#' @seealso \code{\link[flowCore:read.FCSheader]{read.FCSheader}}
+#' @seealso \code{flowCore::read.FCSheader()}
 #'
 #' @references
 #' Laniewski, Nathan. \emph{flowstate}.

@@ -78,6 +78,7 @@ get.fluor.variants(
   flow.channel,
   af.pcs,
   neg.cache = NULL,
+  control.data = NULL,
   use.unmixed = TRUE,
   n.cells = 10000L,
   som.dim = 10L,
@@ -85,9 +86,11 @@ get.fluor.variants(
   sim.threshold = 0.985,
   sim.threshold.floor = 0.9,
   af.collinear.threshold = 0.95,
-  noise.floor.tail.fraction = 0.2,
   noise.mask.threshold = 0.05,
   noise.n.cells = 2000L,
+  spread.estimator = c("binned.mad", "huber.squared"),
+  spread.n.bins = 20L,
+  spread.min.bin.events = 20L,
   huber.k = 1.345,
   huber.max.iter = 100L,
   variant.fill.color = "red",
@@ -187,6 +190,14 @@ get.fluor.variants(
   a repeat disk read/decode per fluorophore. Default `NULL` falls back
   to reading `universal.negative[fluor]` directly.
 
+- control.data:
+
+  Optional list with `$spectral` and `$scatter` matrices of this
+  control's events, used instead of reading `file.name[fluor]` (e.g. a
+  training split, as in
+  [`estimate.noise.model()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.noise.model.md)).
+  Default `NULL`.
+
 - use.unmixed:
 
   Logical, default `TRUE`. Whether to unmix background-corrected
@@ -241,15 +252,6 @@ get.fluor.variants(
   push real fluorophore signal into the AF term. Recorded as the
   `"af.collinear"` attribute.
 
-- noise.floor.tail.fraction:
-
-  Numeric in (0, 1), default `0.20`. Per-detector noise floor is the MAD
-  (scaled to a Gaussian-equivalent variance) of the lowest fraction of
-  raw values in that detector's column, using every event in the control
-  file. Lower values isolate a purer background tail but with fewer
-  events to estimate from; higher values are more stable but risk
-  pulling in dim positive events.
-
 - noise.mask.threshold:
 
   Numeric in (0, 1), default `0.05`. A detector is excluded from this
@@ -268,6 +270,29 @@ get.fluor.variants(
   information the unstained sample doesn't already supply, and pools to
   a very large, AF-dominated mass across many controls; restricting to
   the positive gate avoids re-fitting that problem at high cost.
+
+- spread.estimator:
+
+  Character, how the Residual Model line is fitted. `"binned.mad"`
+  (default): the events are split into `spread.n.bins` quantile bins of
+  the control's own abundance, each bin's variance in every target is
+  its squared normalised MAD, and a Huber line through the bins gives
+  intercept and slope. `"huber.squared"`: a Huber line of each squared
+  projection on the abundance. The squared projections are chi-square
+  distributed, so the Huber weights pull that line towards their median:
+  for Gaussian noise its slope is about 0.47 of the variance slope,
+  which leaves the spread-scaled boundaries too narrow. With fewer than
+  three bins of `spread.min.bin.events`, `"binned.mad"` falls back to
+  `"huber.squared"`.
+
+- spread.n.bins:
+
+  Integer, default `20L`. Quantile bins for `"binned.mad"`.
+
+- spread.min.bin.events:
+
+  Integer, default `20L`. Fewest events a bin may hold for
+  `"binned.mad"`.
 
 - huber.k:
 
@@ -314,7 +339,6 @@ spectrum for `fluor`; subsequent rows are SOM-derived variants that
 passed cosine QC. When too few positive events are available, or no
 centroids survive cosine QC, the single reference spectrum is returned
 (one row), still carrying the full set of attributes below. Carries:
-`"noise.floor"` (per-detector background SD, described above),
 `"noise.events"` (up to `noise.n.cells` events x detectors matrix,
 sampled from `keep.idx`, background-corrected – and AF-corrected where
 the projection above ran – but not otherwise fit; pooled and fit jointly

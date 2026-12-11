@@ -25,7 +25,8 @@ create.biplot(
   title = NULL,
   output.dir = NULL,
   width = 5,
-  height = 5
+  height = 5,
+  markers = NULL
 )
 }
 \arguments{
@@ -104,6 +105,11 @@ the current working directory will be used.}
 \item{width}{Numeric, width of the saved plot. Default is \code{5}.}
 
 \item{height}{Numeric, height of the saved plot. Default is \code{5}.}
+
+\item{markers}{Optional named character vector, the marker of each
+fluorophore (names), such as a model's \code{markers}. When given, an axis
+without its own label is labelled with its marker and channel, as
+"CD4 BV421-A". Default \code{NULL}.}
 }
 \value{
 Creates a biplot in the Viewer and optionally saves it as a JPEG file.

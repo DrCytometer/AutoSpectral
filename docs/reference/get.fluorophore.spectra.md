@@ -17,7 +17,8 @@ get.fluorophore.spectra(
   refine = FALSE,
   control.dir = NULL,
   control.def.file = NULL,
-  refine.args = list()
+  refine.args = list(),
+  check.condition = TRUE
 )
 ```
 
@@ -76,6 +77,15 @@ get.fluorophore.spectra(
   Named list of further arguments passed to
   [`refine.fluorophore.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/refine.fluorophore.spectra.md)
   when `refine = TRUE`.
+
+- check.condition:
+
+  Logical, default `TRUE`. Whether to warn when the condition number of
+  the spectra exceeds the number of fluorophores (or 10, for panels of
+  fewer than 10 fluorophores).
+  [`get.spectra.automated()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectra.automated.md)
+  sets it to `FALSE` when it re-extracts a subset of its controls, since
+  the subset's condition number says nothing about the panel.
 
 ## Value
 

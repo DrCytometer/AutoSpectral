@@ -123,7 +123,7 @@ benchmark.af.spectra <- function(
   row.idx  <- 0L
 
   for ( n in n.fluors ) {
-    message( sprintf( "--- Benchmarking n.fluors = %d ---", n ) )
+    message( "\033[32m", sprintf( "--- Benchmarking n.fluors = %d ---", n ), "\033[0m" )
 
     for ( draw in seq_len( n.draws ) ) {
 
@@ -262,7 +262,7 @@ benchmark.af.spectra <- function(
   grDevices::pdf( pdf.path, width = 7, height = 5 )
   print( bench.plot )
   grDevices::dev.off()
-  message( "Saved benchmark plot to: ", pdf.path )
+  message( "\033[32m", "Saved benchmark plot to: ", pdf.path, "\033[0m" )
 
   return(
     list(

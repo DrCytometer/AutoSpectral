@@ -3,14 +3,63 @@
 This function performs spectral unmixing on FCS data using various
 methods.
 
+**The noise pipeline** (`method = "AutoSpectral"`, `pipeline = "noise"`)
+unmixes with the parts held in an `autospectral.model` (see
+[`autospectral.model()`](https://drcytometer.github.io/AutoSpectral/reference/autospectral.model.md)):
+each cell's own AF spectrum with the positivity-weighted choice and the
+noise-aware AF abundance, then noise-weighted unmixing with the
+positivity prior
+([`unmix.m2pg()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.m2pg.md)),
+with the AF shape bend and, on request, the spectral variant terms. In
+plain terms: every detector counts according to how noisy it is expected
+to be for that cell, and AF is judged without letting real staining be
+taken for AF.
+
+How each file is unmixed is decided as Honeychrome decides it:
+
+- cells or beads: `particle`, else the model's sample table
+  ([`set.model.samples()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.samples.md)),
+  else the file name (a name containing "bead" and not "cells" is a bead
+  sample);
+
+- AF profile: `af.profile` (`NA` for no AF), else the sample table, else
+  none for bead samples, else the model's only profile. With several
+  profiles and none named, the file is `"auto"` and the call stops,
+  naming it: the profile is not chosen automatically;
+
+- AF prior: the model's current prior for the file
+  ([`set.model.af.priors()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.af.priors.md)),
+  fitted from a random subsample of the file when missing or stale (it
+  is not kept;
+  [`unmix.folder()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.folder.md)
+  keeps them), else the prior of the AF profile's unstained sample;
+
+- samples without AF (bead samples, or `af.profile = NA`): M2pg without
+  AF, with the negative variances of the noise fit's unstained cells or
+  bead negatives;
+
+- data clamped at zero (detected by
+  [`estimate.noise.model()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.noise.model.md)):
+  the noise fit's weights for clamped data (`noise.weights = "auto"`).
+
+The unmixed file records the method in `UNMIXINGMETHOD` (Honeychrome's
+labels), the pipeline in `AUTOSPECTRALPIPELINE` and, for the noise
+pipeline, what decided the values in `UNMIXINGSETTINGS` (particle, AF
+profile and prior, weights, settled spread, AF shape bend, variant
+terms, spectra fingerprint).
+
+Without `model`, a call left on the default pipeline (`"noise"`) falls
+back to `"joint"` with a warning; asking for `pipeline = "noise"`
+explicitly without a model stops.
+
 ## Usage
 
 ``` r
 unmix.fcs(
   fcs.file,
-  spectra,
+  spectra = NULL,
   asp,
-  flow.control,
+  flow.control = NULL,
   method = c("AutoSpectral", "OLS", "WLS", "Poisson", "FastPoisson"),
   weighted = FALSE,
   weights = NULL,
@@ -29,8 +78,8 @@ unmix.fcs(
   threads = if (parallel) 0 else 1,
   verbose = TRUE,
   n.variants = NULL,
-  chunk.size = 2e+06,
-  pipeline = c("joint", "legacy"),
+  chunk.size = NULL,
+  pipeline = c("noise", "joint", "legacy"),
   n.passes = 1L,
   n.af.passes = 1L,
   cell.weight = if (asp$cytometer == "ID7000") TRUE else FALSE,
@@ -41,6 +90,14 @@ unmix.fcs(
   refine.af.quantile = 0.5,
   estimate.time = TRUE,
   estimate.sample.events = 5000,
+  model = NULL,
+  af.profile = NULL,
+  particle = NULL,
+  prior.lambda = 1,
+  af.shape.bend = TRUE,
+  use.variants = FALSE,
+  noise.weights = c("auto", "noise.model", "clamped"),
+  use.corrections = TRUE,
   ...
 )
 ```
@@ -54,7 +111,8 @@ unmix.fcs(
 - spectra:
 
   A matrix containing the spectral data. Fluorophores in rows, detectors
-  in columns.
+  in columns. Optional with `pipeline = "noise"`, which takes the
+  model's spectra; when given, it must be the model's.
 
 - asp:
 
@@ -63,7 +121,14 @@ unmix.fcs(
 
 - flow.control:
 
-  A list containing flow cytometry control parameters.
+  A list containing flow cytometry control parameters, used to check
+  voltages against the controls and to name the markers in the written
+  file. Optional; default `NULL` skips the voltage check and, with
+  `pipeline = "noise"`, names the markers from the model's `markers`
+  (the control file's `marker` column, set by
+  [`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)
+  and
+  [`prepare.unmixing()`](https://drcytometer.github.io/AutoSpectral/reference/prepare.unmixing.md)).
 
 - method:
 
@@ -194,17 +259,23 @@ unmix.fcs(
 - chunk.size:
 
   Numeric, number of events to use per chunk of unmixing. Used to manage
-  memory when processing large FCS files. As a rough guide, you will
-  need approximately 10x the size of the raw FCS file on disk as
-  available memory. Default is set at `2e6` events, assuming ~20GB
-  memory available.
+  memory when processing large FCS files: each chunk is unmixed and
+  written to the output file before the next is read, so memory use
+  follows the chunk, not the file. Default `NULL`: 250,000 events for
+  `pipeline = "noise"` (about 1.3 GB for 47 fluorophores on 64
+  detectors), otherwise `2e6`. The result does not depend on the chunk
+  size, except for a noise-pipeline cell file without an AF prior, whose
+  AF-choice weights come from each chunk.
 
 - pipeline:
 
-  Character, one of `"legacy"` (default) or `"joint"`. Passed to
-  `unmix.autospectral.rcpp()`. `"joint"` uses the new
-  covariance-weighted joint per-cell pipeline; `"legacy"` reproduces the
-  behaviour of AutoSpectral prior to version 1.6.0.
+  Character, one of `"noise"` (default), `"joint"` or `"legacy"`.
+  `"noise"` is the noise-model unmixing described above and needs
+  `model`; without one, a call left on the default falls back to
+  `"joint"` with a warning. `"joint"` uses the covariance-weighted joint
+  per-cell pipeline of AutoSpectral 1.6.0 to 1.9.x; `"legacy"`
+  reproduces the behaviour of AutoSpectral prior to version 1.6.0; both
+  are passed to `unmix.autospectral.rcpp()`.
 
 - n.passes:
 
@@ -274,10 +345,63 @@ unmix.fcs(
   probe. Only relevant when `estimate.time = TRUE` and the method
   qualifies; see `estimate.time`.
 
+- model:
+
+  An `autospectral.model` (see
+  [`autospectral.model()`](https://drcytometer.github.io/AutoSpectral/reference/autospectral.model.md))
+  holding at least the noise model and the spillover spread, and the AF
+  profiles for AF. Required by `pipeline = "noise"`; not used otherwise.
+
+- af.profile:
+
+  Character, `pipeline = "noise"` only: the AF profile the file is
+  unmixed with, several combined into one library (separated by `";"`),
+  or `NA` for no AF. Default `NULL`: from the model (see above).
+
+- particle:
+
+  `"cells"` or `"beads"`, `pipeline = "noise"` only. Default `NULL`:
+  from the model's sample table or the file name.
+
+- prior.lambda:
+
+  Numeric, `pipeline = "noise"` only: strength of the positivity prior.
+  Default `1`; `0` gives plain noise-weighted least squares.
+
+- af.shape.bend:
+
+  Logical, `pipeline = "noise"` only: use the model's AF shape bend on
+  high-AF events. Default `TRUE`; no effect without a bend in the model.
+
+- use.variants:
+
+  Logical, `pipeline = "noise"` only: use the model's spectral variant
+  terms
+  ([`set.model.variant.terms()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.variant.terms.md)).
+  Default `FALSE`. With `TRUE`, they are used for each file the model
+  has current terms for and whose AF is fixed before the fluorophores
+  are fitted; files without them (no terms learnt, data clamped at zero)
+  are unmixed without them, silently. The discrete variants of
+  `spectra.variants` are for `"joint"` and `"legacy"`.
+
+- noise.weights:
+
+  `pipeline = "noise"` only: `"auto"` (default) uses the weights for
+  clamped data when the noise fit found the data clamped at zero and the
+  noise model otherwise; `"noise.model"` or `"clamped"` choose.
+
+- use.corrections:
+
+  Logical, `pipeline = "noise"` only: when the model holds spectral
+  corrections
+  ([`set.model.corrections()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.corrections.md))
+  for the file's correction group, unmix it with the group's active
+  corrected rows in place of the base rows. Default `TRUE`.
+
 - ...:
 
   Ignored. Used to catch deprecated arguments.
 
 ## Value
 
-None. The function writes the unmixed FCS data to a file.
+Invisibly, the path of the unmixed FCS file written.

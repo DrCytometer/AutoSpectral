@@ -1,17 +1,52 @@
 template:
   bootstrap: 5
-  math-rendering: mathjax
-  includes:
-    in_header: |
-      <script>
-        window.MathJax = {
-          tex: { packages: {'[+]': ['boldsymbol']} }
-        };
-      </script>
+  math-rendering: katex
 
 url: https://drcytometer.github.io/AutoSpectral/
 
 navbar:
   structure:
-    left: [reference, articles]
+    left: [articles, reference, news]
     right: [github]
+
+articles:
+- title: Getting started
+  navbar: Getting started
+  contents:
+  - articles/Whats_New_2_0
+  - articles/AutoSpectral_App
+  - articles/01_Automated_Spectral_Workflow
+  - articles/02_Control_File_example
+  - articles/02b_Control_File_Complex_Example
+  - articles/03_Aurora_example
+  - articles/04_ID7000_WLS_example
+- title: Controls and spectra
+  navbar: Controls and spectra
+  contents:
+  - articles/05_Preparing_Controls
+  - articles/06_Gating
+  - articles/07_Gating_Parameters_Density
+  - articles/08_Advanced_Gating
+  - articles/09_Cleaning
+- title: How it works
+  navbar: How it works
+  contents:
+  - articles/10_Single_Cell_AutoFluorescence
+  - articles/11_Per_Cell_Optimization
+  - articles/18_Weighted_Least_Squares
+  - articles/19_Correcting_Unmixing_Errors
+- title: Using the results
+  navbar: Using the results
+  contents:
+  - articles/12_Reload_AutoSpectral
+  - articles/13_Plotting
+  - articles/14_Speed_It_Up
+- title: Legacy
+  navbar: Legacy
+  contents:
+  - articles/Legacy_Pipelines
+  - articles/01_Full_AutoSpectral_Workflow
+- title: About
+  navbar: About
+  contents:
+  - articles/17_Acknowledgements

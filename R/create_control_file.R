@@ -7,12 +7,17 @@
 #' files such that AutoSpectral can understand and process them correctly.
 #' Given a set of single stained control fcs files, `create.control.file` will
 #' produce a csv file listing the matching peak detector channels for your
-#' fluorophores (if known). If your files contain bead or cell tags in the filename,
-#' it will assign your controls as cells or beads, and will automatically fill in
-#' the matching `universal.negative` filename when exactly one unstained/negative
-#' control shares that control.type. `universal.negative` is left blank when
-#' `control.type` could not be determined or when more than one unstained/negative
-#' control of that type exists (in which case you will need to set it manually).
+#' fluorophores (if known). Controls are assigned as cells or beads from the
+#' file name (one holding "bead" and not "cells" is beads, "cells" and not
+#' "bead" is cells) or, when the name says neither, from forward and side
+#' scatter: beads form a far tighter population on log scatter than cells.
+#' Unstained controls are those with "unstained" in their path or "Unst" as a
+#' word of their tube name; they become `AF` (cells) or `Negative` (beads).
+#' The matching `universal.negative` filename is filled in when exactly one
+#' unstained/negative control shares that control.type. `universal.negative` is
+#' left blank when `control.type` could not be determined or when more than one
+#' unstained/negative control of that type exists (in which case you will need to
+#' set it manually).
 #' It will also assign the `large.gate` column based on the matched marker's
 #' entry in `marker_database.csv`. Bead controls are never assigned
 #' `large.gate = TRUE`, even if the matched marker is flagged as large.gate
@@ -41,8 +46,13 @@
 #' `define.flow.control()`, set `legacy=TRUE`.
 #' @param output.dir location where the CSV file will be written. Default is the
 #' current working directory.
+#' @param write Logical, default `TRUE`: write the csv file. With `FALSE` the
+#' table is only returned, for example to edit it in the AutoSpectral app
+#' (`launch.autospectral.app()`) before saving.
 #'
-#' @return No returns. Outputs a csv file called fcs_control_file.csv
+#' @return Invisibly, the control table as a data frame (empty cells as `""`).
+#' With `write = TRUE` it is also written to a csv file called
+#' fcs_control_file.csv (or the next free numbered name) in `output.dir`.
 #' @export
 
 create.control.file <- function(
@@ -52,7 +62,8 @@ create.control.file <- function(
     fill.gate.name = TRUE,
     filename = "fcs_control_file",
     legacy = FALSE,
-    output.dir = getwd()
+    output.dir = getwd(),
+    write = TRUE
   ) {
 
   # check for existing control file and generate a new name if it exists
@@ -97,9 +108,9 @@ create.control.file <- function(
   )
   fluorophore.database <- utils::read.csv( fluor.data.path )
   fluorophore.database[ fluorophore.database == "" ] <- NA
-  fluorophore.matches <- match.fluorophores( control.files, fluorophore.database )
+  fluorophore.matches <- match.fluorophores( unique( basename( control.files ) ), fluorophore.database )
 
-  control.table$fluorophore <- fluorophore.matches[ control.table$filename ]
+  control.table$fluorophore <- fluorophore.matches[ basename( control.table$filename ) ]
 
   # find markers if possible
   marker.data.path <- system.file(
@@ -107,8 +118,8 @@ create.control.file <- function(
   )
   marker.database <- utils::read.csv( marker.data.path )
   marker.database[ marker.database == "" ] <- NA
-  marker.matches <- match.markers( control.files, marker.database )
-  control.table$marker <- marker.matches[ control.table$filename ]
+  marker.matches <- match.markers( unique( basename( control.files ) ), marker.database )
+  control.table$marker <- marker.matches[ basename( control.table$filename ) ]
 
   # set corresponding peak detectors based on cytometer
   if ( asp$cytometer == "Aurora" ) {
@@ -134,6 +145,9 @@ create.control.file <- function(
   } else if ( asp$cytometer == "Xenith" ) {
     detectors <- stats::setNames(
       fluorophore.database$channel.xenith, fluorophore.database$fluorophore )
+  } else if ( asp$cytometer == "Bigfoot" ) {
+    detectors <- stats::setNames(
+      fluorophore.database$channel.bigfoot, fluorophore.database$fluorophore )
   } else if ( asp$cytometer == "Symphony" ) {
     detectors <- stats::setNames(
       fluorophore.database$channel.A5SE, fluorophore.database$fluorophore )
@@ -186,6 +200,7 @@ create.control.file <- function(
     "Opteon"          = "Opteon",
     "Mosaic"          = "Mosaic",
     "Xenith"          = "Xenith",
+    "Bigfoot"         = "Bigfoot",
     "Symphony"        = "A5SE",
     "CytoStellar"     = "CytoStellar",
     stop( "Unsupported cytometer" )
@@ -285,17 +300,20 @@ create.control.file <- function(
     }
   }
 
-  control.table$control.type <- sapply(
-    control.table$filename, function( filename ) {
-      if ( grepl( "cells", filename, ignore.case = TRUE ) ){
-        type <- "cells"
-      } else if ( grepl( "beads", filename, ignore.case = TRUE ) ){
-        type <- "beads"
-      } else {
-        type <- ""
-      }
-      type
-    } )
+  # cells or beads from the file name, else from scatter (see particle_type.R)
+  control.paths <- ifelse( file.exists( control.table$filename ), control.table$filename,
+                           file.path( control.dir, control.table$filename ) )
+  particle <- .particle.types( control.paths, asp, unstained = .is.unstained.name( control.table$filename ) )
+  control.table$control.type <- particle$type
+  for ( i in which( particle$from.scatter ) )
+    message( sprintf(
+      "\033[33mcontrol.type %s from scatter for %s (core log10 area %.2f; beads below %.1f)\033[0m",
+      particle$type[ i ], basename( control.table$filename[ i ] ), particle$score[ i ], .BEAD.CORE.LOG.AREA ) )
+  undecided <- control.table$control.type == ""
+  if ( any( undecided ) )
+    message( sprintf(
+      "\033[33mcontrol.type not found from the name or scatter for: %s\033[0m",
+      paste( basename( control.table$filename[ undecided ] ), collapse = ", " ) ) )
 
   # assign large.gate from the matched marker's entry in marker.database.
   # Bead controls never receive large.gate = TRUE, since large/small gating
@@ -337,16 +355,13 @@ create.control.file <- function(
   }
 
   # fill AF for unstained cells, Negative for unstained beads
-  control.table$fluorophore[ grepl( "Unstained", control.table$filename ) ] <-
-    ifelse(
-      control.table$control.type[
-        grepl( "Unstained", control.table$filename ) ] == "cells",
-           "AF",
-           "Negative" )
+  is.unstained <- .is.unstained.name( control.table$filename )
+  control.table$fluorophore[ is.unstained ] <-
+    ifelse( control.table$control.type[ is.unstained ] == "cells", "AF", "Negative" )
 
   # fill Negative for Negative
   control.table$fluorophore[
-    grepl( "Negative", control.table$filename ) ] <- "Negative"
+    grepl( "negative", basename( control.table$filename ), ignore.case = TRUE ) ] <- "Negative"
 
   # fill universal.negative: match each stained control to the single
   # unstained/negative control sharing its control.type. Left blank if
@@ -377,11 +392,13 @@ create.control.file <- function(
   control.table[ is.na( control.table ) ] <- ""
   control.table[ control.table == "NA" ] <- ""
 
-  utils::write.csv(
-    control.table,
-    file = file.path( output.dir, control.file.name ),
-    row.names = FALSE
-  )
+  if ( write ) {
+    utils::write.csv(
+      control.table,
+      file = file.path( output.dir, control.file.name ),
+      row.names = FALSE
+    )
+  }
 
   # check for "No Match"
   no.match <- grepl( "No match", control.table$fluorophore )
@@ -420,5 +437,7 @@ create.control.file <- function(
       call. = FALSE
     )
   }
+
+  invisible( control.table )
 
 }

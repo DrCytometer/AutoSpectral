@@ -131,6 +131,8 @@ rows they refine, so the reconstructed AF contribution for a cell is
 since re-normalising would require rescaling \code{af.abundance} to match.
 }
 \description{
+Deprecated in AutoSpectral 2.0.0: use \code{unmix.per.cell.af()} (the per-cell AF of the \code{"noise"} pipeline) instead.
+
 Selects an autofluorescence dictionary entry and abundance per cell by
 maximising a Gaussian log-likelihood in which the AF spectrum itself is
 uncertain:

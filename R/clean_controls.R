@@ -524,7 +524,7 @@ clean.controls <- function(
   # report for user
   if ( verbose ) {
     cat( rep( "=", 30 ), "\n" )
-    message( "Cleaning summary:" )
+    message( "\033[32m", "Cleaning summary:", "\033[0m" )
 
     # Helper to print status lines
     print.status <- function( label, res ) {
@@ -534,7 +534,7 @@ clean.controls <- function(
 
     print.status( "Autofluorescence Removal", report$af )
     print.status( "Universal Negative", report$univ)
-    message( paste( "Total Events Retained:   ", report$final.count ) )
+    message( "\033[32m", paste( "Total Events Retained:   ", report$final.count ), "\033[0m" )
 
     # Final verdict
     if ( report$af$status == "Error" || report$univ$status == "Error" ) {

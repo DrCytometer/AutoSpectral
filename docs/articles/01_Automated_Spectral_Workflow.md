@@ -1,4 +1,14 @@
-# 01 Automated Spectral Workflow
+# 01 Scripted Workflow
+
+This article runs AutoSpectral from R scripts. It does what [the
+AutoSpectral
+app](https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.md)
+does, in two ways: the whole pipeline in one call,
+[`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md),
+and the same steps one at a time, for when you want to look at or change
+a step. Both use the noise-model unmixing of AutoSpectral 2.0: per-cell
+autofluorescence (AF), noise-weighted unmixing and the AF shape bend,
+with the spectral variant terms on request.
 
 ## Installation
 
@@ -6,14 +16,9 @@ If you need to install AutoSpectral, run this bit first:
 
 ``` r
 
-# Install Bioconductor packages
-if (!requireNamespace("BiocManager", quietly = TRUE))
-  install.packages("BiocManager")
-BiocManager::install(c("flowWorkspace", "FlowSOM"))
-
-# You'll need devtools or remotes to install from GitHub.
-install.packages("remotes")
-remotes::install_github("DrCytometer/AutoSpectral")
+# You'll need pak to install from GitHub.
+install.packages("pak")
+pak::pak("DrCytometer/AutoSpectral")
 ```
 
 For significantly faster processing, we also recommend installing the
@@ -24,7 +29,7 @@ extraction and per-cell autofluorescence steps. On Windows, install
 
 ``` r
 
-remotes::install_github("DrCytometer/AutoSpectralRcpp")
+pak::pak("DrCytometer/AutoSpectralRcpp")
 ```
 
 Once installed, `AutoSpectralRcpp` is used automatically wherever it
@@ -52,9 +57,7 @@ Now we can load AutoSpectral.
 library(AutoSpectral)
 ```
 
-## Getting your fluorophore spectra from the controls
-
-### Creating the Control File
+## The control file
 
 Since the default cytometer is the Aurora, we can actually just call
 this without any arguments. Otherwise you need to specify the cytometer
@@ -75,9 +78,12 @@ Where are the controls? This must be typed correctly.
 control.dir <- "./Raw/Set1/Reference Group"
 ```
 
-Create the control file. You will need to manually edit your control
-file, telling AutoSpectral what’s going on. It will try to fill in some
-stuff for you, but you should check this. See the article on this on
+Create the control file. If you prefer a table you can click through,
+the app’s Control file page does the same job (see [the AutoSpectral
+app](https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.md)).
+You will need to manually edit your control file, telling AutoSpectral
+what’s going on. It will try to fill in some stuff for you, but you
+should check this. See the article on this on
 [GitHub](https://drcytometer.github.io/AutoSpectral/articles/02_Control_File_example.html)
 or [Colibri
 Cytometry](https://www.colibri-cytometry.com/post/autospectral-creating-the-control-file).
@@ -129,7 +135,131 @@ each of your control files and will raise a flag if you don’t have at
 least 5000 events. See the help using
 [`?check.control.file`](https://drcytometer.github.io/AutoSpectral/reference/check.control.file.md).
 
-### Automated Spectral Extraction
+## The whole pipeline in one call
+
+With a checked control file, one call does everything: it extracts the
+fluorophore spectra, an AF profile for each unstained sample, the
+spillover spread, the noise model, the variant terms, the settled spread
+and the AF shape bends, and then unmixes every sample.
+
+Each tissue should be unmixed with AF from an unstained sample of the
+same tissue. The unstained spleen, lung and liver samples are not in the
+control file, so we name them in `unstained.samples`; each gives an AF
+profile with the name we give it. `af.assignment` then says which
+profile each stained sample uses.
+
+``` r
+
+unstained.samples <- c(
+  Spleen = "./Raw/Set1/Unstained/D1 Spleen_Set1.fcs",
+  Lung   = "./Raw/Set1/Unstained/D2 Lung_Set1.fcs",
+  Liver  = "./Raw/Set1/Unstained/D3 Liver_Set1.fcs"
+)
+
+af.assignment <- c(
+  "D4 Spleen_Set1.fcs" = "Spleen",
+  "D5 Lung_Set1.fcs"   = "Lung",
+  "D6 Liver_Set1.fcs"  = "Liver"
+)
+
+run.autospectral(
+  control.dir       = control.dir,
+  control.def.file  = control.file,
+  fcs.dir           = "./Raw/Set1/Stained",
+  asp               = asp,
+  output.dir        = "AutoSpectral_run",
+  unstained.samples = unstained.samples,
+  af.assignment     = af.assignment
+)
+```
+
+The run prints what it is doing and writes everything into
+`AutoSpectral_run`: the unmixed files in `unmixed/`, the model in
+`autospectral_model.rds`, the figures and tables of every step, and two
+tables that follow the run, `stages.csv` and `unmixed_files.csv`. With
+AutoSpectralRcpp installed, the demo takes about a minute (61 seconds on
+a MacBook Air).
+
+[`read.run.status()`](https://drcytometer.github.io/AutoSpectral/reference/read.run.status.md)
+reads those tables, also from another R session while the run is going
+on:
+
+``` r
+
+status <- read.run.status( "AutoSpectral_run" )
+status$stages
+status$files
+```
+
+For the demo, the stages and how long each took:
+
+| Stage                                   | Seconds |
+|-----------------------------------------|---------|
+| `control.file`                          | 0.1     |
+| `samples`                               | 0.0     |
+| `spectra`                               | 5.7     |
+| `af.profile: A1 Unstained (Cells)_Set1` | 1.6     |
+| `af.profile: Spleen`                    | 6.6     |
+| `af.profile: Lung`                      | 8.1     |
+| `af.profile: Liver`                     | 10.1    |
+| `spread`                                | 2.0     |
+| `noise.model`                           | 4.9     |
+| `variant.terms`                         | 2.4     |
+| `settled.spread`                        | 6.0     |
+| `af.bend`                               | 5.7     |
+| `unmix`                                 | 7.5     |
+
+The `AF` row of the control file (the unstained cells, A1) gives a
+fourth AF profile, named after its file. Here it is not used for any
+sample, but the cell controls are unmixed with it when the spread is
+settled.
+
+Run the same call again and every stage is `reused`: the second call on
+the demo took 0.05 seconds.
+
+**Stopping and carrying on.** If the run stops for any reason (an error,
+you pressed Escape, the computer went to sleep), run the same call
+again. Finished stages whose inputs have not changed are kept, and files
+already unmixed are not unmixed again. The same goes for changes: edit
+the control file and run the call again, and only the steps that depend
+on the control file run again; add a sample to the folder and only that
+sample is unmixed.
+
+**Stopping early.** `stop.after` ends the run after a chosen stage, for
+example `stop.after = "spectra"` to check the spectra before going
+further, or `stop.after = "af.bend"` to prepare the model without
+unmixing.
+
+**Options.** The main settings of the noise pipeline are arguments of
+[`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md):
+
+| Argument | Default | Effect |
+|----|----|----|
+| `spectra` | `NULL` | Spectra to use (a matrix or a spectra CSV) instead of extracting them from the controls. |
+| `variants` | `TRUE` | Learn the spectral variant terms (see [Spectral Variation](https://drcytometer.github.io/AutoSpectral/articles/11_Per_Cell_Optimization.md)). |
+| `use.variants` | `FALSE` | Use the variant terms when unmixing (where the model has them). |
+| `af.shape.bend` | `TRUE` | Learn and use the AF shape bend (see [Per-Cell Autofluorescence](https://drcytometer.github.io/AutoSpectral/articles/10_Single_Cell_AutoFluorescence.md)). |
+| `prior.lambda` | `1` | Strength of the positivity prior (see [Noise Modelling](https://drcytometer.github.io/AutoSpectral/articles/18_Weighted_Least_Squares.md)). |
+| `samples` | `NULL` | A per-sample table (CSV or data frame: `file`, `particle`, `af.profile`), such as the app’s `samples.csv`, instead of `af.assignment`. |
+| `figures` | `TRUE` | Draw each step’s figures. |
+| `threads` | `asp$worker.process.n` | Threads for the compiled code. |
+
+Anything else goes to the step itself through `spectra.args`, `af.args`,
+`spread.args`, `noise.args`, `terms.args`, `settle.args` and
+`unmix.args`, each a named list of arguments, for example
+`spectra.args = list( cosine.threshold = 0.85 )`.
+
+A cell file without an AF profile stops the run before any heavy work,
+naming the file. With only one AF profile, every cell file uses it and
+`af.assignment` is not needed. Bead samples are unmixed without AF.
+
+## Step by step
+
+The same pipeline, one step at a time. You get the same result; the
+difference is that you can look at each step before the next, and swap
+in your own.
+
+### Fluorophore spectra
 
 The automated workflow replaces the three-step legacy pipeline
 (`define.flow.control` → `clean.controls` → `get.fluorophore.spectra`)
@@ -305,7 +435,7 @@ the thresholds for this are relaxed for ID7000 files. This should be
 fine, since the new automated pipeline tends to be at least as accurate
 as the legacy approach.
 
-## Details: `get.spectra.automated()` Parameter Reference
+#### `get.spectra.automated()` parameter reference
 
 | Parameter | Default | What it does |
 |----|----|----|
@@ -342,15 +472,15 @@ as the legacy approach.
   If you’re benchmarking the automated pipeline itself, use the
   `_original_` file so legacy fallbacks don’t skew your comparison.
 
-## Unmixing
+### Basic unmixing
 
-AutoSpectral provides options for unmixing. Let’s start with the most
-basic, which is replicating the OLS unmixing as in SpectroFlo (this is
-Aurora data). By default, the automated spectral extraction pipeline
-does not provide an autofluorescence signature, so this will be
-comparable to performing unmixing without autofluorescence extraction.
-Autofluorescence is best handled via the per-cell approach detailed
-below.
+Before the full AutoSpectral unmixing, a quick look at plain unmixing is
+useful for comparison. Let’s start with the most basic, which is
+replicating the OLS unmixing as in SpectroFlo (this is Aurora data). By
+default, the automated spectral extraction pipeline does not provide an
+autofluorescence signature, so this will be comparable to performing
+unmixing without autofluorescence extraction. Autofluorescence is best
+handled via the per-cell approach detailed below.
 
 We need a minimal `flow.control` object for feeding in the dye and
 marker names during unmixing. In the automated workflow, this is created
@@ -403,7 +533,7 @@ unmix.folder(
 )
 ```
 
-By default, the unmixed files are generated in `Autospectral_unmixed`,
+By default, the unmixed files are generated in `AutoSpectral_unmixed`,
 but you can change that by passing a path to `output.dir`.
 
 If we want to use weighted least-squares, we call like this:
@@ -419,298 +549,216 @@ article](https://drcytometer.github.io/AutoSpectral/articles/18_Weighted_Least_S
 
 Okay, that’s basic unmixing. And, I think you should see a bit of
 improvement using AutoSpectral even with the same unmixing algorithms
-due to the improvements in single-colour control handling. We do.
+due to the improvements in single-colour control handling. We do. Older
+weighted options, and the per-cell pipelines of AutoSpectral 1.x, are
+described in [Legacy
+pipelines](https://drcytometer.github.io/AutoSpectral/articles/Legacy_Pipelines.html).
 
-## Per-cell unmixing
+### Preparing the model
 
-### Per-cell Autofluorescence Extraction
-
-For per-cell autofluorescence extraction and per-cell fluorophore
-optimization, AutoSpectral needs more information. We will extract
-autofluorescence signatures from the three tissues involved here, and
-look at how to use those in the unmixing. We’ll also get information
-about the fluorophore emission variability and use that to try to
-improve the unmixing.
-
-When we go to use this information in the unmixing, we select
-`method = AutoSpectral`.
-
-Per-cell autofluorescence extraction is substantially faster with
-`AutoSpectralRcpp` installed (see the Installation section above). Once
-installed, it takes over automatically — no further action is needed.
-
-To use per-cell autofluorescence extraction only, no fluorophore
-optimization, do this:
+The noise-model unmixing needs more than the spectra: an AF profile for
+each unstained sample, the spillover spread, the noise model, and
+optionally the variant terms and AF shape bends.
+[`prepare.unmixing()`](https://drcytometer.github.io/AutoSpectral/reference/prepare.unmixing.md)
+builds all of them, in the order they depend on each other, and keeps
+them in one object, the **model**, saved after every step as
+`autospectral_model.rds` in its output folder.
 
 ``` r
 
-spleen.unstained <- "./Raw/Set1/Unstained/D1 Spleen_Set1.fcs"
-spleen.af <- get.af.spectra(
-  unstained.sample = spleen.unstained,
-  asp = asp,
-  spectra = spectra,
-  refine = TRUE # optional; when TRUE, more AF spectra will be generated, focusing on problem cells. This takes longer, though.
+model <- prepare.unmixing(
+  control.dir       = control.dir,
+  control.def.file  = control.file,
+  asp               = asp,
+  spectra           = spectra,
+  unstained.samples = unstained.samples,
+  output.dir        = "AutoSpectral_model"
 )
-unmix.fcs(
-  fcs.file = spleen.fcs.file,
-  spectra = spectra,
-  asp = asp,
-  flow.control = flow.control,
-  method = "AutoSpectral", # use AutoSpectral unmixing
-  af.spectra = spleen.af, # use these AF signatures as the options
-  file.suffix = "per-cell AF extraction"
-)
+model
 ```
 
-Using `refine=TRUE` will take longer, both during the
-[`get.af.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/get.af.spectra.md)
-call and during subsequent unmixing calls. The benefit of this is
-primarily in messier samples, particularly those from tissues. If you
-are just using PBMCs or nice lymphoid samples like spleen, you probably
-won’t see much benefit from this.
+    AutoSpectral model (2.0.0), 7 fluorophores x 64 detectors, Aurora
+      af.profiles     ok (4: A1 Unstained (Cells)_Set1, Spleen, Lung, Liver)
+      spread          ok
+      noise.model     ok
+      af.priors       absent
+      af.bend         ok
+      variant.terms   ok
+      settled.spread  ok
+      corrections     absent
+      samples         absent
 
-We get the distribution of autofluorescence spectra as a spectral trace
-and as a heatmap in `figure_autofluorescence`. The AF spectra are saved
-as a CSV file in `table_spectra`.
+The AF priors and the per-sample table are filled in when samples are
+unmixed (below).
+
+Like
+[`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md),
+it records what each step was built from. Called again with the same
+output folder, it reuses every step whose inputs are unchanged, so a new
+unstained sample adds its AF profile and re-runs only the steps that use
+AF profiles.
+
+The steps, and the function behind each if you want to run or replace
+one yourself:
+
+| Step | Function | See |
+|----|----|----|
+| AF profile of each unstained sample | [`get.af.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/get.af.spectra.md) | [Per-Cell Autofluorescence](https://drcytometer.github.io/AutoSpectral/articles/10_Single_Cell_AutoFluorescence.md) |
+| Spillover spread and positivity thresholds | [`get.spillover.spread()`](https://drcytometer.github.io/AutoSpectral/reference/get.spillover.spread.md) | [Noise Modelling](https://drcytometer.github.io/AutoSpectral/articles/18_Weighted_Least_Squares.md) |
+| Noise model | [`estimate.noise.model()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.noise.model.md) | [Noise Modelling](https://drcytometer.github.io/AutoSpectral/articles/18_Weighted_Least_Squares.md) |
+| Spectral variant terms | [`set.model.variant.terms()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.variant.terms.md) | [Spectral Variation](https://drcytometer.github.io/AutoSpectral/articles/11_Per_Cell_Optimization.md) |
+| Settled spread | [`set.model.settled.spread()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.settled.spread.md) | [Noise Modelling](https://drcytometer.github.io/AutoSpectral/articles/18_Weighted_Least_Squares.md) |
+| AF shape bends | [`set.model.af.bend()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.af.bend.md) | [Per-Cell Autofluorescence](https://drcytometer.github.io/AutoSpectral/articles/10_Single_Cell_AutoFluorescence.md) |
+
+A part built with different spectra is refused, naming the step to run
+again, so a model cannot silently mix pieces from two sets of spectra.
+[`check.autospectral.model()`](https://drcytometer.github.io/AutoSpectral/reference/check.autospectral.model.md)
+reports what the model holds and whether each part is current.
+
+Each AF profile is plotted in `figure_autofluorescence` as a spectral
+trace and heatmap, and saved in `table_spectra`. Here is the spleen:
 
 ![Autofluorescence profiles in the
 spleen](figures/Automated_workflow/af_spectra.jpg)
 
 Autofluorescence profiles in the spleen
 
-We can also look at the distribution of autofluorescence like this,
-where the black line represents a median signature (what you might use
-with an automated single AF parameter), and the red traces represents
-the variation:
+The black line is the median AF spectrum (what you might use as a single
+AF parameter); the red band is the variation around it:
 
 ![Autofluorescence variation in the
 spleen](figures/Automated_workflow/af_density.jpg)
 
 Autofluorescence variation in the spleen
 
-We also get images showing us the impact of the AF extraction on the
-unstained sample we have supplied.
+### Unmixing with the model
 
-This is without any AF extraction, looking at what AutoSpectral has
-determined are the two most-affected fluorophore channels:
-
-![Spleen: No AF
-Extraction](figures/Automated_workflow/Spleen_No_AF_Extraction.jpg)
-
-Spleen: No AF Extraction
-
-What you get on the same unstained sample with per-cell AF extraction,
-without refinement (refine=FALSE):
-
-![Spleen: Per-Cell AF
-Extraction](figures/Automated_workflow/Spleen_PerCell_AF_Extraction_First_Pass.jpg)
-
-Spleen: Per-Cell AF Extraction
-
-What you get on the same unstained sample with per-cell AF extraction,
-*with* refinement (refine=TRUE):
-
-![Spleen: Per-Cell AF Extraction
-Refined](figures/Automated_workflow/Spleen_PerCell_AF_Extraction_Second_Pass.jpg)
-
-Spleen: Per-Cell AF Extraction Refined
-
-If you want to do this with samples containing different
-autofluorescence profiles, such as we have here, we extract the AF
-spectral variation from each type of unstained sample. We then provide
-the corresponding `af.spectra` to each unmixing call. The unmixing call
-can be to a single FCS file, or it can be, as above, to a folder. So, if
-you have a whole set of stained lung samples, you’d pull your AF spectra
-from the unstained lung sample, and then call `unmix.folder` on the
-folder containing your lung (and only lung) samples. Repeat for each
-type of autofluorescence sample. Read more about how the per-cell
-autofluorescence extraction works in the
-[GitHub](https://drcytometer.github.io/AutoSpectral/articles/10_Single_Cell_AutoFluorescence.html)
-or
-[Colibri](https://www.colibri-cytometry.com/post/autospectral-single-cell-autofluorescence)
-article.
-
-In this case, we have three types of samples: spleen, liver and lung
-tissues. If you are working with human PBMCs, usually a single
-(optionally pooled) unstained PBMC sample is fine. If, however, you have
-samples from very sick donors, you might consider collecting unstained
-sample from each donor and matching the autofluorescence more closely.
-This is easier to set up in the [Honeychrome
-app](https://honeychrome.cytkit.com), where you can quickly assign and
-inspect the results in a visual interface.
+[`unmix.folder()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.folder.md)
+unmixes every file in a folder with the model. `af.assignment` says
+which AF profile each file uses, as in
+[`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md):
 
 ``` r
 
-lung.unstained <- "./Raw/Set1/Unstained/D2 Lung_Set1.fcs"
-lung.af <- get.af.spectra(lung.unstained, asp, spectra) # use refine=TRUE for a modest improvement, default is FALSE
-lung.fcs.file <- "./Raw/Set1/Stained/D5 Lung_Set1.fcs"
-unmix.fcs(
-  lung.fcs.file,
-  spectra,
-  asp,
-  flow.control,
-  method = "AutoSpectral",
-  af.spectra = lung.af,
-  file.suffix = "per-cell AF extraction"
+model <- unmix.folder(
+  fcs.dir       = "./Raw/Set1/Stained",
+  asp           = asp,
+  model         = model,
+  af.assignment = af.assignment,
+  output.dir    = "AutoSpectral_unmixed"
 )
-
-liver.unstained <- "./Raw/Set1/Unstained/D3 Liver_Set1.fcs"
-liver.af <- get.af.spectra(liver.unstained, asp, spectra) # use refine=TRUE for a modest improvement, default is FALSE
-liver.fcs.file <- "./Raw/Set1/Stained/D6 Liver_Set1.fcs"
-unmix.fcs(
-  liver.fcs.file,
-  spectra,
-  asp,
-  flow.control,
-  method = "AutoSpectral",
-  af.spectra = liver.af,
-  file.suffix = "per-cell AF extraction"
-)
+saveRDS( model, "AutoSpectral_model/autospectral_model.rds" )
 ```
 
-You can easily set this up as a for loop or an lapply loop matching
-elements by names from a list.
+[`unmix.folder()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.folder.md)
+returns the model with the folder’s files entered in its per-sample
+table (`samples 3 files`) and each file’s AF prior fitted
+(`af.priors ok (3 files)`) (see [Per-Cell
+Autofluorescence](https://drcytometer.github.io/AutoSpectral/articles/10_Single_Cell_AutoFluorescence.md)).
+Saving it means the next call on the same files reuses the priors.
 
-For more detail on the per-cell AF extraction, see the [dedicated
-article](https://drcytometer.github.io/AutoSpectral/articles/10_Single_Cell_AutoFluorescence.html)
-on this subject.
+`pipeline = "noise"` is the default, so it need not be given. With the
+model, `spectra` and `flow.control` are not needed either: the model
+carries the spectra and the fluorophore and marker names. The variant
+terms are not used unless you pass `use.variants = TRUE` (see [Spectral
+Variation](https://drcytometer.github.io/AutoSpectral/articles/11_Per_Cell_Optimization.md)).
 
-### Per-cell Fluorophore Optimization
-
-To do per-cell fluorophore optimization, we will first measure the
-variation in the spectrum for each fluorophore. For the unmixing, we’ll
-supply the `af.spectra` and the `spectra.variants`, calling
-`AutoSpectral` unmixing. Read more about how the per-cell fluorophore
-optimization works in the
-[GitHub](https://drcytometer.github.io/AutoSpectral/articles/11_Per_Cell_Optimization.html)
-or
-[Colibri](https://www.colibri-cytometry.com/post/autospectral-per-cell-fluorophore-optimization)
-article.
-
-As of version 1.6.0, we no longer provide autofluorescence information
-via `af.spectra` when calling
-[`get.spectral.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectral.variants.md).
-This is handled automatically by the function internals to avoid
-creating any confusion and to make it easier for you, the user.
-
-``` r
-
-variants <- get.spectral.variants(
-  control.dir = control.dir,
-  control.def.file = control.file,
-  asp = asp,
-  spectra = spectra,
-  parallel = FALSE # use parallel if TRUE
-)
-```
-
-The output of this is saved as an RDS file in folder
-`figure_spectral_variants`. You can load it back in using the
-[`readRDS()`](https://rdrr.io/r/base/readRDS.html) function in base R.
-
-There are plots of the spectral variation for each fluorophore. For
-something like the CD11b-BUV805 in this data, we have some changes in
-the autofluorescence because there are multiple cell types expressing
-CD11b, but we have at least as much variation in the long wavelength
-spillover on the violet and red laser, as should be expected from a
-tandem dye.
-
-![Variation in BUV805](figures/Automated_workflow/BUV805_variants.jpg)
-
-Variation in BUV805
-
-For PE-Cy7, we get a modest difference in the excitation between the
-blue and yellow-green lasers, which would cause spread if we had a
-fluorophore in that range on the blue laser, such as RB780. We don’t in
-this case.
-
-Variability in the YG1-A detector is likely tandem breakdown (variable
-free PE signal).
-
-![Variation in PE-Cy7](figures/Automated_workflow/PECy7_variants.jpg)
-
-Variation in PE-Cy7
-
-We can now pass this to the unmixing call. For quicker results, you may
-set the `speed` to `fast`, which checks fewer pre-screened variants per
-cell.
+A single file:
 
 ``` r
 
 unmix.fcs(
-  lung.fcs.file,
-  spectra,
-  asp,
-  flow.control,
-  method = "AutoSpectral", # use AutoSpectral unmixing
-  af.spectra = lung.af, # use this set of AF (matched to sample source)
-  spectra.variants = variants, # by providing variants, we instruct the unmixing to perform per-cell fluorophore optimization
-  file.suffix = "per-cell AF and fluorophore optimization",
-  speed = "slow", # slow will be a bit better
-  parallel = TRUE
+  fcs.file   = "./Raw/Set1/Stained/D5 Lung_Set1.fcs",
+  asp        = asp,
+  model      = model,
+  af.profile = "Lung"
 )
 ```
 
-Please note that if you are comparing the output FCS files from
-AutoSpectral to others you may have from the cytometer and you are doing
-this in FlowJo, FlowJo V10 is still terrible at handling scales. You
-must set the transformations on the axes to be the same for all
-coefficients in order to do a fair comparison. Otherwise you’ll see
-whatever you’ve already done to tune your display (e.g., biexponential
-width basis) for your existing files versus some random default
-selection by FlowJo for AutoSpectral’s files. Nothing to do with me.
+The unmixed files are named `<sample> AutoSpectral.fcs`. Besides the
+fluorophores, they carry `AF` (each cell’s AF amount) and `AF Index`
+(which spectrum of its profile it was given), and record in their
+keywords how they were unmixed.
 
-For more detail on the per-cell fluorophore optimization, see the
-[dedicated
-article](https://drcytometer.github.io/AutoSpectral/articles/11_Per_Cell_Optimization.html)
-on this subject.
+A call without a model, as in AutoSpectral 1.x scripts, falls back to
+the 1.x `joint` pipeline with a warning:
+
+    No `model` given, so the noise pipeline cannot run; using pipeline = "joint". Give `model` (see ?autospectral.model), or pipeline = "joint" to keep this behaviour.
+
+Pass `pipeline = "joint"` to keep the 1.x unmixing without the warning.
 
 ## Plotting
 
-You can do a comparison using the plotting functions in AutoSpectral,
-but a dedicated flow cytometry analysis program with a graphical
-interface will be better. More on plotting on the dedicated article on
-[GitHub](https://drcytometer.github.io/AutoSpectral/articles/13_Plotting.html)
-or
-[Colibri](https://www.colibri-cytometry.com/post/autospectral-plotting).
+You can compare results with the plotting functions in AutoSpectral, but
+a dedicated flow cytometry analysis program with a graphical interface
+will be better. The app’s Review page also has a biaxial plot. More on
+plotting in the
+[Plotting](https://drcytometer.github.io/AutoSpectral/articles/13_Plotting.md)
+article.
 
 ``` r
 
-autospectral.unmixed.lung <- "AutoSpectral_unmixed/D5 Lung_Set1 AutoSpectral per-cell AF and fluorophore optimization.fcs"
-spectroflo.unmixed.lung <- "./Unmixed/Set1/Stained/D5 Lung_Set1.fcs"
+ols.lung <- readFCS( "AutoSpectral_unmixed/D5 Lung_Set1 OLS.fcs" )
+as.lung  <- readFCS( "AutoSpectral_run/unmixed/Stained/D5 Lung_Set1 AutoSpectral.fcs" )
+sf.lung  <- readFCS( "./Unmixed/Set1/Stained/D5 Lung_Set1.fcs" )
 
-# using native AutoSpectral reader here (see `flowstate`)
-asp.lung <- AutoSpectral::readFCS(autospectral.unmixed.lung)
-sf.lung <- AutoSpectral::readFCS(spectroflo.unmixed.lung)
-
-create.biplot(sf.lung, "BUV395-A", "BV421-A", asp, title = "SpectroFlo")
-create.biplot(asp.lung, "BUV395-A", "BV421-A", asp, title = "AutoSpectral")
+create.biplot( ols.lung, "BUV395-A", "BV421-A", asp, title = "OLS, no AF extraction" )
+create.biplot( sf.lung,  "BUV395-A", "BV421-A", asp, title = "SpectroFlo" )
+create.biplot( as.lung,  "BUV395-A", "BV421-A", asp, title = "AutoSpectral" )
 ```
 
-Let’s have a look at the unmixed data.
+![OLS, no AF
+extraction](figures/Automated_workflow/Lung_OLS_no_AF_v2.jpg)
+
+OLS, no AF extraction
 
 ![SpectroFlo Unmixed](figures/Automated_workflow/SpectroFlo.jpg)
 
 SpectroFlo Unmixed
 
-![AutoSpectral Unmixed](figures/Automated_workflow/AutoSpectral.jpg)
+![AutoSpectral
+Unmixed](figures/Automated_workflow/Lung_AutoSpectral_v2.jpg)
 
 AutoSpectral Unmixed
 
-Here we have CD45-BUV395 and CD4-BV421. There really shouldn’t be much
-of anything low for CD4 in the mouse. This is ungated data, so we’re
-seeing everything, without any clean-up.
+Here we have CD45-BUV395 and CD4-BV421 in the lung. There really
+shouldn’t be much of anything low for CD4 in the mouse. This is ungated
+data, so we’re seeing everything, without any clean-up. Without AF
+extraction, the lung’s AF puts a long diagonal smear through both
+channels; with per-cell AF it is gone, and the CD4 T cells stand clear
+of the negatives.
 
-The original unmixing only uses a single autofluorescence parameter. As
-mentioned at the beginning of this post, you can use multiple
-autofluorescence to achieve better results in SpectroFlo with this small
-panel as it has been designed to accommodate that. There is no one
-solution for that approach, though.
+The original unmixing only uses a single autofluorescence parameter. You
+can use multiple autofluorescence parameters to achieve better results
+in SpectroFlo with this small panel, as it has been designed to
+accommodate that. There is no one solution for that approach, though,
+and it gets harder as panels get bigger.
 
 Also, the plots shown here have hard cut-offs on the x and y axes,
-determined by arguments to create.biplot(). That can be modified, of
-course, but as stated, you’re better off doing that in dedicated flow
-analysis software.
+determined by arguments to
+[`create.biplot()`](https://drcytometer.github.io/AutoSpectral/reference/create.biplot.md).
+That can be modified, of course, but as stated, you’re better off doing
+that in dedicated flow analysis software.
+
+If you are comparing files in FlowJo, set the same transformation on the
+axes for every file you compare: FlowJo V10 otherwise picks a different
+scale for each.
+
+## What next
+
+- [Per-Cell
+  Autofluorescence](https://drcytometer.github.io/AutoSpectral/articles/10_Single_Cell_AutoFluorescence.md),
+  [Spectral
+  Variation](https://drcytometer.github.io/AutoSpectral/articles/11_Per_Cell_Optimization.md)
+  and [Noise
+  Modelling](https://drcytometer.github.io/AutoSpectral/articles/18_Weighted_Least_Squares.md)
+  explain what each step does.
+- [Re-running
+  AutoSpectral](https://drcytometer.github.io/AutoSpectral/articles/12_Reload_AutoSpectral.md):
+  picking up a saved model or run later.
+- [Speed It
+  Up](https://drcytometer.github.io/AutoSpectral/articles/14_Speed_It_Up.md):
+  getting the most out of AutoSpectralRcpp.
 
 ### References
 

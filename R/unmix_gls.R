@@ -3,6 +3,8 @@
 #' @title Build Variant Covariance Basis
 #'
 #' @description
+#' Deprecated in AutoSpectral 2.0.0: use the noise-aware per-cell AF and M2pg unmixing of `unmix.fcs( pipeline = "noise" )` instead.
+#'
 #' Converts the per-fluorophore variant deltas from `get.spectral.variants()`
 #' into a low-rank covariance basis for `unmix.gls()`. Each fluorophore's
 #' contribution to the detector-space covariance is
@@ -171,10 +173,10 @@ build.variant.basis <- function(
       }
 
       if ( verbose )
-        message( sprintf(
+        message( "\033[33m", sprintf(
           "%d fluorophore(s) had insufficient variants for their own basis; ",
           length( missing.fl ) ), "assigned a pooled fallback: ",
-          paste( missing.fl, collapse = ", " ) )
+          paste( missing.fl, collapse = ", " ), "\033[0m" )
     }
   }
 
@@ -182,10 +184,10 @@ build.variant.basis <- function(
 
   if ( verbose && length( out ) > 0L ) {
     ranks <- vapply( out, function( x ) length( x$lambda ), integer( 1 ) )
-    message( sprintf(
+    message( "\033[32m", sprintf(
       "Variant basis: %d fluorophore(s), rank %d-%d (median %.0f), total k = %d",
       length( ranks ), min( ranks ), max( ranks ), stats::median( ranks ),
-      sum( ranks ) ) )
+      sum( ranks ) ), "\033[0m" )
   }
 
   out
@@ -377,6 +379,9 @@ unmix.gls <- function(
     verbose           = TRUE
 ) {
 
+  lifecycle::deprecate_warn( "2.0.0", "unmix.gls()", "unmix.fcs()",
+                             details = "Use pipeline = \"noise\" (the default) with a model from prepare.unmixing()." )
+
   method    <- match.arg( method )
   raw.data  <- as.matrix( raw.data )
   det.names <- colnames( spectra )
@@ -499,9 +504,9 @@ unmix.gls <- function(
       spectra.variants$spillover.spread, fl.names, verbose = FALSE )
 
     if ( verbose )
-      message( sprintf(
+      message( "\033[32m", sprintf(
         "Variant commitment enabled for %d fluorophore(s)",
-        length( variant.library ) ) )
+        length( variant.library ) ), "\033[0m" )
   }
 
   # index of the AF covariance basis aligned to rows of af.spectra
@@ -513,8 +518,8 @@ unmix.gls <- function(
   }
 
   if ( verbose )
-    message( sprintf( "GLS unmixing %d events, %d iterations (%s)",
-                      cell.n, n.iter, method ) )
+    message( "\033[32m", sprintf( "GLS unmixing %d events, %d iterations (%s)",
+                      cell.n, n.iter, method ), "\033[0m" )
 
   # ---------------------------------------------------------------------------
   # Per-cell refinement
@@ -698,7 +703,7 @@ unmix.gls <- function(
     }
 
     if ( verbose && cell.n >= 20000L && i %% 10000L == 0L )
-      message( sprintf( "  %d / %d", i, cell.n ) )
+      message( "\033[32m", sprintf( "  %d / %d", i, cell.n ), "\033[0m" )
   }
 
   if ( return.variance || return.fit.stats ) {

@@ -1,99 +1,121 @@
 # 12 Re-running AutoSpectral
 
-## Reloading AutoSpectral to quickly return to your unmixing
+## Coming back to a run
 
-In this article, we’ll cover some shortcuts to allow you to return to
-AutoSpectral once you’ve already run an experiment. You may wish to
-return to an experiment to unmix it again. If you want to create new
-spectra, perhaps trying a new cleaning method or changing the gating,
-start as you would normally. If however, all you want to do is re-unmix
-or change the parameter names on the created FCS files, you don’t need
-to go through the whole process of loading the single-stained control
-files, gating, cleaning and extracting the spectra. In this article,
-we’re going to look at the short, quick workflow to allow you to return
-to a previous AutoSpectral run and go straight to unmixing. Note that
-this workflow can be adapted to use spectral matrices obtained using
-other methods, such as FlowJo or SpectroFlo, if you prefer. Some details
-on that at the end.
+AutoSpectral 2.0 keeps everything a run needs in its run folder: the
+model (`autospectral_model.rds`, with the spectra, AF profiles, noise
+model and the rest), the stage table and the list of unmixed files.
+Coming back to an experiment means pointing AutoSpectral at that folder
+again.
 
-We’re going to start, as always, by loading AutoSpectral and setting the
-parameters for our cytometer. We also need the folder containing the
-single-stained controls and the control file spreadsheet. You should
-already have all of this.
+### In the app
+
+Start the app from the same folder you started it from before:
 
 ``` r
 
-library(AutoSpectral)
+library( AutoSpectral )
+setwd( "~/Documents/My experiment" )
+launch.autospectral.app()
 ```
 
-    ## AutoSpectralRcpp detected: using Rcpp-accelerated readFCS and writeFCS.
+The app restores where you left it: the cytometer, the control file and
+its folder, the sample folders and the sample table, the additional
+unstained samples and the last run folder (they are kept in
+`autospectral_app_state.rds` in that folder; “Start afresh” forgets
+them). If a run was still going when you closed the app, the Run page
+picks it up and follows it.
+
+From there:
+
+- **To look at a finished run**, open the Review page, or choose any
+  earlier run under “Recent runs”.
+- **To unmix more samples with the same controls**, add their folder on
+  the Samples page, give them their AF profiles, and press Start on the
+  same run folder. Every preparation stage is reused, and only the new
+  files are unmixed.
+- **To change something**, edit the control file or the sample table, or
+  change a setting on the Run page, and press Start on the same run
+  folder. Only what depends on the change is run again: a corrected
+  control file re-runs the spectra and every step after them; a
+  different AF profile for one sample re-unmixes that sample only.
+- **To start a separate run** with the same set-up, for example to
+  compare settings, use “Set up a new run instead”: it gets its own
+  folder and leaves the old one as it was.
+
+### In R
+
+Every run folder holds `run_autospectral.R`, the run as a single call.
+Running it again, or the same
+[`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)
+call from your own script, carries on in the same way: finished stages
+whose inputs are unchanged are reused, and finished files are not
+unmixed again.
 
 ``` r
 
-asp <- get.autospectral.param(cytometer = "id7000")
+source( "AutoSpectral_run_20261209_120847/run_autospectral.R" )
+read.run.status( "AutoSpectral_run_20261209_120847" )$stages
 ```
 
-    ## Warning: The ID7000 does not expose per-channel detector voltage or gain
-    ## settings ($PnV/$PnG) in its FCS files. AutoSpectral cannot verify voltage/gain
-    ## consistency between single-stained controls and experiment samples for this
-    ## cytometer. Please ensure controls and samples are run with matched instrument
-    ## settings. Samples run using One-Max or All-Max may exhibit inaccurate unmixing.
-
-    ## Cytometer set to ID7000
+To unmix new files with a finished model, without the rest of the run,
+read the model and pass it to
+[`unmix.folder()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.folder.md):
 
 ``` r
 
-control.dir <- "path_to_my_single_stained_controls"
-control.def.file <- "fcs_control_file.csv"
+asp <- get.autospectral.param( cytometer = "aurora" )
+model <- readRDS( "AutoSpectral_run_20261209_120847/autospectral_model.rds" )
+
+model <- unmix.folder(
+  fcs.dir       = "./More samples",
+  asp           = asp,
+  model         = model,
+  af.assignment = "D2 Lung_Set1"
+)
+saveRDS( model, "AutoSpectral_run_20261209_120847/autospectral_model.rds" )
 ```
 
-Then, we create a shell of the `flow.control` list, mostly to provide us
-with the channels we’ll use for spectral unmixing.
+`af.assignment` names the AF profile of the new files (one name for all
+of them, or a vector named by file). `names( model$af.profiles )` lists
+the profiles in the model. Saving the model again keeps the new files’
+AF priors for next time.
+
+The model refuses parts that do not belong together: if you change the
+spectra, `check.autospectral.model( model )` lists the parts that are
+out of date and the step that rebuilds each.
+
+### The 1.x way: spectra only
+
+With the 1.x methods (`OLS`, `WLS` and the `joint` and `legacy`
+pipelines), a run needed only the spectra and a `flow.control` list for
+the channel and fluorophore names. That still works:
 
 ``` r
 
-flow.control <- reload.flow.control(control.dir, control.def.file, asp)
+flow.control <- reload.flow.control( control.dir, control.def.file, asp )
+spectral.matrix <- read.spectra( "Automated_autospectral_spectra.csv" )
+unmix.folder( "./Raw samples", spectral.matrix, asp, flow.control, method = "WLS" )
 ```
 
-We also need to load in our spectra. If we’ve run AutoSpectral already,
-these will be in `./table_spectra` and will, by default, be called
-something like “Automated_autospectral_spectra.csv”. Run
-`list.files("table_spectra/")` to see what you’ve got. We need to read
-this into R. For this, there’s a very simple helper function that reads
-the named CSV file and sets the structure back as it was when written.
-If your file isn’t in that folder, use the `spectra.dir` argument to
-define the location.
-
-``` r
-
-spectra.file <- "Initial_autospectral_spectra.csv"
-spectral.matrix <- read.spectra(spectra.file)
-```
-
-There’s an option in `read.spectra` to remove the autofluorescence `AF`
-parameter while reading in. For this, set `remove.af` to `TRUE`. Note
-that you can change which fluorophore(s) are excluded by naming them to
-the `af.param` argument.
-
-Now, we have all the information we need to unmix our files. We just
-need to point AutoSpectral to the folder containing the FCS files we
-want to unmix and tell it how we want to perform the unmixing. Here,
-we’re using weighted least squares by calling `WLS`.
-
-``` r
-
-sample.dir <- "./Raw samples"
-unmix.folder( sample.dir, spectral.matrix, asp, flow.control, method = "WLS" )
-```
-
-The unmixed FCS files go to the “AutoSpectral_unmixed” folder in your
-current working directory, or, if you prefer, to the folder of your
-choice if you specify this to unmix.folder as an argument to
-`output.dir`.
+[`read.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/read.spectra.md)
+reads a spectra CSV from `./table_spectra` by default;
+`remove.af = TRUE` drops an `AF` row. See the [Legacy
+pipelines](https://drcytometer.github.io/AutoSpectral/articles/Legacy_Pipelines.html)
+page for the 1.x unmixing options.
 
 ------------------------------------------------------------------------
 
 ## Loading non-AutoSpectral spectral matrices
+
+Spectra from other software can be used with the noise pipeline too:
+read them into a matrix as below and pass it as `spectra` to
+[`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)
+or
+[`prepare.unmixing()`](https://drcytometer.github.io/AutoSpectral/reference/prepare.unmixing.md),
+and AutoSpectral builds the rest of the model around it from your
+controls. The sections below show how to get such a matrix out of
+FlowJo, SpectroFlo and BD Chorus.
 
 ### FlowJo Spectra
 
@@ -206,7 +228,8 @@ they will be L-infinity (peak) normalized.
 For BD instruments, the spectra are stored correctly in the `SPILL`
 keyword in the unmixed flow files. So, these should be in any FCS file
 from the A8 or S8 that is not a single-stained control and where you
-have run the unmixing in Chorus.
+have run the unmixing in Chorus. The file here is from OMIP-102 (Konecny
+et al., 2024).
 
 ``` r
 
@@ -219,3 +242,11 @@ A plea to instrument manufacturers: Please, please start doing what BD
 is doing. Including the fluorophore spectra used for the unmixing
 calculation in the FCS file provides really important information for QC
 and reproducibility.
+
+### References
+
+- Konecny AJ, Mage PL, Tyznik AJ, Prlic M, Mair F (2024). OMIP-102:
+  50-color phenotyping of the human immune system with in-depth
+  assessment of T cells and dendritic cells. *Cytometry A*
+  105(6):430-436.
+  [doi:10.1002/cyto.a.24841](https://doi.org/10.1002/cyto.a.24841)

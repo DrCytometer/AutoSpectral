@@ -42,7 +42,7 @@ calculate.weights <- function(
   if ( save & !dir.exists( output.dir ) ) dir.create( output.dir )
 
   # import FCS
-  if ( verbose ) message( paste( "Reading FCS file:", fcs.file ) )
+  if ( verbose ) message( "\033[32m", paste( "Reading FCS file:", fcs.file ), "\033[0m" )
   spectral.exprs <- readFCS( fcs.file, columns = spectral.channels )
 
   weights <- pmax( abs( colMeans( spectral.exprs ) ), noise.floor )
@@ -51,7 +51,7 @@ calculate.weights <- function(
   names( weights ) <- spectral.channels
 
   if ( save ) {
-    if ( verbose ) message( paste( "Weights saved to:", output.dir ) )
+    if ( verbose ) message( "\033[32mWeights saved to: ", output.dir, "\033[0m" )
     utils::write.csv( weights, file = file.path( output.dir, filename ) )
   }
 

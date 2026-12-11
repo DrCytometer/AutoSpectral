@@ -141,7 +141,7 @@ unmix.autospectral.joint <- function(
     if ( all( spectra.cols %in% raw.data.cols ) &&
          length( spectra.cols ) == length( raw.data.cols ) ) {
       raw.data <- raw.data[ , spectra.cols ]
-      message( "Columns reordered to match spectra." )
+      message( "\033[32m", "Columns reordered to match spectra.", "\033[0m" )
     } else {
       stop(
         "Column names in spectra and raw.data do not match perfectly;
@@ -363,13 +363,13 @@ unmix.autospectral.joint <- function(
 
   if ( verbose ) {
     if ( af.only )
-      message( "Running joint AutoSpectral pipeline (pure R): AF extraction only." )
+      message( "\033[32m", "Running joint AutoSpectral pipeline (pure R): AF extraction only.", "\033[0m" )
     else
-      message( paste0(
+      message( "\033[32m", paste0(
         "Running joint AutoSpectral pipeline (pure R): AF extraction + ",
         "variant optimisation for: ",
         paste( active.names, collapse = ", " ), "."
-      ) )
+      ), "\033[0m" )
   }
 
   # -------------------------------------------------------------------------

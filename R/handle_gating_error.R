@@ -37,7 +37,7 @@ handle.gating.error <- function(
 
   # Print identifying information
   message("\n\033[31mError during gating for gate ID: ", gate.id, "\033[0m")
-  message("Samples involved: ", paste(files.to.gate, collapse = ", "))
+  message("\033[32m", "Samples involved: ", paste(files.to.gate, collapse = ", "), "\033[0m")
 
   # Identify marker names
   gate.marker <- colnames(scatter.coords)[1:2]

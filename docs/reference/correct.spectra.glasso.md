@@ -1,5 +1,9 @@
 # Correct Spectra by Graphical Lasso
 
+Deprecated in AutoSpectral 2.0.0: use
+[`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md)
+(Spectral Correction) instead.
+
 Estimates the residual spillover matrix and re-measures fluorophore
 signatures from a fully stained sample, the same task
 [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md)

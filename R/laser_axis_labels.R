@@ -36,6 +36,7 @@ utils::globalVariables( c( "label.x", "label.text" ) )
     "Opteon"          = "Opteon",
     "Mosaic"          = "Mosaic",
     "Xenith"          = "Xenith",
+    "Bigfoot"         = "Bigfoot",
     "Symphony"        = "A5SE",
     "CytoStellar"     = "CytoStellar",
     NULL
@@ -85,7 +86,7 @@ utils::globalVariables( c( "label.x", "label.text" ) )
 
   db.path <- system.file( "extdata", "cytometer_database.csv", package = "AutoSpectral" )
   if ( db.path == "" ) {
-    if ( verbose ) message( "cytometer_database.csv not found; detector labels will be black." )
+    if ( verbose ) message( "\033[33m", "cytometer_database.csv not found; detector labels will be black.", "\033[0m" )
     return( NULL )
   }
   database <- utils::read.csv( db.path, stringsAsFactors = FALSE, check.names = FALSE )
@@ -100,10 +101,10 @@ utils::globalVariables( c( "label.x", "label.text" ) )
     lasers <- .lasers.from.column( detectors, asp.col, database )
     if ( anyNA( lasers ) ) {
       if ( verbose && !all( is.na( lasers ) ) )
-        message( "Detector labels will be black: ", sum( is.na( lasers ) ), " of ",
+        message( "\033[32m", "Detector labels will be black: ", sum( is.na( lasers ) ), " of ",
                  length( lasers ), " detector(s) are not ", asp.col, " detectors (",
                  paste( utils::head( detectors[ is.na( lasers ) ], 5 ), collapse = ", " ),
-                 if ( sum( is.na( lasers ) ) > 5 ) ", ..." else "", ")." )
+                 if ( sum( is.na( lasers ) ) > 5 ) ", ..." else "", ").", "\033[0m" )
       return( NULL )
     }
     return( stats::setNames( lasers, detectors ) )
@@ -120,17 +121,17 @@ utils::globalVariables( c( "label.x", "label.text" ) )
 
   if ( length( full ) == 0 ) {
     if ( verbose && any.match )
-      message( "Detector labels will be black: the detectors do not all match any ",
-               "cytometer in cytometer_database.csv." )
+      message( "\033[32m", "Detector labels will be black: the detectors do not all match any ",
+               "cytometer in cytometer_database.csv.", "\033[0m" )
     return( NULL )
   }
 
   agree <- all( vapply( full, identical, logical( 1 ), full[[ 1 ]] ) )
   if ( !agree ) {
     if ( verbose )
-      message( "Detector labels will be black: the detectors match several cytometers (",
+      message( "\033[32m", "Detector labels will be black: the detectors match several cytometers (",
                paste( names( full ), collapse = ", " ), ") with different laser ",
-               "assignments. Supply `asp` to resolve." )
+               "assignments. Supply `asp` to resolve.", "\033[0m" )
     return( NULL )
   }
 

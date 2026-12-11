@@ -11,7 +11,8 @@ create.control.file(
   fill.gate.name = TRUE,
   filename = "fcs_control_file",
   legacy = FALSE,
-  output.dir = getwd()
+  output.dir = getwd(),
+  write = TRUE
 )
 }
 \arguments{
@@ -42,21 +43,32 @@ extraction pipeline using \code{get.spectra.automated()}. To use the version 1
 
 \item{output.dir}{location where the CSV file will be written. Default is the
 current working directory.}
+
+\item{write}{Logical, default \code{TRUE}: write the csv file. With \code{FALSE} the
+table is only returned, for example to edit it in the AutoSpectral app
+(\code{launch.autospectral.app()}) before saving.}
 }
 \value{
-No returns. Outputs a csv file called fcs_control_file.csv
+Invisibly, the control table as a data frame (empty cells as \code{""}).
+With \code{write = TRUE} it is also written to a csv file called
+fcs_control_file.csv (or the next free numbered name) in \code{output.dir}.
 }
 \description{
 A helper function to draft a description of your single stained control
 files such that AutoSpectral can understand and process them correctly.
 Given a set of single stained control fcs files, \code{create.control.file} will
 produce a csv file listing the matching peak detector channels for your
-fluorophores (if known). If your files contain bead or cell tags in the filename,
-it will assign your controls as cells or beads, and will automatically fill in
-the matching \code{universal.negative} filename when exactly one unstained/negative
-control shares that control.type. \code{universal.negative} is left blank when
-\code{control.type} could not be determined or when more than one unstained/negative
-control of that type exists (in which case you will need to set it manually).
+fluorophores (if known). Controls are assigned as cells or beads from the
+file name (one holding "bead" and not "cells" is beads, "cells" and not
+"bead" is cells) or, when the name says neither, from forward and side
+scatter: beads form a far tighter population on log scatter than cells.
+Unstained controls are those with "unstained" in their path or "Unst" as a
+word of their tube name; they become \code{AF} (cells) or \code{Negative} (beads).
+The matching \code{universal.negative} filename is filled in when exactly one
+unstained/negative control shares that control.type. \code{universal.negative} is
+left blank when \code{control.type} could not be determined or when more than one
+unstained/negative control of that type exists (in which case you will need to
+set it manually).
 It will also assign the \code{large.gate} column based on the matched marker's
 entry in \code{marker_database.csv}. Bead controls are never assigned
 \code{large.gate = TRUE}, even if the matched marker is flagged as large.gate

@@ -54,10 +54,10 @@ get.spectral.variants(
   sim.threshold = 0.985,
   sim.threshold.floor = 0.9,
   af.collinear.threshold = 0.95,
-  noise.floor.tail.fraction = 0.2,
   spread.min.events = 50L,
   spread.hotspot.fallback = TRUE,
   spread.hotspot.min.pairs = 20,
+  spread.estimator = c("binned.mad", "huber.squared"),
   huber.k = 1.345,
   huber.max.iter = 100L,
   variant.fill.color = "red",
@@ -68,7 +68,6 @@ get.spectral.variants(
   unstained.sample = NULL,
   stained.sample = NULL,
   optimize.necessity.threshold = 0.01,
-  diagnostics = FALSE,
   ...
 )
 ```
@@ -153,12 +152,6 @@ get.spectral.variants(
   projection step (and the low-rank fit feeding the Residual Model) is
   skipped.
 
-- noise.floor.tail.fraction:
-
-  Numeric in (0, 1), default `0.20`. Fraction of each detector's raw
-  values (lowest end) used to estimate the per-control noise floor.
-  Passed to `get.fluor.variants`.
-
 - spread.min.events:
 
   Integer, default `50`. Minimum number of events behind a source
@@ -187,6 +180,12 @@ get.spectral.variants(
   Integer, default `20`. Minimum number of trusted (source, target)
   entries required to calibrate the hotspot-matrix fallback. Below this,
   weak controls are left blank as before and a message explains why.
+
+- spread.estimator:
+
+  Character, `"binned.mad"` (default) or `"huber.squared"`, how
+  [`get.fluor.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.fluor.variants.md)
+  fits the Residual Model spread line; see there.
 
 - huber.k:
 
@@ -240,15 +239,11 @@ get.spectral.variants(
   Numeric in `[0, 1]`, default `0.01`. Passed to
   [`calculate.optimize.necessity()`](https://drcytometer.github.io/AutoSpectral/reference/calculate.optimize.necessity.md).
 
-- diagnostics:
-
-  Logical, default `FALSE`. When `TRUE`, prints additional messages on
-  model characteristics to the console.
-
 - ...:
 
   Ignored. Catches and warns on previously used deprecated arguments:
-  `af.spectra`, `refine`, `problem.quantile`, `pos.quantile`.
+  `af.spectra`, `refine`, `problem.quantile`, `pos.quantile`,
+  `noise.floor.tail.fraction`, `diagnostics`.
 
 ## Value
 
@@ -277,25 +272,20 @@ A named list with elements:
 
   Named list of Euclidean norms of the deltas.
 
-- `noise.floor`:
-
-  Named numeric vector, per-detector electronic noise floor in signal
-  units (SD), pooled by minimum across controls.
-
 - `spillover.spread`:
 
   Matrix (source fluorophore x target channel), the Residual Model
-  Spillover Spreading Matrix: the Huber-robust slope of each target's
-  squared residual-projection against the source's own recovered
-  abundance – added unmixed variance per unit of the source's on-channel
-  abundance. Diagonal entries are `NA`. Rows below `spread.min.events`
-  are left `NA` across the row unless filled by the hotspot-matrix
-  fallback. Carries `"n.events"` and `"source"` attributes (named
-  integer/character vectors, one per source fluorophore): event count
-  behind the regression, and whether the row came from the regression
-  (`"residual"`) or the hotspot-matrix fallback (`"hotspot"`). `NULL` if
-  no control supplied enough positive events. Saved as a heatmap when
-  `figures = TRUE`.
+  Spillover Spreading Matrix: the slope of each target's
+  residual-projection variance against the source's own recovered
+  abundance (`spread.estimator`) – added unmixed variance per unit of
+  the source's on-channel abundance. Diagonal entries are `NA`. Rows
+  below `spread.min.events` are left `NA` across the row unless filled
+  by the hotspot-matrix fallback. Carries `"n.events"` and `"source"`
+  attributes (named integer/character vectors, one per source
+  fluorophore): event count behind the regression, and whether the row
+  came from the regression (`"residual"`) or the hotspot-matrix fallback
+  (`"hotspot"`). `NULL` if no control supplied enough positive events.
+  Saved as a heatmap when `figures = TRUE`.
 
 - `spillover.spread.intercept`:
 

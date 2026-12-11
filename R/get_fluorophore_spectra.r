@@ -32,6 +32,11 @@
 #' normally be the same files `flow.control` was built from.
 #' @param refine.args Named list of further arguments passed to
 #' `refine.fluorophore.spectra()` when `refine = TRUE`.
+#' @param check.condition Logical, default `TRUE`. Whether to warn when the
+#' condition number of the spectra exceeds the number of fluorophores (or 10,
+#' for panels of fewer than 10 fluorophores). `get.spectra.automated()` sets
+#' it to `FALSE` when it re-extracts a subset of its controls, since the
+#' subset's condition number says nothing about the panel.
 #'
 #' @return A matrix with the fluorophore spectra. When `refine = TRUE`, also
 #' carries `attr(., "refine.log")` and `attr(., "refine.crosstalk")` with the
@@ -49,7 +54,8 @@ get.fluorophore.spectra <- function(
     refine = FALSE,
     control.dir = NULL,
     control.def.file = NULL,
-    refine.args = list()
+    refine.args = list(),
+    check.condition = TRUE
 ) {
 
   if ( refine && ( is.null( control.dir ) || is.null( control.def.file ) ) )
@@ -400,25 +406,27 @@ get.fluorophore.spectra <- function(
       "\033[0m"
     )
 
-    message( paste( strwrap( warning.message, width = 80 ), collapse = "\n" ) )
+    message( "\033[33m", paste( strwrap( warning.message, width = 80 ), collapse = "\n" ), "\033[0m" )
   }
 
   # condition number QC on mixing matrix
-  condition.number <- calculate.condition.number( marker.spectra )
-
-  if ( condition.number > nrow( marker.spectra ) ) {
-    warning(
-      sprintf(
-        paste(
-          "Mixing matrix (spectra) condition number (%.2f) exceeds the number of",
-          "fluorophores (%d). This indicates a poorly conditioned spectral",
-          "panel and may result in inaccurate unmixing. Check for high",
-          "similarity/collinearity between fluorophore spectra."
+  if ( check.condition ) {
+    condition.number <- calculate.condition.number( marker.spectra )
+    condition.limit <- max( nrow( marker.spectra ), .CONDITION.NUMBER.WARNING.MIN )
+    if ( condition.number > condition.limit ) {
+      warning(
+        sprintf(
+          paste(
+            "Mixing matrix (spectra) condition number (%.2f) exceeds %d (the number",
+            "of fluorophores, or %d for smaller panels). This indicates a poorly",
+            "conditioned spectral panel and may result in inaccurate unmixing. Check",
+            "for high similarity/collinearity between fluorophore spectra."
+          ),
+          condition.number, condition.limit, .CONDITION.NUMBER.WARNING.MIN
         ),
-        condition.number, nrow( marker.spectra )
-      ),
-      call. = FALSE
-    )
+        call. = FALSE
+      )
+    }
   }
 
   # library reference QC

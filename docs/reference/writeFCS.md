@@ -42,4 +42,4 @@ data*.
 
 ## See also
 
-[`write.FCS`](https://rdrr.io/pkg/flowCore/man/write.FCS.html)
+[`flowCore::write.FCS()`](https://rdrr.io/pkg/flowCore/man/write.FCS.html)

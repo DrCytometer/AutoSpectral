@@ -25,8 +25,9 @@ part, which is slow and not always so scientific.
 
 Plus, you can extract each cell’s individual autofluorescent background
 in a manner specific to that cell, producing better unmixing with less
-spread. Per-cell fluorescence spectral optimization can reduce unmixing
-errors in some cases.
+spread. Each detector is weighted by how noisy it actually is for that
+cell, measured from your own controls, and the cell-to-cell variation of
+each fluorophore’s spectrum can be allowed for in the unmixing.
 
 The central ideas are as follows:
 
@@ -46,8 +47,8 @@ The central ideas are as follows:
   deal with it. Spectral collinearity between fluorophores amplifies the
   resulting errors (Novo, 2022; Kmet & Novo, 2025; Mage et al., 2026).
 - By formalizing the unmixing workflow, we make it reproducible and
-  available to users of any experience level (although this is currently
-  limited by the R interface).
+  available to users of any experience level, from a point-and-click app
+  or from R scripts.
 
 At the moment, the following cytometers are supported:
 
@@ -123,41 +124,50 @@ What AutoSpectral cannot do:
 
 ### Latest Stable Release
 
-**Version 1.8.7**
+**Version 2.0.0**
 
-Version 1.6+ provides a new automated approach to extracting spectral
-profiles. Most of the development here has been by Nathan Laniewksi.
-This is fast, highly reproducible, clean and avoids all the issues with
-gating. Try it out with
-[`get.spectra.automated()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectra.automated.md).
+Version 2.0 changes how AutoSpectral unmixes, and how you run it:
 
-Version 1.6+ also provides a new unmixing pipeline for per-cell
-fluorophore optimization to eliminate discontinuities that appeared in
-some data sets. To use this approach, call
-[`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md)
-or
-[`unmix.folder()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.folder.md)
-with `pipeline = "joint"`. Otherwise the unmixing will default to the
-original approach.
+- **The noise pipeline** is the new default unmixing. Each detector
+  counts according to how noisy it is for that cell, from a noise model
+  measured on your own controls ([Noise
+  Modelling](https://drcytometer.github.io/AutoSpectral/articles/18_Weighted_Least_Squares.html));
+  each cell gets its own AF spectrum, chosen so that real staining is
+  not mistaken for AF and scaled with the cell’s noise in mind, and
+  high-AF cells may bend their AF a little ([Per-Cell
+  Autofluorescence](https://drcytometer.github.io/AutoSpectral/articles/10_Single_Cell_AutoFluorescence.html));
+  and the cell-to-cell variation of each dye’s spectrum can be allowed
+  for ([Spectral
+  Variation](https://drcytometer.github.io/AutoSpectral/articles/11_Per_Cell_Optimization.html)).
+- **The AutoSpectral app**,
+  [`launch.autospectral.app()`](https://drcytometer.github.io/AutoSpectral/reference/launch.autospectral.app.md),
+  sets up the control file and the samples, runs the whole pipeline in
+  the background and shows the results ([The AutoSpectral
+  App](https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.html)).
+- **[`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)**
+  does the whole pipeline from the control file to the unmixed files in
+  one call, and carries on where it stopped if it is interrupted
+  ([Scripted
+  Workflow](https://drcytometer.github.io/AutoSpectral/articles/01_Automated_Spectral_Workflow.html)).
 
-This has been tested on Windows 11 and on macOS Sequoia 15.2 (Apple
-Silicon).
+Scripts written for 1.x still run: an unmixing call without a model
+falls back to the 1.x `joint` pipeline with a warning. See the
+[NEWS](https://drcytometer.github.io/AutoSpectral/news/index.html) for
+everything that changed.
 
-Version 1.0+ is intended to greatly speed up the process of unmixing.
-This is done by pre-screening the variation in autofluorescence and
-fluorophores for each cell, identifying likely “best” candidates rather
-than using a brute force approach. If you are using
-[AutoSpectralRcpp](https://github.com/DrCytometer/AutoSpectralRcpp), you
-will need to update that for compatibility.
+The automated extraction of spectra from the controls,
+[`get.spectra.automated()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectra.automated.md),
+came in version 1.6, with most of the development by Nathan Laniewski.
+
+This has been tested on Windows 11 and on macOS (Apple Silicon).
 
 To install the latest, hopefully stable version, install using `pak` or
 `remotes`. As of version 1.7.0, AutoSpectral relies primarily on
 self-organizing maps (SOM; Kohonen, 1995) via an in-house port of the
 batched parallel SOM from `EmbedSOM` ([PubMed
 32518625](https://pubmed.ncbi.nlm.nih.gov/32518625/)) via
-`AutoSpectralRcpp`. If you do not install `AutoSpectralRcpp`, you will
-need to install `FlowSOM` (Van Gassen et al., 2015) via Bioconductor or
-using `pak`.
+`AutoSpectralRcpp`. Without `AutoSpectralRcpp`, the same batch SOM runs
+in base R, giving the same result more slowly.
 
 ``` r
 
@@ -167,27 +177,29 @@ pak::pak("DrCytometer/AutoSpectral")
 
 # recommended
 pak::pak("DrCytometer/AutoSpectralRcpp")
-
-# required if you don't install AutoSpectralRcpp
-pak:pak("FlowSOM")
 ```
 
 Installation should take less than 5 minutes.
 
-As of version 0.8.7, there is a Shiny helper tool to assist you in
-setting up your AutoSpectral control files. This is an interactive html
-app that opens in RStudio. Hopefully this makes things easier. It is
-new, so again, imperfect. To try it, visit
-[AutoSpectralHelper](https://github.com/DrCytometer/AutoSpectralHelper).
-If you update AutoSpectral, I recommend downloading a new version of the
-app to ensure compatibility.
+The AutoSpectral app (formerly the separate AutoSpectralHelper) now
+ships with the package. It needs a few suggested packages:
+
+``` r
+
+install.packages(c("shiny", "DT", "shinyFiles", "shinyjs", "callr"))
+AutoSpectral::launch.autospectral.app()
+```
+
+See [The AutoSpectral
+App](https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.html)
+for a walk-through.
 
 To install a specific release, e.g., a previous one, use the version
 number:
 
 ``` r
 
-pak::pak("DrCytometer/AutoSpectral@v1.5.6")
+pak::pak("DrCytometer/AutoSpectral@v1.9.1")
 ```
 
 ### Dev branch
@@ -196,10 +208,9 @@ New features and patches will be implemented first in `dev` branch. So,
 at any given point, this may not be working well and is not advised for
 general use.
 
-AutoSpectral is open source. If you are interested in contributing,
-please visit
-[Development](https://drcytometer.github.io/AutoSpectral/articles/16_Development.html)
-for suggestions of where help is needed most.
+AutoSpectral is open source. If you are interested in contributing, get
+in touch via
+[Discussions](https://github.com/DrCytometer/AutoSpectral/discussions).
 
 ## Bug fixes and known issues
 
@@ -235,15 +246,16 @@ articles](https://drcytometer.github.io/AutoSpectral/) if you’re
 struggling to understand how to do something. There’s a lot of info
 there.
 
-In particular, see the [Full
-Workflow](https://drcytometer.github.io/AutoSpectral/articles/01_Full_AutoSpectral_Workflow.html).
+In particular, see [The AutoSpectral
+App](https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.html)
+and the [Scripted
+Workflow](https://drcytometer.github.io/AutoSpectral/articles/01_Automated_Spectral_Workflow.html).
 
 Resolved issues, bug patches and improvements will be announced via the
 NEWS, in
 [Discussions](https://github.com/DrCytometer/AutoSpectral/discussions/24),
-and also tracked in the [Updates and
-Issues](https://drcytometer.github.io/AutoSpectral/articles/15_Updates_And_Issues.html)
-article.
+and in the
+[NEWS](https://drcytometer.github.io/AutoSpectral/news/index.html).
 
 ### Known shortcomings
 
@@ -252,7 +264,6 @@ article.
   different PMT/APD voltage settings than what were used for the
   controls.
 - Data from the A5SE may be more problematic–I’m looking into this.
-- This would be better with a graphical interface.
 - This is my first R package.
 - R is not exactly a fast or modern programming language.
 - The documentation is probably not amazingly clear. You can help with
@@ -324,9 +335,9 @@ for details on how to improve AutoSpectral’s performance on your system.
 
 ## Updates and news
 
-See the article [Updates and
-Issues](https://drcytometer.github.io/AutoSpectral/articles/15_Updates_And_Issues.html)
-for more on this, or read the NEWS with the latest release.
+See the
+[NEWS](https://drcytometer.github.io/AutoSpectral/news/index.html) for
+every release.
 
 ## Citation
 
@@ -334,10 +345,10 @@ If you use AutoSpectral, please cite the manuscript:
 
 Burton OT, Laniewski N, Rogers SS, Lopez Munoz-de-Leon A, Khan S,
 Arunthavalingam J, Smith E, Bücken L, De Vuyst L, Humblet-Baron S,
-Cerveira J, Scheible K, Dooley J, Liston A (2025). AutoSpectral improves
+Cerveira J, Scheible K, Dooley J, Liston A. AutoSpectral improves
 spectral flow cytometry accuracy through optimised spectral unmixing and
-autofluorescence-matching at the cellular level. *bioRxiv* [doi:
-10.1101/2025.10.27.684855](https://doi.org/10.1101/2025.10.27.684855)
+autofluorescence-matching at the cellular level. Manuscript; citation
+details will be updated on publication.
 
 The automated gating and robust linear modelling used to extract spectra
 from single-stained controls were developed in AutoSpill (Roca et al.,
@@ -402,11 +413,3 @@ from single-stained controls were developed in AutoSpill (Roca et al.,
   Analyzer to identify and unmix multiple highly autofluorescent murine
   lung populations. *Front Bioeng Biotechnol* 10:827987.
   [doi:10.3389/fbioe.2022.827987](https://doi.org/10.3389/fbioe.2022.827987)
-- Nguyen R, Perfetto S, Mahnke YD, Chattopadhyay P, Roederer M (2013).
-  Quantifying spillover spreading for comparing instrument performance
-  and aiding in multicolor panel design. *Cytometry A* 83\*3(:306-15).
-  [doi: 10.1002/cyto.a.22251](https://doi.org/10.1002/cyto.a.22251)
-- Cai X, Garcia-Garcia S, Kuhnen L, Gianniou M, Garcia Vallejo JJ
-  (2026). Unmixing Spread Estimation Based on Residual Model in Spectral
-  Flow Cytometry. *bioRxiv* (pre-print). [doi:
-  10.64898/2026.01.27.701929](https://doi.org/10.64898/2026.01.27.701929)

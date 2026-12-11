@@ -27,7 +27,8 @@ compare.unmix(
   biplot.width = 5,
   biplot.height = 5,
   title = paste(ref.label, "vs", test.label, fluorophore),
-  plot.dir = "./figure_compare_unmix"
+  plot.dir = "./figure_compare_unmix",
+  markers = NULL
 )
 }
 \arguments{
@@ -104,6 +105,11 @@ the JPEG filename stem. Default is constructed from \code{ref.label},
 
 \item{plot.dir}{Character string. Directory for saving the output JPEG.
 Created automatically if absent. Default \code{"./figure_compare_unmix"}.}
+
+\item{markers}{Optional named character vector, the marker of each
+fluorophore (names), such as a model's \code{markers}. When given, each
+axis is labelled with its marker and channel, as
+"CD4 BV421-A". Default \code{NULL}.}
 }
 \value{
 A data frame with one row per fluorophore in the reference spectra

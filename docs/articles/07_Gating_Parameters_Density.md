@@ -38,9 +38,9 @@ example for today because they have a very wide working range for the
 scatter detectors, which, while great for dealing with a huge array of
 sample types, makes the automated gating more challenging due to the
 large search space. You can try this out by downloading some files from
-the [OMIP-102 dataset](https://data.mendeley.com/datasets/j6yvfgdrcp/2),
-or better, try it out on your own data (be sure to set the correct
-cytometer when calling get.autospectral.param()).
+the [OMIP-102 dataset](https://data.mendeley.com/datasets/j6yvfgdrcp/2)
+(Konecny et al., 2024), or better, try it out on your own data (be sure
+to set the correct cytometer when calling get.autospectral.param()).
 
 Since this is all about gating and understanding how it works, we don’t
 need a full set of single-stained controls, so I’m just going to include
@@ -465,3 +465,11 @@ again, you’re better off modulating your gates using the functions
 [`define.gate.landmarks()`](https://drcytometer.github.io/AutoSpectral/reference/define.gate.landmarks.md)
 and
 [`tune.gate()`](https://drcytometer.github.io/AutoSpectral/reference/tune.gate.md).
+
+## References
+
+- Konecny AJ, Mage PL, Tyznik AJ, Prlic M, Mair F (2024). OMIP-102:
+  50-color phenotyping of the human immune system with in-depth
+  assessment of T cells and dendritic cells. *Cytometry A*
+  105(6):430-436.
+  [doi:10.1002/cyto.a.24841](https://doi.org/10.1002/cyto.a.24841)

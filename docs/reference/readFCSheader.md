@@ -38,4 +38,4 @@ data*.
 
 ## See also
 
-[`read.FCSheader`](https://rdrr.io/pkg/flowCore/man/read.FCSheader.html)
+[`flowCore::read.FCSheader()`](https://rdrr.io/pkg/flowCore/man/read.FCSheader.html)

@@ -26,7 +26,8 @@ create.biplot(
   title = NULL,
   output.dir = NULL,
   width = 5,
-  height = 5
+  height = 5,
+  markers = NULL
 )
 ```
 
@@ -152,6 +153,13 @@ create.biplot(
 - height:
 
   Numeric, height of the saved plot. Default is `5`.
+
+- markers:
+
+  Optional named character vector, the marker of each fluorophore
+  (names), such as a model's `markers`. When given, an axis without its
+  own label is labelled with its marker and channel, as "CD4 BV421-A".
+  Default `NULL`.
 
 ## Value
 

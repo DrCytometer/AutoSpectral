@@ -106,7 +106,7 @@ unmix.autospectral <- function(
          length( spectra.cols ) == length( raw.data.cols ) ) {
       # reorder raw.data to match the order of spectra
       raw.data <- raw.data[, spectra.cols]
-      message( "Columns reordered to match spectra." )
+      message( "\033[32m", "Columns reordered to match spectra.", "\033[0m" )
     } else {
       stop( "Column names in spectra and raw.data do not match perfectly;
             cannot reorder by name alone.",
@@ -134,12 +134,12 @@ unmix.autospectral <- function(
   # tell the user what's been selected
   if ( verbose ) {
     if ( !af.only )
-      message( "Per-cell autofluorescence extraction and fluorophore optimization will be performed." )
+      message( "\033[32m", "Per-cell autofluorescence extraction and fluorophore optimization will be performed.", "\033[0m" )
     else
-      message( "Only per-cell autofluorescence extraction will be performed." )
+      message( "\033[32m", "Only per-cell autofluorescence extraction will be performed.", "\033[0m" )
   }
 
-  if ( verbose ) message( "Assigning optimal AF spectrum to each cell" )
+  if ( verbose ) message( "\033[32m", "Assigning optimal AF spectrum to each cell", "\033[0m" )
 
   # score the AF spectra per cell to determine the initial best "AF Index"
   if ( use.dist0 ) {
@@ -158,7 +158,7 @@ unmix.autospectral <- function(
     )
   }
 
-  if ( verbose ) message( "Unmixing autofluorescence" )
+  if ( verbose ) message( "\033[32m", "Unmixing autofluorescence", "\033[0m" )
 
   # create empty matrix for collection of unmixed data
   unmixed <- matrix(
@@ -227,10 +227,10 @@ unmix.autospectral <- function(
   # if delta.list and delta.norms are not provided by AutoSpectral (<v1.0.0), calculate
   if ( is.null( delta.list ) ) {
     message(
-      paste(
+      "\033[32m", paste(
         "For best results, re-calculate `spectra.variants` using AutoSpectral",
         "version 1.0.0 or greater. See `?get.spectra.variants`."
-      )
+      ), "\033[0m"
     )
     # calculate deltas for each fluorophore's variants
     delta.list <- lapply( optimize.fluors, function( fl ) {
@@ -302,7 +302,7 @@ unmix.autospectral <- function(
   # pre-calculate indices rather than using names
   fluorophores <- which( rownames( combined.spectra ) %in% fluorophores )
 
-  if ( verbose ) message( "Optimizing fluorophore unmixing cell-by-cell" )
+  if ( verbose ) message( "\033[32m", "Optimizing fluorophore unmixing cell-by-cell", "\033[0m" )
 
   # call per-cell unmixing function
   unmixed[ , fluorophores ] <- optimize.unmix(

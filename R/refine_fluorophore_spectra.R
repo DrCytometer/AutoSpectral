@@ -433,10 +433,10 @@ refine.fluorophore.spectra <- function(
     max.deg <- if ( length( accepted.deg ) > 0 ) max( accepted.deg ) else NA_real_
 
     if ( verbose )
-      message( sprintf(
+      message( "\033[32m", sprintf(
         "Refine iteration %d: %d/%d rows accepted, max angle change %s",
         iter, length( accepted.deg ), length( refine.rows ),
-        if ( is.na( max.deg ) ) "NA" else sprintf( "%.2f deg", max.deg ) ) )
+        if ( is.na( max.deg ) ) "NA" else sprintf( "%.2f deg", max.deg ) ), "\033[0m" )
 
     if ( !is.na( max.deg ) && max.deg < convergence.threshold ) break
   }

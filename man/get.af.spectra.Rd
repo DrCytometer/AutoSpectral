@@ -42,7 +42,8 @@ get.af.spectra(
   heatmap.color.palette = "viridis",
   spectral.trace.color.palette = NULL,
   af.fill.color = "red",
-  af.line.color = "black"
+  af.line.color = "black",
+  envelope = TRUE
 )
 }
 \arguments{
@@ -259,6 +260,16 @@ autofluorescence variation in the variant plot. Default is \code{"red"}.}
 
 \item{af.line.color}{Color for the median autofluorescence line in the
 variant plot. Default is \code{"black"}.}
+
+\item{envelope}{Logical, default \code{TRUE}. Whether to attach the negative
+envelope used by the \code{"noise"} pipeline's per-cell AF choice
+(\code{unmix.per.cell.af()}). In plain terms: how wide each fluorophore's
+negative is on these unstained cells once the mean AF is taken out, as
+a function of how much AF a cell has, so a channel that is only off
+zero because of AF and noise is not taken for staining. It is measured
+on a seeded 5,000-event subsample of the unstained events (after the
+contaminant filter), stored with it so it can be measured again under
+other spectra. Ignored by the \code{joint} and \code{legacy} pipelines.}
 }
 \value{
 A matrix of autofluorescence spectra (spectra in rows, detectors in
@@ -272,6 +283,12 @@ makes the AF index roughly continuous, so it can be used directly for
 plotting and summary statistics. The ranking is a one-dimensional
 projection: two spectra that are equally far from the mean, but in
 different directions, receive adjacent ranks.
+
+With \code{envelope = TRUE} the matrix carries an \code{"af.envelope"} attribute
+(the variance coefficients \code{null.var}, the spectra they were measured
+with, the unstained subsample and the file name) and a \code{"built.from"}
+record. With \code{save = TRUE} an \code{.rds} file beside the CSV keeps both;
+the CSV holds the spectra only.
 }
 \description{
 Extracts autofluorescence spectra from an unstained sample. Intended for use

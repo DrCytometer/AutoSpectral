@@ -1,8 +1,15 @@
 # 01 Full Legacy Workflow Example
 
-This is the legacy workflow using gating and requiring more user input.
-For the newer, less complicated workflow, see [Automated
-Workflow](https://drcytometer.github.io/AutoSpectral/articles/01_Automated_Spectral_Workflow.html)
+This is the AutoSpectral 1.x workflow, using manual gating and requiring
+more user input. It is kept so that older scripts remain documented. For
+AutoSpectral 2.0, see [The AutoSpectral
+App](https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.html)
+or the [Scripted
+Workflow](https://drcytometer.github.io/AutoSpectral/articles/01_Automated_Spectral_Workflow.html).
+The per-cell unmixing below uses the 1.x `joint` pipeline
+(`pipeline = "joint"`), described on the [Legacy
+Pipelines](https://drcytometer.github.io/AutoSpectral/articles/Legacy_Pipelines.html)
+page.
 
 ## Installation
 
@@ -10,14 +17,9 @@ If you need to install AutoSpectral, run this bit first:
 
 ``` r
 
-# Install Bioconductor packages
-if (!requireNamespace("BiocManager", quietly = TRUE))
-  install.packages("BiocManager")
-BiocManager::install(c("flowWorkspace", "FlowSOM"))
-
-# You'll need devtools or remotes to install from GitHub.
-install.packages("remotes")
-remotes::install_github("DrCytometer/AutoSpectral")
+# You'll need pak to install from GitHub.
+install.packages("pak")
+pak::pak("DrCytometer/AutoSpectral")
 ```
 
 ## Get the data
@@ -739,7 +741,7 @@ Rtools.
 
 ``` r
 
-devtools::install_github("DrCytometer/AutoSpectralRcpp")
+pak::pak("DrCytometer/AutoSpectralRcpp")
 ```
 
 Once `AutoSpectralRcpp` is installed, it takes over when the unmixing
@@ -766,6 +768,7 @@ unmix.fcs(
   asp = asp,
   flow.control = flow.control,
   method = "AutoSpectral", # use AutoSpectral unmixing
+  pipeline = "joint", # the 1.x pipeline; see the Legacy Pipelines page
   af.spectra = spleen.af, # use these AF signatures as the options
   file.suffix = "per-cell AF extraction"
 )
@@ -858,6 +861,7 @@ unmix.fcs(
   asp,
   flow.control,
   method = "AutoSpectral",
+  pipeline = "joint", # the 1.x pipeline; see the Legacy Pipelines page
   af.spectra = lung.af,
   file.suffix = "per-cell AF extraction"
 )
@@ -871,6 +875,7 @@ unmix.fcs(
   asp,
   flow.control,
   method = "AutoSpectral",
+  pipeline = "joint", # the 1.x pipeline; see the Legacy Pipelines page
   af.spectra = liver.af,
   file.suffix = "per-cell AF extraction"
 )
@@ -951,6 +956,7 @@ unmix.fcs(
   asp,
   flow.control,
   method = "AutoSpectral", # use AutoSpectral unmixing
+  pipeline = "joint", # the 1.x pipeline; see the Legacy Pipelines page
   af.spectra = lung.af, # use this set of AF (matched to sample source)
   spectra.variants = variants, # by providing variants, we instruct the unmixing to perform per-cell fluorophore optimization
   file.suffix = "per-cell AF and fluorophore optimization",

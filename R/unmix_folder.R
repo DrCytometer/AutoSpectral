@@ -7,14 +7,28 @@
 #' provided spectra and method, and saves the unmixed FCS files to an output
 #' directory of the user's choice.
 #'
+#' With `pipeline = "noise"` (see `unmix.fcs()`), the folder's files are
+#' first entered in the model's sample table: files the table already lists
+#' keep their row, others get `define.sample.table()`'s defaults, and
+#' `af.assignment` sets AF profiles. If a cell file is still left with AF
+#' profile `"auto"` (several profiles in the model and none named), the
+#' call stops before any file is unmixed, naming the files: the profile is
+#' not chosen automatically. The AF priors of the cell files with AF are
+#' then fitted (or reused when current, see `set.model.af.priors()`), and
+#' every file is unmixed with the model. The model, with its updated sample
+#' table and priors, is returned so it can be saved for the next run.
+#'
 #' @importFrom lifecycle deprecate_warn
 #'
 #' @param fcs.dir Directory (file path) containing FCS files to be unmixed.
 #' @param spectra A matrix containing the spectral data. Fluorophores in rows,
-#'   detectors in columns.
+#'   detectors in columns. Optional with `pipeline = "noise"`, which takes the
+#'   model's spectra; when given, it must be the model's.
 #' @param asp The AutoSpectral parameter list. Prepare using
 #'   `get.autospectral.param`.
-#' @param flow.control A list containing flow cytometry control parameters.
+#' @param flow.control A list containing flow cytometry control parameters,
+#'   used to check voltages and to name the markers in the written files.
+#'   Optional; default `NULL` skips both.
 #' @param method A character string specifying the unmixing method to use. The
 #'   default as of version 1.0.0 is now `AutoSpectral` to avoid confusion. To use
 #'   AutoSpectral unmixing, you must provide at least `af.spectra` to perform
@@ -84,14 +98,12 @@
 #'   Providing a numeric value to `n.variants` will override `speed`, allowing
 #'   up to `n.variants` (or the max available) variants to be tested. The default
 #'   is `NULL`, in which case `n.variants` will be ignored.
-#' @param chunk.size Numeric, number of events to use per chunk of unmixing. Used
-#'   to manage memory when processing large FCS files. As a rough guide, you will
-#'   need approximately 10x the size of the raw FCS file on disk as available
-#'   memory. Default is set at `2e6` events, assuming ~20GB memory available.
-#' @param pipeline Character, one of `"joint"` (default) or `"legacy"`. Passed
-#'   to `unmix.autospectral.rcpp()`. `"joint"` uses the new covariance-weighted
-#'   joint per-cell pipeline; `"legacy"` reproduces the behaviour of
-#'   AutoSpectral prior to version 1.6.0.
+#' @param chunk.size Numeric, number of events to use per chunk of unmixing,
+#'   see `unmix.fcs()`. Default `NULL`: 250,000 events for `pipeline = "noise"`,
+#'   otherwise `2e6`.
+#' @param pipeline Character, one of `"noise"` (default), `"joint"` or
+#'   `"legacy"`; see `unmix.fcs()`. `"noise"` needs `model`; without one, a
+#'   call left on the default falls back to `"joint"` with a warning.
 #' @param n.passes Integer, default `1L`. Number of joint optimisation passes
 #'   per cell. Only used when `pipeline = "joint"`. Set higher for some
 #'   improvement in unmixing with high spillover datasets.
@@ -123,18 +135,29 @@
 #'   files the per-file probe overhead adds up, and it is usually more
 #'   useful to call `estimate.unmix.time()` once against a representative
 #'   file before starting the batch than to re-probe every file in it.
+#' @param model An `autospectral.model`, required by `pipeline = "noise"`;
+#'   see `unmix.fcs()`.
+#' @param af.assignment Optional, `pipeline = "noise"` only: the AF profile of
+#'   each file, as a character vector named by file name (`NA` for no AF), or
+#'   one unnamed profile for every cell file. Overrides the model's sample
+#'   table for those files. Default `NULL`.
+#' @param prior.lambda,af.shape.bend,use.variants,noise.weights,use.corrections
+#'   `pipeline = "noise"` only; see `unmix.fcs()`.
 #' @param ... Ignored. Previously used for deprecated arguments such as
 #' `calculate.error`.
 #'
-#' @return None. Saves the unmixed FCS files to the specified output directory.
+#' @return Invisibly: with `pipeline = "noise"`, the model with the folder's
+#'   files in its sample table and their AF priors (save it with `saveRDS()`
+#'   to reuse the priors); otherwise `TRUE`. Saves the unmixed FCS files to
+#'   the specified output directory.
 #'
 #' @export
 
 unmix.folder <- function(
     fcs.dir,
-    spectra,
+    spectra = NULL,
     asp,
-    flow.control,
+    flow.control = NULL,
     method = c("AutoSpectral", "OLS", "WLS", "Poisson", "FastPoisson"),
     weighted = FALSE,
     weights = NULL,
@@ -153,8 +176,8 @@ unmix.folder <- function(
     threads = NULL,
     verbose = TRUE,
     n.variants = NULL,
-    chunk.size = 2e6,
-    pipeline  = c( "joint", "legacy" ),
+    chunk.size = NULL,
+    pipeline  = c( "noise", "joint", "legacy" ),
     n.passes  = 1L,
     n.af.passes            = 1L,
     cell.weight            = if (asp$cytometer == "ID7000") TRUE else FALSE,
@@ -165,8 +188,17 @@ unmix.folder <- function(
     refine.af.quantile     = 0.5,
     estimate.time           = FALSE,
     estimate.sample.events  = 5000,
+    model                  = NULL,
+    af.assignment          = NULL,
+    prior.lambda           = 1,
+    af.shape.bend          = TRUE,
+    use.variants           = FALSE,
+    noise.weights          = c( "auto", "noise.model", "clamped" ),
+    use.corrections        = TRUE,
     ...
 ) {
+
+  if ( .begin.model.checks() ) on.exit( .end.model.checks(), add = TRUE )
 
   # warn regarding deprecated arguments
   dots <- list( ... )
@@ -188,6 +220,13 @@ unmix.folder <- function(
         paste( names( dots ), collapse = ", " )
       )
     )
+  }
+
+  # the noise pipeline can take its spectra from the model
+  if ( is.null( spectra ) ) {
+    if ( is.null( model ) ) stop( "`spectra` must be provided.", call. = FALSE )
+    .check.model.class( model )
+    spectra <- model$spectra
   }
 
   # spectral reference matrix must contain exactly one row per fluorophore --
@@ -218,9 +257,30 @@ unmix.folder <- function(
   }
 
   method <- match.arg( method )
+  pipeline.arg <- match.arg( pipeline )
+  noise.weights <- match.arg( noise.weights )
+
+  # the noise pipeline needs a model: an explicit request without one stops,
+  # a call left on the default falls back to the joint pipeline
+  if ( method == "AutoSpectral" && pipeline.arg == "noise" && is.null( model ) ) {
+    if ( !missing( pipeline ) )
+      stop( "pipeline = \"noise\" needs `model`, an autospectral.model holding the noise model and the ",
+            "spillover spread. See ?autospectral.model.", call. = FALSE )
+    warning( "No `model` given, so the noise pipeline cannot run; using pipeline = \"joint\". ",
+             "Give `model` (see ?autospectral.model), or pipeline = \"joint\" to keep this behaviour.",
+             call. = FALSE )
+    pipeline.arg <- "joint"
+  }
+  use.noise <- method == "AutoSpectral" && pipeline.arg == "noise"
+  if ( !is.null( model ) && !use.noise ) {
+    warning( "`model` is used only by method = \"AutoSpectral\" with pipeline = \"noise\"; it is ignored.",
+             call. = FALSE )
+    model <- NULL
+  }
+  if ( use.noise ) .noise.pipeline.check( model, spectra )
 
   # include checks on inputs if AutoSpectral unmixing has been selected
-  if ( method == "AutoSpectral" ) {
+  if ( method == "AutoSpectral" && !use.noise ) {
     # check for af.spectra, stop if not
     if ( is.null( af.spectra ) ) {
       stop(
@@ -258,14 +318,14 @@ unmix.folder <- function(
       # the joint pipeline requires a newer AutoSpectralRcpp than the base
       # 1.0.0 check above; older installs only export the legacy C++ pipeline
       # and will error (or silently mis-dispatch) if asked for `pipeline = "joint"`
-      if ( match.arg( pipeline ) == "joint" &&
+      if ( pipeline.arg == "joint" &&
            utils::packageVersion( "AutoSpectralRcpp" ) < package_version( "1.1.0" ) ) {
         stop(
           "The joint AutoSpectral pipeline (`pipeline = \"joint\"`) requires ",
           "`AutoSpectralRcpp` >= 1.1.0, but version ",
           utils::packageVersion( "AutoSpectralRcpp" ), " is installed.\n",
           "Please update AutoSpectralRcpp:\n",
-          "  remotes::install_github(\"DrCytometer/AutoSpectralRcpp\")\n",
+          "  pak::pak(\"DrCytometer/AutoSpectralRcpp\")\n",
           "Alternatively, call with `pipeline = \"legacy\"` to use the currently installed version.",
           call. = FALSE
         )
@@ -296,6 +356,19 @@ unmix.folder <- function(
   if ( is.null( threads ) ) threads <- asp$worker.process.n
 
   files.to.unmix <- list.files( fcs.dir, pattern = ".fcs", full.names = TRUE )
+
+  # noise pipeline: the folder's files in the model's sample table (stops on
+  # files left "auto"), then their AF priors, fitted once for the folder
+  if ( use.noise ) {
+    model <- .noise.folder.samples( model, files.to.unmix, af.assignment )
+    s <- model$samples
+    with.af <- s$file[ basename( s$file ) %in% basename( files.to.unmix ) & !is.na( s$af.profile ) ]
+    if ( length( with.af ) ) {
+      if ( verbose ) message( "\033[32m", "Fitting the AF priors of ", length( with.af ), " file(s)", "\033[0m" )
+      model <- set.model.af.priors( model, asp, files = with.af, verbose = verbose )
+    }
+    if ( isTRUE( af.shape.bend ) ) model <- .learn.combination.bends( model, asp, verbose )
+  }
 
   # unmix.fcs() and define.keywords() need flow.control's per-sample
   # metadata (voltages, sample, antigen, channel, etc.), but not the raw
@@ -330,7 +403,7 @@ unmix.folder <- function(
     verbose = verbose,
     n.variants = n.variants,
     chunk.size = chunk.size,
-    pipeline  = match.arg( pipeline ),
+    pipeline  = pipeline.arg,
     n.passes  = n.passes,
     n.af.passes           = n.af.passes,
     cell.weight           = cell.weight,
@@ -340,7 +413,13 @@ unmix.folder <- function(
     joint.pair.resolution = joint.pair.resolution,
     refine.af.quantile    = refine.af.quantile,
     estimate.time          = estimate.time,
-    estimate.sample.events = estimate.sample.events
+    estimate.sample.events = estimate.sample.events,
+    model                  = model,
+    prior.lambda           = prior.lambda,
+    af.shape.bend          = af.shape.bend,
+    use.variants           = use.variants,
+    noise.weights          = noise.weights,
+    use.corrections        = use.corrections
   )
 
   # set up parallel processing
@@ -397,5 +476,6 @@ unmix.folder <- function(
     if ( !is.null( result$cleanup ) ) result$cleanup()
   } )
 
+  if ( use.noise ) return( invisible( model ) )
   return( invisible( TRUE ) )
 }

@@ -1,16 +1,19 @@
 # Cluster Data with a Self-Organizing Map
 
-Replaces [`FlowSOM::SOM()`](https://rdrr.io/pkg/FlowSOM/man/SOM.html) /
-[`EmbedSOM::SOM()`](https://rdrr.io/pkg/EmbedSOM/man/SOM.html) as the
-SOM clustering engine behind
+Batch self-organizing map used as the clustering engine behind
 [`get.af.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/get.af.spectra.md)
 and
 [`get.fluor.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.fluor.variants.md).
-Uses the OpenMP- accelerated batch SOM (`som_train_batch_cpp()`) from
-AutoSpectralRcpp when available, falling back to
-[`FlowSOM::SOM()`](https://rdrr.io/pkg/FlowSOM/man/SOM.html) (pure R, no
-compiled dependency) otherwise – so a plain `AutoSpectral` install with
-no `AutoSpectralRcpp` still works, just without the OpenMP speedup.
+Uses the OpenMP-accelerated trainer (`som_train_batch_cpp()`) from
+AutoSpectralRcpp when available and otherwise runs the same batch
+algorithm in base R, so a plain `AutoSpectral` install gives the same
+codebook as one with AutoSpectralRcpp, only more slowly. Both paths
+share the seeded initial codebook and radius schedule.
+
+Each epoch assigns every event to its nearest code, then moves each code
+to the mean of all events weighted by the neighbourhood kernel
+`exp(-d^2 / radius^2)` between the code and each event's nearest code,
+where `d` is their distance on the SOM grid.
 
 ## Usage
 
@@ -45,10 +48,9 @@ get.som.codes(
 
   Length-2 numeric vector, start/end neighbourhood radius. Default
   `NULL`, which derives both ends from the grid's own neighbour
-  distances (67th percentile down to a small non-zero floor). Only used
-  on the AutoSpectralRcpp path –
-  [`FlowSOM::SOM()`](https://rdrr.io/pkg/FlowSOM/man/SOM.html) manages
-  its own radius schedule internally.
+  distances (67th percentile down to a small non-zero floor). The radius
+  decreases linearly from the first value to the second over `rlen`
+  epochs.
 
 - dist:
 
@@ -63,9 +65,9 @@ get.som.codes(
 - threads:
 
   Integer, OpenMP threads for the accelerated path. Default `0` (all
-  available cores). Ignored on the
-  [`FlowSOM::SOM()`](https://rdrr.io/pkg/FlowSOM/man/SOM.html) fallback
-  path, which is single-threaded.
+  available cores). Ignored on the base R path, which uses whatever
+  threading the linked BLAS provides for the euclidean and cosine
+  distance searches.
 
 - unit.norm:
 
@@ -81,6 +83,4 @@ get.som.codes(
 ## Value
 
 A list with `codes` (matrix, SOM nodes x features), `grid`, and
-`nNodes`, matching the subset of
-[`FlowSOM::SOM()`](https://rdrr.io/pkg/FlowSOM/man/SOM.html)'s return
-value actually consumed elsewhere in AutoSpectral (`map$codes`).
+`nNodes`.

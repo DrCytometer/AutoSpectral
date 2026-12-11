@@ -90,73 +90,11 @@ spectral.reference.plot <- function(
     color.by.laser = TRUE
 ) {
 
-  # which cytometer is being used?
-  cyt <- asp$cytometer
-  # small switch to consolidate A8/S8 to same reference library
-  if ( grepl( "Discover", cyt ) ) cyt <- "Discover"
-  # ID7000 has no fixed detector voltage standard, so spectral shapes vary
-  # more than on fixed-voltage instruments; apply relaxed QC thresholds.
-  if ( isTRUE( cyt == "ID7000" ) ) {
-    qc.threshold.warn <- min( qc.threshold.warn, 0.85 )
-    qc.threshold.fail <- min( qc.threshold.fail, 0.70 )
-  }
-
-  # read in the reference spectra for this cytometer
-  database.path <- system.file( "extdata", package = "AutoSpectral" )
-  ref.file.name <- paste0( cyt, "_spectral_reference_library.csv" )
-
-  # set fluors as row names when reading in the reference spectra
-  reference.fluors <- utils::read.csv(
-    file.path( database.path, ref.file.name ),
-    row.names = 1,
-    check.names = FALSE
-  )
-
-  # filter to the detectors present (reduce from max)
+  # which cytometer is being used, its QC thresholds and library spectra
+  cyt <- .reference.library.cytometer( asp )
+  thresholds <- .spectral.qc.thresholds( asp, qc.threshold.warn, qc.threshold.fail )
   detector.names <- colnames( spectra )
-
-  # CytoStellar's reference library stores base detector names (no -A/-H
-  # suffix), since users may acquire either or both; match on the base name
-  # for that cytometer instead. Note: match() can return NA for detectors
-  # missing from the reference file, and indexing a data.frame's columns
-  # with an NA-laden vector throws "undefined columns selected" (unlike a
-  # matrix, which tolerates it) -- so the matched matrix is built manually
-  # below rather than by subsetting reference.fluors[, matched.cols].
-  ref.fluor.names <- rownames( reference.fluors )
-  ref.cols        <- colnames( reference.fluors )
-
-  # some ID7000 instruments write different laser labels into the channel names;
-  # express the library detectors in the spelling used by the acquired channels
-  if ( identical( cyt, "ID7000" ) ) {
-    ref.cols <- .align.id7000.channels( ref.cols, detector.names )
-  }
-
-  base.detector.names <- if ( identical( cyt, "CytoStellar" ) ) {
-    sub( "-[AH]$", "", detector.names )
-  } else {
-    detector.names
-  }
-
-  matched.idx <- match( base.detector.names, ref.cols )
-
-  reference.fluors <- sapply( matched.idx, function( idx ) {
-    if ( is.na( idx ) ) rep( NA_real_, length( ref.fluor.names ) )
-    else reference.fluors[[ idx ]]
-  } )
-  dimnames( reference.fluors ) <- list( ref.fluor.names, detector.names )
-
-  # re-normalize reference fluor spectra (rows with no matched detectors at
-  # all are left as all-NA -- they'll correctly show as "No Reference
-  # Available" further down, same guard style as .load.ref.library())
-  reference.fluors <- t( apply(
-    reference.fluors,
-    1,
-    function( x ) {
-      mx <- suppressWarnings( max( x, na.rm = TRUE ) )
-      if ( !is.finite( mx ) || mx <= 0 ) return( x )
-      x / mx
-    }
-  ) )
+  reference.fluors <- .reference.library.spectra( asp, detector.names )
 
   # match to fluorophores in spectra, excluding AF. `fluorophores` (sample
   # identifiers) are used for display and to index `spectra`; `ref.lookup`
@@ -169,12 +107,8 @@ spectral.reference.plot <- function(
   ref.plots <- list()
 
   # summary data frame of cosine similarity QC values
-  summary.df <- data.frame(
-    Fluorophore = fluorophores,
-    Similarity = NA,
-    Status = "No Reference Available",
-    stringsAsFactors = FALSE
-  )
+  qc <- .spectral.qc.table( spectra[ keep.row, , drop = FALSE ], reference.fluors, ref.lookup, thresholds )
+  summary.df <- qc[ , c( "Fluorophore", "Similarity", "Status" ) ]
 
   # laser-coloured detector labels (same for every fluorophore)
   laser.labels <- .laser.axis.labels(
@@ -188,30 +122,9 @@ spectral.reference.plot <- function(
 
     f <- fluorophores[ i ]
     ref.f <- ref.lookup[ i ]
-    simil.value <- NA
-    simil.color <- "black"
-    lib.spec <- rep( NA, ncol( spectra ) )
-
-    # check if we have a reference for this fluor on this cytometer
-    if ( ref.f %in% rownames( reference.fluors ) ) {
-      lib.spec <- reference.fluors[ref.f, ]
-
-      simil.value <- cosine.similarity( rbind( spectra[ f, ], lib.spec ) )[ 1, 2 ]
-
-      summary.df$Similarity[ i ] <- round( simil.value, 4 )
-
-      if ( !is.na( simil.value ) && simil.value < qc.threshold.fail ) {
-        simil.color <- fail.color
-        summary.df$Status[ i ] <- "FAIL"
-      } else if ( !is.na( simil.value ) &&
-                  simil.value < qc.threshold.warn && simil.value > qc.threshold.fail ) {
-        simil.color <- warn.color
-        summary.df$Status[ i ] <- "WARNING"
-      } else {
-        simil.color <- pass.color
-        summary.df$Status[ i ] <- "PASS"
-      }
-    }
+    simil.value <- qc$similarity[ i ]
+    simil.color <- switch( qc$Status[ i ], PASS = pass.color, WARNING = warn.color, FAIL = fail.color, "black" )
+    lib.spec <- if ( ref.f %in% rownames( reference.fluors ) ) reference.fluors[ ref.f, ] else rep( NA, ncol( spectra ) )
 
     # Optional: comparison (automated pre-legacy) spectrum for this fluorophore
     has.comparison <- !is.null( comparison.spectra ) &&
@@ -393,6 +306,95 @@ spectral.reference.plot <- function(
   for ( p in ref.plots ) print( p )
   grDevices::dev.off()
 
-  message( paste( "QC Report saved to:", pdf.path ) )
+  message( "\033[32mQC Report saved to: ", pdf.path, "\033[0m" )
 
+}
+
+
+# The cytometer whose reference library is used (the A8 and S8 share one).
+.reference.library.cytometer <- function( asp ) {
+  cyt <- asp$cytometer
+  if ( grepl( "Discover", cyt ) ) cyt <- "Discover"
+  cyt
+}
+
+# The QC thresholds (warn, fail). The ID7000 has no fixed detector voltage
+# standard, so spectral shapes vary more than on fixed-voltage instruments:
+# its thresholds are relaxed to at most 0.85 and 0.70.
+.spectral.qc.thresholds <- function( asp, warn = 0.98, fail = 0.90 ) {
+  if ( isTRUE( .reference.library.cytometer( asp ) == "ID7000" ) ) {
+    warn <- min( warn, 0.85 )
+    fail <- min( fail, 0.70 )
+  }
+  c( warn = warn, fail = fail )
+}
+
+# The library reference spectra of the cytometer on `detector.names`, each
+# scaled to a peak of 1 over those detectors (fluorophores x detectors; NA for
+# detectors the library lacks, rows with no matched detector left all NA).
+.reference.library.spectra <- function( asp, detector.names ) {
+  cyt <- .reference.library.cytometer( asp )
+  database.path <- system.file( "extdata", package = "AutoSpectral" )
+  library.file <- file.path( database.path, paste0( cyt, "_spectral_reference_library.csv" ) )
+  # no library for this cytometer (e.g. the Bigfoot): every fluorophore is
+  # reported as having no reference
+  if ( !file.exists( library.file ) )
+    return( matrix( numeric( 0 ), 0L, length( detector.names ), dimnames = list( NULL, detector.names ) ) )
+  reference.fluors <- utils::read.csv( library.file, row.names = 1, check.names = FALSE )
+
+  # CytoStellar's reference library stores base detector names (no -A/-H
+  # suffix), since users may acquire either or both; match on the base name
+  # for that cytometer instead. Note: match() can return NA for detectors
+  # missing from the reference file, and indexing a data.frame's columns
+  # with an NA-laden vector throws "undefined columns selected" (unlike a
+  # matrix, which tolerates it) -- so the matched matrix is built manually
+  # rather than by subsetting reference.fluors[, matched.cols].
+  ref.fluor.names <- rownames( reference.fluors )
+  ref.cols        <- colnames( reference.fluors )
+
+  # some ID7000 instruments write different laser labels into the channel names;
+  # express the library detectors in the spelling used by the acquired channels
+  if ( identical( cyt, "ID7000" ) ) ref.cols <- .align.id7000.channels( ref.cols, detector.names )
+
+  base.detector.names <- if ( identical( cyt, "CytoStellar" ) ) sub( "-[AH]$", "", detector.names ) else detector.names
+  matched.idx <- match( base.detector.names, ref.cols )
+  out <- sapply( matched.idx, function( idx ) {
+    if ( is.na( idx ) ) rep( NA_real_, length( ref.fluor.names ) ) else reference.fluors[[ idx ]]
+  } )
+  out <- matrix( out, nrow = length( ref.fluor.names ) )
+  dimnames( out ) <- list( ref.fluor.names, detector.names )
+
+  # re-normalize (rows with no matched detectors at all are left as all-NA)
+  out <- t( apply( out, 1, function( x ) {
+    mx <- suppressWarnings( max( x, na.rm = TRUE ) )
+    if ( !is.finite( mx ) || mx <= 0 ) return( x )
+    x / mx
+  } ) )
+  dimnames( out ) <- list( ref.fluor.names, detector.names )
+  out
+}
+
+# Cosine similarity of each row of `spectra` to the library spectrum of its
+# fluorophore (`fluorophore`, one per row), with the QC status: FAIL below the
+# fail threshold, WARNING between the thresholds, otherwise PASS; "No
+# Reference Available" when the library has no spectrum for it. Returns
+# Fluorophore (row name), Similarity (rounded to 4 places), Status, and
+# similarity (unrounded).
+.spectral.qc.table <- function( spectra, reference.fluors, fluorophore = rownames( spectra ),
+                                thresholds = c( warn = 0.98, fail = 0.90 ) ) {
+  n <- nrow( spectra )
+  out <- data.frame( Fluorophore = rownames( spectra ), Similarity = rep( NA_real_, n ),
+                     Status = rep( "No Reference Available", n ), similarity = rep( NA_real_, n ),
+                     stringsAsFactors = FALSE )
+  for ( i in seq_len( n ) ) {
+    ref.f <- fluorophore[ i ]
+    if ( !ref.f %in% rownames( reference.fluors ) ) next
+    simil.value <- cosine.similarity( rbind( spectra[ i, ], reference.fluors[ ref.f, ] ) )[ 1, 2 ]
+    out$similarity[ i ] <- simil.value
+    out$Similarity[ i ] <- round( simil.value, 4 )
+    out$Status[ i ] <- if ( !is.na( simil.value ) && simil.value < thresholds[[ "fail" ]] ) "FAIL" else
+      if ( !is.na( simil.value ) && simil.value < thresholds[[ "warn" ]] && simil.value > thresholds[[ "fail" ]] ) "WARNING" else
+        "PASS"
+  }
+  out
 }

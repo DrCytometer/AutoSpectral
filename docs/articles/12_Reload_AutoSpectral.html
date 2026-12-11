@@ -6,22 +6,12 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <title>12 Re-running AutoSpectral • AutoSpectral</title>
-<!-- mathjax math --><script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script><script>
-  window.MathJax = {
-    chtml: {
-      fontURL: "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/output/chtml/fonts/woff-v2"
-    }
-  };
-</script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<!-- katex math --><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous" onload="renderMathInElement(document.body);"></script><script src="../katex-auto.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="12 Re-running AutoSpectral">
-<script>
-  window.MathJax = {
-    tex: { packages: {'[+]': ['boldsymbol']} }
-  };
-</script>
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -31,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">AutoSpectral</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.8.7</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.0.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -40,33 +30,47 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
-<li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="../articles/01_Automated_Spectral_Workflow.html">01 Automated Spectral Workflow</a></li>
-    <li><a class="dropdown-item" href="../articles/01_Full_AutoSpectral_Workflow.html">01 Full Legacy Workflow Example</a></li>
+<li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Getting started</h6></li>
+    <li><a class="dropdown-item" href="../articles/Whats_New_2_0.html">What's New in 2.0</a></li>
+    <li><a class="dropdown-item" href="../articles/AutoSpectral_App.html">The AutoSpectral App</a></li>
+    <li><a class="dropdown-item" href="../articles/01_Automated_Spectral_Workflow.html">01 Scripted Workflow</a></li>
     <li><a class="dropdown-item" href="../articles/02_Control_File_example.html">02 Creating the Control File</a></li>
     <li><a class="dropdown-item" href="../articles/02b_Control_File_Complex_Example.html">02b Control File — Complex Panels</a></li>
-    <li><a class="dropdown-item" href="../articles/03_Aurora_example.html">03 Aurora AutoSpectral Example</a></li>
-    <li><a class="dropdown-item" href="../articles/04_ID7000_WLS_example.html">04 ID7000 WLS Example</a></li>
+    <li><a class="dropdown-item" href="../articles/03_Aurora_example.html">03 Aurora Example</a></li>
+    <li><a class="dropdown-item" href="../articles/04_ID7000_WLS_example.html">04 ID7000 Example</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Controls and spectra</h6></li>
     <li><a class="dropdown-item" href="../articles/05_Preparing_Controls.html">05 Preparing Controls</a></li>
     <li><a class="dropdown-item" href="../articles/06_Gating.html">06 Gating</a></li>
     <li><a class="dropdown-item" href="../articles/07_Gating_Parameters_Density.html">07 Gating parameters for density gating</a></li>
     <li><a class="dropdown-item" href="../articles/08_Advanced_Gating.html">08 Controlled Gating: Landmarks and Tuning</a></li>
     <li><a class="dropdown-item" href="../articles/09_Cleaning.html">09 Control clean-up</a></li>
-    <li><a class="dropdown-item" href="../articles/10_Single_Cell_AutoFluorescence.html">10 Single Cell Autofluorescence</a></li>
-    <li><a class="dropdown-item" href="../articles/11_Per_Cell_Optimization.html">11 Per Cell Optimization</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>How it works</h6></li>
+    <li><a class="dropdown-item" href="../articles/10_Single_Cell_AutoFluorescence.html">10 Per-Cell Autofluorescence</a></li>
+    <li><a class="dropdown-item" href="../articles/11_Per_Cell_Optimization.html">11 Spectral Variation: Variant Terms</a></li>
+    <li><a class="dropdown-item" href="../articles/18_Weighted_Least_Squares.html">18 Noise Modelling and Weighted Unmixing</a></li>
+    <li><a class="dropdown-item" href="../articles/19_Correcting_Unmixing_Errors.html">19 Spectral Correction (Fix My Unmix)</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Using the results</h6></li>
     <li><a class="dropdown-item" href="../articles/12_Reload_AutoSpectral.html">12 Re-running AutoSpectral</a></li>
     <li><a class="dropdown-item" href="../articles/13_Plotting.html">13 Plotting</a></li>
     <li><a class="dropdown-item" href="../articles/14_Speed_It_Up.html">14 Speed It Up (Why So Slow?)</a></li>
-    <li><a class="dropdown-item" href="../articles/15_Updates_And_Issues.html">15 Updates and Issues</a></li>
-    <li><a class="dropdown-item" href="../articles/16_Development.html">16 Development</a></li>
-    <li><a class="dropdown-item" href="../articles/17_Acknowledgements.html">17 Acknowledgements &amp; References</a></li>
-    <li><a class="dropdown-item" href="../articles/18_Weighted_Least_Squares.html">18 Weighted Least Squares Unmixing</a></li>
-    <li><a class="dropdown-item" href="../articles/19_Correcting_Unmixing_Errors.html">19 Correcting Unmixing Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Legacy</h6></li>
+    <li><a class="dropdown-item" href="../articles/Legacy_Pipelines.html">Legacy Pipelines (1.x)</a></li>
+    <li><a class="dropdown-item" href="../articles/01_Full_AutoSpectral_Workflow.html">01 Full Legacy Workflow Example</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>About</h6></li>
+    <li><a class="dropdown-item" href="../articles/17_Acknowledgements.html">17 Acknowledgements</a></li>
   </ul>
 </li>
+<li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
+<li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul>
 <ul class="navbar-nav">
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/DrCytometer/AutoSpectral/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
@@ -85,7 +89,6 @@
 
       <h1>12 Re-running AutoSpectral</h1>
             
-            <h4 data-toc-skip class="date">2026-02-11</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/DrCytometer/AutoSpectral/blob/HEAD/vignettes/articles/12_Reload_AutoSpectral.Rmd" class="external-link"><code>vignettes/articles/12_Reload_AutoSpectral.Rmd</code></a></small>
       <div class="d-none name"><code>12_Reload_AutoSpectral.Rmd</code></div>
@@ -94,75 +97,108 @@
     
     
 <div class="section level2">
-<h2 id="reloading-autospectral-to-quickly-return-to-your-unmixing">Reloading AutoSpectral to quickly return to your unmixing<a class="anchor" aria-label="anchor" href="#reloading-autospectral-to-quickly-return-to-your-unmixing"></a>
+<h2 id="coming-back-to-a-run">Coming back to a run<a class="anchor" aria-label="anchor" href="#coming-back-to-a-run"></a>
 </h2>
-<p>In this article, we’ll cover some shortcuts to allow you to return to
-AutoSpectral once you’ve already run an experiment. You may wish to
-return to an experiment to unmix it again. If you want to create new
-spectra, perhaps trying a new cleaning method or changing the gating,
-start as you would normally. If however, all you want to do is re-unmix
-or change the parameter names on the created FCS files, you don’t need
-to go through the whole process of loading the single-stained control
-files, gating, cleaning and extracting the spectra. In this article,
-we’re going to look at the short, quick workflow to allow you to return
-to a previous AutoSpectral run and go straight to unmixing. Note that
-this workflow can be adapted to use spectral matrices obtained using
-other methods, such as FlowJo or SpectroFlo, if you prefer. Some details
-on that at the end.</p>
-<p>We’re going to start, as always, by loading AutoSpectral and setting
-the parameters for our cytometer. We also need the folder containing the
-single-stained controls and the control file spreadsheet. You should
-already have all of this.</p>
+<p>AutoSpectral 2.0 keeps everything a run needs in its run folder: the
+model (<code>autospectral_model.rds</code>, with the spectra, AF
+profiles, noise model and the rest), the stage table and the list of
+unmixed files. Coming back to an experiment means pointing AutoSpectral
+at that folder again.</p>
+<div class="section level3">
+<h3 id="in-the-app">In the app<a class="anchor" aria-label="anchor" href="#in-the-app"></a>
+</h3>
+<p>Start the app from the same folder you started it from before:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/DrCytometer/AutoSpectral" class="external-link">AutoSpectral</a></span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">## AutoSpectralRcpp detected: using Rcpp-accelerated readFCS and writeFCS.</span></span></code></pre>
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span> <span class="va"><a href="https://github.com/DrCytometer/AutoSpectral" class="external-link">AutoSpectral</a></span> <span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/getwd.html" class="external-link">setwd</a></span><span class="op">(</span> <span class="st">"~/Documents/My experiment"</span> <span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/launch.autospectral.app.html">launch.autospectral.app</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<p>The app restores where you left it: the cytometer, the control file
+and its folder, the sample folders and the sample table, the additional
+unstained samples and the last run folder (they are kept in
+<code>autospectral_app_state.rds</code> in that folder; “Start afresh”
+forgets them). If a run was still going when you closed the app, the Run
+page picks it up and follows it.</p>
+<p>From there:</p>
+<ul>
+<li>
+<strong>To look at a finished run</strong>, open the Review page, or
+choose any earlier run under “Recent runs”.</li>
+<li>
+<strong>To unmix more samples with the same controls</strong>, add
+their folder on the Samples page, give them their AF profiles, and press
+Start on the same run folder. Every preparation stage is reused, and
+only the new files are unmixed.</li>
+<li>
+<strong>To change something</strong>, edit the control file or the
+sample table, or change a setting on the Run page, and press Start on
+the same run folder. Only what depends on the change is run again: a
+corrected control file re-runs the spectra and every step after them; a
+different AF profile for one sample re-unmixes that sample only.</li>
+<li>
+<strong>To start a separate run</strong> with the same set-up, for
+example to compare settings, use “Set up a new run instead”: it gets its
+own folder and leaves the old one as it was.</li>
+</ul>
+</div>
+<div class="section level3">
+<h3 id="in-r">In R<a class="anchor" aria-label="anchor" href="#in-r"></a>
+</h3>
+<p>Every run folder holds <code>run_autospectral.R</code>, the run as a
+single call. Running it again, or the same
+<code><a href="../reference/run.autospectral.html">run.autospectral()</a></code> call from your own script, carries on in
+the same way: finished stages whose inputs are unchanged are reused, and
+finished files are not unmixed again.</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/source.html" class="external-link">source</a></span><span class="op">(</span> <span class="st">"AutoSpectral_run_20261209_120847/run_autospectral.R"</span> <span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/read.run.status.html">read.run.status</a></span><span class="op">(</span> <span class="st">"AutoSpectral_run_20261209_120847"</span> <span class="op">)</span><span class="op">$</span><span class="va">stages</span></span></code></pre></div>
+<p>To unmix new files with a finished model, without the rest of the
+run, read the model and pass it to <code><a href="../reference/unmix.folder.html">unmix.folder()</a></code>:</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">asp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get.autospectral.param.html">get.autospectral.param</a></span><span class="op">(</span>cytometer <span class="op">=</span> <span class="st">"id7000"</span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">## Warning: The ID7000 does not expose per-channel detector voltage or gain</span></span>
-<span><span class="co">## settings ($PnV/$PnG) in its FCS files. AutoSpectral cannot verify voltage/gain</span></span>
-<span><span class="co">## consistency between single-stained controls and experiment samples for this</span></span>
-<span><span class="co">## cytometer. Please ensure controls and samples are run with matched instrument</span></span>
-<span><span class="co">## settings. Samples run using One-Max or All-Max may exhibit inaccurate unmixing.</span></span></code></pre>
-<pre><code><span><span class="co">## Cytometer set to ID7000</span></span></code></pre>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">control.dir</span> <span class="op">&lt;-</span> <span class="st">"path_to_my_single_stained_controls"</span></span>
-<span><span class="va">control.def.file</span> <span class="op">&lt;-</span> <span class="st">"fcs_control_file.csv"</span></span></code></pre></div>
-<p>Then, we create a shell of the <code>flow.control</code> list, mostly
-to provide us with the channels we’ll use for spectral unmixing.</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">flow.control</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/reload.flow.control.html">reload.flow.control</a></span><span class="op">(</span><span class="va">control.dir</span>, <span class="va">control.def.file</span>, <span class="va">asp</span><span class="op">)</span></span></code></pre></div>
-<p>We also need to load in our spectra. If we’ve run AutoSpectral
-already, these will be in <code>./table_spectra</code> and will, by
-default, be called something like “Automated_autospectral_spectra.csv”.
-Run <code>list.files("table_spectra/")</code> to see what you’ve got. We
-need to read this into R. For this, there’s a very simple helper
-function that reads the named CSV file and sets the structure back as it
-was when written. If your file isn’t in that folder, use the
-<code>spectra.dir</code> argument to define the location.</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">spectra.file</span> <span class="op">&lt;-</span> <span class="st">"Initial_autospectral_spectra.csv"</span></span>
-<span><span class="va">spectral.matrix</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read.spectra.html">read.spectra</a></span><span class="op">(</span><span class="va">spectra.file</span><span class="op">)</span></span></code></pre></div>
-<p>There’s an option in <code>read.spectra</code> to remove the
-autofluorescence <code>AF</code> parameter while reading in. For this,
-set <code>remove.af</code> to <code>TRUE</code>. Note that you can
-change which fluorophore(s) are excluded by naming them to the
-<code>af.param</code> argument.</p>
-<p>Now, we have all the information we need to unmix our files. We just
-need to point AutoSpectral to the folder containing the FCS files we
-want to unmix and tell it how we want to perform the unmixing. Here,
-we’re using weighted least squares by calling <code>WLS</code>.</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">sample.dir</span> <span class="op">&lt;-</span> <span class="st">"./Raw samples"</span></span>
-<span><span class="fu"><a href="../reference/unmix.folder.html">unmix.folder</a></span><span class="op">(</span> <span class="va">sample.dir</span>, <span class="va">spectral.matrix</span>, <span class="va">asp</span>, <span class="va">flow.control</span>, method <span class="op">=</span> <span class="st">"WLS"</span> <span class="op">)</span></span></code></pre></div>
-<p>The unmixed FCS files go to the “AutoSpectral_unmixed” folder in your
-current working directory, or, if you prefer, to the folder of your
-choice if you specify this to unmix.folder as an argument to
-<code>output.dir</code>.</p>
+<code class="sourceCode R"><span><span class="va">asp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get.autospectral.param.html">get.autospectral.param</a></span><span class="op">(</span> cytometer <span class="op">=</span> <span class="st">"aurora"</span> <span class="op">)</span></span>
+<span><span class="va">model</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span> <span class="st">"AutoSpectral_run_20261209_120847/autospectral_model.rds"</span> <span class="op">)</span></span>
+<span></span>
+<span><span class="va">model</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/unmix.folder.html">unmix.folder</a></span><span class="op">(</span></span>
+<span>  fcs.dir       <span class="op">=</span> <span class="st">"./More samples"</span>,</span>
+<span>  asp           <span class="op">=</span> <span class="va">asp</span>,</span>
+<span>  model         <span class="op">=</span> <span class="va">model</span>,</span>
+<span>  af.assignment <span class="op">=</span> <span class="st">"D2 Lung_Set1"</span></span>
+<span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">saveRDS</a></span><span class="op">(</span> <span class="va">model</span>, <span class="st">"AutoSpectral_run_20261209_120847/autospectral_model.rds"</span> <span class="op">)</span></span></code></pre></div>
+<p><code>af.assignment</code> names the AF profile of the new files (one
+name for all of them, or a vector named by file).
+<code>names( model$af.profiles )</code> lists the profiles in the model.
+Saving the model again keeps the new files’ AF priors for next time.</p>
+<p>The model refuses parts that do not belong together: if you change
+the spectra, <code>check.autospectral.model( model )</code> lists the
+parts that are out of date and the step that rebuilds each.</p>
+</div>
+<div class="section level3">
+<h3 id="the-1-x-way-spectra-only">The 1.x way: spectra only<a class="anchor" aria-label="anchor" href="#the-1-x-way-spectra-only"></a>
+</h3>
+<p>With the 1.x methods (<code>OLS</code>, <code>WLS</code> and the
+<code>joint</code> and <code>legacy</code> pipelines), a run needed only
+the spectra and a <code>flow.control</code> list for the channel and
+fluorophore names. That still works:</p>
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">flow.control</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/reload.flow.control.html">reload.flow.control</a></span><span class="op">(</span> <span class="va">control.dir</span>, <span class="va">control.def.file</span>, <span class="va">asp</span> <span class="op">)</span></span>
+<span><span class="va">spectral.matrix</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read.spectra.html">read.spectra</a></span><span class="op">(</span> <span class="st">"Automated_autospectral_spectra.csv"</span> <span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/unmix.folder.html">unmix.folder</a></span><span class="op">(</span> <span class="st">"./Raw samples"</span>, <span class="va">spectral.matrix</span>, <span class="va">asp</span>, <span class="va">flow.control</span>, method <span class="op">=</span> <span class="st">"WLS"</span> <span class="op">)</span></span></code></pre></div>
+<p><code><a href="../reference/read.spectra.html">read.spectra()</a></code> reads a spectra CSV from
+<code>./table_spectra</code> by default; <code>remove.af = TRUE</code>
+drops an <code>AF</code> row. See the <a href="https://drcytometer.github.io/AutoSpectral/articles/Legacy_Pipelines.html">Legacy
+pipelines</a> page for the 1.x unmixing options.</p>
 <hr>
+</div>
 </div>
 <div class="section level2">
 <h2 id="loading-non-autospectral-spectral-matrices">Loading non-AutoSpectral spectral matrices<a class="anchor" aria-label="anchor" href="#loading-non-autospectral-spectral-matrices"></a>
 </h2>
+<p>Spectra from other software can be used with the noise pipeline too:
+read them into a matrix as below and pass it as <code>spectra</code> to
+<code><a href="../reference/run.autospectral.html">run.autospectral()</a></code> or <code><a href="../reference/prepare.unmixing.html">prepare.unmixing()</a></code>, and
+AutoSpectral builds the rest of the model around it from your controls.
+The sections below show how to get such a matrix out of FlowJo,
+SpectroFlo and BD Chorus.</p>
 <div class="section level3">
 <h3 id="flowjo-spectra">FlowJo Spectra<a class="anchor" aria-label="anchor" href="#flowjo-spectra"></a>
 </h3>
@@ -217,7 +253,7 @@ use the read.spectra function below.</p>
 the fluorophores, as this is what you’ll be importing into R.</p>
 <p>Save the spreadsheet as a CSV file. Then you can read it into R as
 follows:</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">spectra.file</span> <span class="op">&lt;-</span> <span class="st">"FlowJo_Spectra.csv"</span></span>
 <span><span class="va">flowjo.spectra</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read.spectra.html">read.spectra</a></span><span class="op">(</span><span class="va">spectra.file</span>, spectra.dir <span class="op">=</span> <span class="st">"~/AutoSpectral_data/AlternativeMatrices/"</span><span class="op">)</span></span>
 <span><span class="va">flowjo.spectra</span></span></code></pre></div>
@@ -235,7 +271,7 @@ in SpectroFlo.</p>
 extract the spillover matrix both to an object in R as well as writing a
 copy to disk as a CSV file. Define where you’d like the CSV file to end
 up as <code>output.dir</code>.</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">spectroflo.expt</span> <span class="op">&lt;-</span> <span class="st">"~/AutoSpectral_data/AlternativeMatrices/20240620 Spectral Symposium-poor cell unmixed.Expt"</span></span>
 <span><span class="va">output.dir</span> <span class="op">&lt;-</span> <span class="st">"./table_spectra"</span></span>
 <span><span class="va">spectral.matrix</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read.spectroflo.expt.html">read.spectroflo.expt</a></span><span class="op">(</span><span class="va">spectroflo.expt</span>, <span class="va">output.dir</span><span class="op">)</span></span>
@@ -256,8 +292,9 @@ L-infinity (peak) normalized.</p>
 <p>For BD instruments, the spectra are stored correctly in the
 <code>SPILL</code> keyword in the unmixed flow files. So, these should
 be in any FCS file from the A8 or S8 that is not a single-stained
-control and where you have run the unmixing in Chorus.</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+control and where you have run the unmixing in Chorus. The file here is
+from OMIP-102 (Konecny et al., 2024).</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">s8.fcs</span> <span class="op">&lt;-</span> <span class="st">"~/AutoSpectral_data/S8_data/BP0323502_1.fcs"</span></span>
 <span><span class="va">chorus.spectra</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read.bd.spectra.html">read.bd.spectra</a></span><span class="op">(</span><span class="va">s8.fcs</span><span class="op">)</span></span>
 <span><span class="va">chorus.spectra</span></span></code></pre></div>
@@ -265,6 +302,16 @@ control and where you have run the unmixing in Chorus.</p>
 BD is doing. Including the fluorophore spectra used for the unmixing
 calculation in the FCS file provides really important information for QC
 and reproducibility.</p>
+</div>
+<div class="section level3">
+<h3 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a>
+</h3>
+<ul>
+<li>Konecny AJ, Mage PL, Tyznik AJ, Prlic M, Mair F (2024). OMIP-102:
+50-color phenotyping of the human immune system with in-depth assessment
+of T cells and dendritic cells. <em>Cytometry A</em> 105(6):430-436. <a href="https://doi.org/10.1002/cyto.a.24841" class="external-link">doi:10.1002/cyto.a.24841</a>
+</li>
+</ul>
 </div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

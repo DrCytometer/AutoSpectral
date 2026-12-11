@@ -3,6 +3,8 @@
 #' @title Unmix Autofluorescence by GLS with Per-Node Covariance
 #'
 #' @description
+#' Deprecated in AutoSpectral 2.0.0: use `unmix.per.cell.af()` (the per-cell AF of the `"noise"` pipeline) instead.
+#'
 #' Selects an autofluorescence dictionary entry and abundance per cell by
 #' maximising a Gaussian log-likelihood in which the AF spectrum itself is
 #' uncertain:
@@ -129,6 +131,8 @@ unmix.af.gls <- function(
     bend.max.p          = 1e-6,
     verbose             = TRUE
 ) {
+
+  lifecycle::deprecate_warn( "2.0.0", "unmix.af.gls()", "unmix.per.cell.af()" )
 
   if ( is.null( af.model ) &&
        ( use.af.covariance || use.node.prior || use.abundance.prior ) )
@@ -273,8 +277,8 @@ unmix.af.gls <- function(
     matrix( NA_real_, cell.n, det.n, dimnames = list( NULL, det.names ) ) else NULL
 
   if ( verbose )
-    message( sprintf( "AF GLS: %d events, %d nodes, %d candidates each",
-                      cell.n, node.n, n.cand ) )
+    message( "\033[32m", sprintf( "AF GLS: %d events, %d nodes, %d candidates each",
+                      cell.n, node.n, n.cand ), "\033[0m" )
 
   for ( i in seq_len( cell.n ) ) {
 
@@ -442,7 +446,7 @@ unmix.af.gls <- function(
     }
 
     if ( verbose && cell.n >= 20000L && i %% 10000L == 0L )
-      message( sprintf( "  %d / %d", i, cell.n ) )
+      message( "\033[32m", sprintf( "  %d / %d", i, cell.n ), "\033[0m" )
   }
 
   n.failed <- sum( best.k == 0L )

@@ -6,7 +6,7 @@
 \usage{
 estimate.unmix.time(
   fcs.file,
-  spectra,
+  spectra = NULL,
   asp,
   method = c("AutoSpectral", "OLS", "WLS", "Poisson", "FastPoisson"),
   af.spectra = NULL,
@@ -16,7 +16,7 @@ estimate.unmix.time(
   parallel = TRUE,
   threads = if (parallel) 0 else 1,
   n.variants = NULL,
-  pipeline = c("joint", "legacy"),
+  pipeline = c("joint", "legacy", "noise"),
   n.passes = 1L,
   n.af.passes = 1L,
   cell.weight = if (asp$cytometer == "ID7000") TRUE else FALSE,
@@ -31,7 +31,14 @@ estimate.unmix.time(
   balance.weight = 0.5,
   sample.events = 5000,
   chunk.size = 2e+06,
-  verbose = TRUE
+  verbose = TRUE,
+  model = NULL,
+  af.profile = NULL,
+  particle = NULL,
+  prior.lambda = 1,
+  af.shape.bend = TRUE,
+  use.variants = FALSE,
+  noise.weights = c("auto", "noise.model", "clamped")
 )
 }
 \arguments{
@@ -50,7 +57,10 @@ arguments, passed through unchanged to the same unmixing dispatch
 \code{unmix.fcs()} uses; see \code{?unmix.fcs} for details on each.}
 
 \item{parallel, threads, n.variants, pipeline}{Execution and pipeline
-selection arguments, passed through unchanged; see \code{?unmix.fcs}.}
+selection arguments, passed through unchanged; see \code{?unmix.fcs}.
+With \code{pipeline = "noise"} the probe runs the noise pipeline with
+\code{model}; it is skipped as unnecessary when AutoSpectralRcpp 2.0.0 or
+later is installed.}
 
 \item{n.passes, n.af.passes, cell.weight, noise.floor}{Joint-pipeline
 tuning arguments, passed through unchanged; see \code{?unmix.fcs}.}
@@ -69,14 +79,18 @@ the cost of a longer probe run.}
 report how many chunks the full run will use. Default \code{2e6}.}
 
 \item{verbose}{Logical, whether to print the estimate. Default \code{TRUE}.}
+
+\item{model, af.profile, particle, prior.lambda, af.shape.bend, use.variants, noise.weights}{Noise-pipeline arguments, as in \code{unmix.fcs()}. The file's AF prior is
+taken from the model, or fitted when missing.}
 }
 \value{
 Invisibly, a list with \code{total.events}, \code{sample.events},
 \code{events.per.second}, \code{estimated.unmix.seconds},
 \code{estimated.read.seconds}, \code{estimated.total.seconds}, and \code{chunk.n};
-or \code{NULL} (invisibly) if \code{method} is not \code{"AutoSpectral"} or
-\code{spectra.variants} is \code{NULL}, in which case the timing probe is
-skipped as unnecessary and, if \code{verbose}, a message explains why.
+or \code{NULL} (invisibly) when the method is fast enough that the timing
+probe is skipped as unnecessary: not \code{"AutoSpectral"}, \code{Poisson} or
+\code{FastPoisson}; \code{"AutoSpectral"} without \code{spectra.variants} in the joint
+and legacy pipelines; the noise pipeline with AutoSpectralRcpp.
 }
 \description{
 Benchmarks a small, representative sample of events from an FCS file

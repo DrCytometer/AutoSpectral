@@ -1,5 +1,8 @@
 # Build Variant Covariance Basis
 
+Deprecated in AutoSpectral 2.0.0: use the noise-aware per-cell AF and
+M2pg unmixing of `unmix.fcs( pipeline = "noise" )` instead.
+
 Converts the per-fluorophore variant deltas from
 [`get.spectral.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectral.variants.md)
 into a low-rank covariance basis for

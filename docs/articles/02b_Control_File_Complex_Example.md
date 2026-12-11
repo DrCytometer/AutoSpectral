@@ -202,6 +202,103 @@ Notes on this example:
 - Both unstained samples are present, with matching `control.type`
   values for each paired control.
 
+## A worked example: a 47-colour panel
+
+The 7C panel is a 47-colour mouse panel on a 5-laser Aurora, with
+stained spleen, lung and liver, an unstained sample of each tissue, and
+single-stained controls on cells for every fluorophore and on beads for
+many of them. It shows most of what this article covers in one control
+file.
+
+The data are on Mendeley Data: [AutoSpectral: Difficult cell
+controls](https://data.mendeley.com/datasets/vzdxy8n7wf/1).
+
+``` r
+
+asp <- get.autospectral.param( cytometer = "aurora", figures = TRUE )
+control.dir <- "./Raw/Single stain controls"
+create.control.file( control.dir, asp )
+check.control.file( control.dir, "fcs_control_file.csv", asp )
+```
+
+[`create.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/create.control.file.md)
+matches all 47 fluorophores from the file names, finds each peak
+channel, makes the unstained cells (`C1 Unstained (Cells)_Slow.fcs`) the
+`AF` row and the universal negative of every cell control, recognises
+ViaKrome 808 as a viability dye, and tells cells from beads by their
+file names. The check then reports two errors:
+
+- **Duplicate fluorophores.** 17 fluorophores have both a cell and a
+  bead control (SBV475, SBV515, SBV570, BV605, BV650, BB515, RB613,
+  RB705, PerCP-Fire 806, PE, PE-eFluor 610, PE-Fire 700, PE-Fire 810,
+  eFluor 660, Spark NIR 685, Alexa Fluor 700 and APC-Fire 750).
+- **No match.** The BioLegend positive beads
+  (`G1 BioLegend positive beads (Beads)_Slow.fcs`) are unstained beads,
+  but their name does not say so.
+
+and warnings: no markers (optional), and fewer than 5,000 events in 7 of
+the bead controls.
+
+The fixes:
+
+1.  **One control per fluorophore.** Here we keep the cell control every
+    time: the samples are cells, and several bead controls are small.
+    (If you want to compare the two, name the bead row `PE beads` and so
+    on, as above.) That removes 17 rows.
+2.  **The bead negative.** Set G1’s `fluorophore` to `Negative`. It
+    becomes the universal negative for the one bead control left, APC.
+
+The check of the edited file reports only the missing markers.
+
+**Several tissues.** The unstained spleen, lung and liver are not
+controls, so they do not go in the control file. They are given to the
+run as `unstained.samples`, each becoming an AF profile, and
+`af.assignment` matches each stained sample to its tissue:
+
+``` r
+
+run.autospectral(
+  control.dir       = control.dir,
+  control.def.file  = "fcs_control_file_edited.csv",
+  fcs.dir           = "./Raw/Samples",
+  asp               = asp,
+  output.dir        = "AutoSpectral_run",
+  unstained.samples = c( Spleen = "./Raw/AF samples/A10 Spleen_unstained_Slow.fcs",
+                         Lung   = "./Raw/AF samples/A11 Lung_unstained_Slow.fcs",
+                         Liver  = "./Raw/AF samples/A12 Liver_unstained_Slow.fcs" ),
+  af.assignment     = c( "A1 Spleen_Slow.fcs" = "Spleen",
+                         "A2 Lung_Slow.fcs"   = "Lung",
+                         "A3 Liver_Slow.fcs"  = "Liver" )
+)
+```
+
+The run took 3 minutes on a MacBook Air with AutoSpectralRcpp, half of
+it settling the spread over 47 controls. It reports one pair of very
+similar spectra, KIRAVIA Blue 520 and BB515 (cosine similarity 0.964):
+two distinct dyes, but a pair to watch. Of the 47 fluorophores, 32 keep
+a spectral variant term; the rest had too few bright events, or too
+little variation to matter (see [Spectral
+Variation](https://drcytometer.github.io/AutoSpectral/articles/11_Per_Cell_Optimization.md)).
+
+Using the right AF profile for each tissue matters most in the lung.
+Here is the lung sample unmixed with the unstained splenocytes’ AF
+profile (the control file’s `AF` row) and with the lung’s own, in BUV496
+against BV421 (see [Per-Cell
+Autofluorescence](https://drcytometer.github.io/AutoSpectral/articles/10_Single_Cell_AutoFluorescence.md)):
+
+![Lung, splenocyte AF
+profile](figures/AF/Lung_7C_splenocyte_AF_BUV496_BV421.jpg)
+
+Lung, splenocyte AF profile
+
+![Lung, lung AF profile](figures/AF/Lung_7C_lung_AF_BUV496_BV421.jpg)
+
+Lung, lung AF profile
+
+With the splenocyte profile, lung cells with AF that no splenocyte has
+are left with a diagonal smear into BV421 and a population bending below
+zero in BV421 at high BUV496. With the lung profile, both are gone.
+
 ## Running the check
 
 ``` r

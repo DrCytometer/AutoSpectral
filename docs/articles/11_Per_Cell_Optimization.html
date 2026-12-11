@@ -5,23 +5,13 @@
 <meta charset="utf-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>11 Per Cell Optimization • AutoSpectral</title>
-<!-- mathjax math --><script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script><script>
-  window.MathJax = {
-    chtml: {
-      fontURL: "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/output/chtml/fonts/woff-v2"
-    }
-  };
-</script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<title>11 Spectral Variation: Variant Terms • AutoSpectral</title>
+<!-- katex math --><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous" onload="renderMathInElement(document.body);"></script><script src="../katex-auto.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="11 Per Cell Optimization">
-<script>
-  window.MathJax = {
-    tex: { packages: {'[+]': ['boldsymbol']} }
-  };
-</script>
+<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="11 Spectral Variation: Variant Terms">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -31,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">AutoSpectral</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.8.7</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.0.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -40,33 +30,47 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
-<li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="../articles/01_Automated_Spectral_Workflow.html">01 Automated Spectral Workflow</a></li>
-    <li><a class="dropdown-item" href="../articles/01_Full_AutoSpectral_Workflow.html">01 Full Legacy Workflow Example</a></li>
+<li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Getting started</h6></li>
+    <li><a class="dropdown-item" href="../articles/Whats_New_2_0.html">What's New in 2.0</a></li>
+    <li><a class="dropdown-item" href="../articles/AutoSpectral_App.html">The AutoSpectral App</a></li>
+    <li><a class="dropdown-item" href="../articles/01_Automated_Spectral_Workflow.html">01 Scripted Workflow</a></li>
     <li><a class="dropdown-item" href="../articles/02_Control_File_example.html">02 Creating the Control File</a></li>
     <li><a class="dropdown-item" href="../articles/02b_Control_File_Complex_Example.html">02b Control File — Complex Panels</a></li>
-    <li><a class="dropdown-item" href="../articles/03_Aurora_example.html">03 Aurora AutoSpectral Example</a></li>
-    <li><a class="dropdown-item" href="../articles/04_ID7000_WLS_example.html">04 ID7000 WLS Example</a></li>
+    <li><a class="dropdown-item" href="../articles/03_Aurora_example.html">03 Aurora Example</a></li>
+    <li><a class="dropdown-item" href="../articles/04_ID7000_WLS_example.html">04 ID7000 Example</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Controls and spectra</h6></li>
     <li><a class="dropdown-item" href="../articles/05_Preparing_Controls.html">05 Preparing Controls</a></li>
     <li><a class="dropdown-item" href="../articles/06_Gating.html">06 Gating</a></li>
     <li><a class="dropdown-item" href="../articles/07_Gating_Parameters_Density.html">07 Gating parameters for density gating</a></li>
     <li><a class="dropdown-item" href="../articles/08_Advanced_Gating.html">08 Controlled Gating: Landmarks and Tuning</a></li>
     <li><a class="dropdown-item" href="../articles/09_Cleaning.html">09 Control clean-up</a></li>
-    <li><a class="dropdown-item" href="../articles/10_Single_Cell_AutoFluorescence.html">10 Single Cell Autofluorescence</a></li>
-    <li><a class="dropdown-item" href="../articles/11_Per_Cell_Optimization.html">11 Per Cell Optimization</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>How it works</h6></li>
+    <li><a class="dropdown-item" href="../articles/10_Single_Cell_AutoFluorescence.html">10 Per-Cell Autofluorescence</a></li>
+    <li><a class="dropdown-item" href="../articles/11_Per_Cell_Optimization.html">11 Spectral Variation: Variant Terms</a></li>
+    <li><a class="dropdown-item" href="../articles/18_Weighted_Least_Squares.html">18 Noise Modelling and Weighted Unmixing</a></li>
+    <li><a class="dropdown-item" href="../articles/19_Correcting_Unmixing_Errors.html">19 Spectral Correction (Fix My Unmix)</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Using the results</h6></li>
     <li><a class="dropdown-item" href="../articles/12_Reload_AutoSpectral.html">12 Re-running AutoSpectral</a></li>
     <li><a class="dropdown-item" href="../articles/13_Plotting.html">13 Plotting</a></li>
     <li><a class="dropdown-item" href="../articles/14_Speed_It_Up.html">14 Speed It Up (Why So Slow?)</a></li>
-    <li><a class="dropdown-item" href="../articles/15_Updates_And_Issues.html">15 Updates and Issues</a></li>
-    <li><a class="dropdown-item" href="../articles/16_Development.html">16 Development</a></li>
-    <li><a class="dropdown-item" href="../articles/17_Acknowledgements.html">17 Acknowledgements &amp; References</a></li>
-    <li><a class="dropdown-item" href="../articles/18_Weighted_Least_Squares.html">18 Weighted Least Squares Unmixing</a></li>
-    <li><a class="dropdown-item" href="../articles/19_Correcting_Unmixing_Errors.html">19 Correcting Unmixing Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Legacy</h6></li>
+    <li><a class="dropdown-item" href="../articles/Legacy_Pipelines.html">Legacy Pipelines (1.x)</a></li>
+    <li><a class="dropdown-item" href="../articles/01_Full_AutoSpectral_Workflow.html">01 Full Legacy Workflow Example</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>About</h6></li>
+    <li><a class="dropdown-item" href="../articles/17_Acknowledgements.html">17 Acknowledgements</a></li>
   </ul>
 </li>
+<li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
+<li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul>
 <ul class="navbar-nav">
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/DrCytometer/AutoSpectral/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
@@ -83,7 +87,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
 
-      <h1>11 Per Cell Optimization</h1>
+      <h1>11 Spectral Variation: Variant Terms</h1>
             
       
       <small class="dont-index">Source: <a href="https://github.com/DrCytometer/AutoSpectral/blob/HEAD/vignettes/articles/11_Per_Cell_Optimization.Rmd" class="external-link"><code>vignettes/articles/11_Per_Cell_Optimization.Rmd</code></a></small>
@@ -92,374 +96,392 @@
 
     
     
-<p>The aim of this article is to explain a bit more about how we go
-about optimizing the fluorophore signatures used for unmixing on a
-per-cell basis in AutoSpectral. Let me know if the explanation doesn’t
-make sense. There are days when I think it’s really weird that we can
-actually figure this stuff out from the data. Also, this is not the only
-way of doing this, just the best one I’ve found so far. A related
-approach, which drops irrelevant fluorophore spectra from the mixing
-matrix cell by cell to reduce spread, is described by Kmet and Novo
-(2025).</p>
-<p>Okay, so we’re basically going to play some Tetris with your
-unmixing. You can also think of this as “theme and variations” if you’re
-musically inclined, or multiverse unmixing, if you prefer comics.</p>
-<p>The aim here is to deal with the inherent variability that exists in
-the emissions from the fluorophores. This variability manifests at the
-level of the cell (or particle/data point) as spread. Spread is a
-population-level thing; individual cells do not have spread, they have
-exact positions. Noise from the instrument, from photon counting and
-from variable autofluorescence all contribute to the distribution
-(Roederer, 2016), and collinearity between the spectra of the
-fluorophores being unmixed compounds it (Novo, 2022; Kmet &amp; Novo,
-2025; Mage et al., 2026). We get spread in the unmixing (and
-compensation in conventional flow) because we have a
-<em>distribution</em> of outcomes in the spillover/spectra for the
-fluorophores and we unmix using only a single (hopefully) best fit
-spectrum. This means there are data on both sides of that single best
-fit (think of it as a median or average for the distribution), both in
-the raw data and the unmixed. If there is a mismatch between the
-single-colour control used to generate the fluorophore’s spectrum and
-the actual data in the fully stained sample, this will manifest as a
-skew in the distribution of the unmixed data (i.e., unmixing error).
-These mismatches can occur for a multitude of reasons, including tandem
-breakdown, improperly prepared controls, bead-based controls, low
-brightness or autofluorescence (AF) contamination of the spectrum. The
-first part of AutoSpectral–getting the optimized single spectra using
-<code><a href="../reference/clean.controls.html">clean.controls()</a></code> and
-<code><a href="../reference/get.fluorophore.spectra.html">get.fluorophore.spectra()</a></code>, gets you as far as it can with a
-single spectrum per fluorophore. This is the next step.</p>
-<p>What we are going to do is similar to what we did with the single
-cell AF extraction. We will start by mapping the variation in the
-single-color controls for each fluorophore using a self-organizing map
-(SOM; Kohonen, 1995).</p>
-<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span> <span class="va"><a href="https://github.com/DrCytometer/AutoSpectral" class="external-link">AutoSpectral</a></span> <span class="op">)</span></span>
-<span><span class="co">#&gt; AutoSpectralRcpp detected: using Rcpp-accelerated readFCS and writeFCS.</span></span></code></pre></div>
-<p>If you haven’t already done so, you’ll need to run the basic
-AutoSpectral workflow to get clean spectral signatures and
-autofluorescence signatures. See the articles on this, including “Single
-Cell Autofluorescence”.</p>
-<p>The <code>af.spectra</code> here should match the source of your
-cells in the single-colour controls. If you’re using beads for your
-single colour controls, the <code>af.spectra</code> should match the
-unstained sample that is provided as <code>AF</code> in the
-<code>control.file</code>.</p>
-<p>For this example, we’ll assume you’ve already run AutoSpectral to
-extract both your fluorophore signatures and your autofluorescence
-spectra. This should be quick. For <code><a href="../reference/read.spectra.html">read.spectra()</a></code>, change
-the name of your files as appropriate. If they aren’t in the
-<code>table_spectra</code> folder, change the location using the
-<code>spectra.dir</code> argument.</p>
-<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">asp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get.autospectral.param.html">get.autospectral.param</a></span><span class="op">(</span> cytometer <span class="op">=</span> <span class="st">"aurora"</span>, figures <span class="op">=</span> <span class="cn">TRUE</span> <span class="op">)</span></span>
-<span><span class="va">control.dir</span> <span class="op">&lt;-</span> <span class="st">"./SSC"</span></span>
-<span><span class="va">control.file</span> <span class="op">&lt;-</span> <span class="st">"fcs_control_file.csv"</span></span>
-<span><span class="va">spectra</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read.spectra.html">read.spectra</a></span><span class="op">(</span> <span class="st">"Cells AF Removed autospectral spectra.csv"</span> <span class="op">)</span></span>
-<span><span class="va">af.spectra</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read.spectra.html">read.spectra</a></span><span class="op">(</span> <span class="st">"autospectral autofluorescence.csv"</span> <span class="op">)</span></span></code></pre></div>
-<p>Now we are ready to go variant hunting.</p>
-<p>For the variants, we’re going to load in the FCS file for each
-single-colour control, identify the brightest non-autofluorescent events
-in the peak channel, and cluster those to get variants.</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">variants</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get.spectral.variants.html">get.spectral.variants</a></span><span class="op">(</span></span>
-<span>   <span class="va">control.dir</span>,</span>
-<span>   <span class="va">control.file</span>,</span>
-<span>   <span class="va">asp</span>,</span>
-<span>   <span class="va">spectra</span></span>
-<span><span class="op">)</span></span></code></pre></div>
-<p>Set <code>parallel</code> to <code>TRUE</code> for possibly faster
-processing. This should take a couple of minutes or less. Note that as
-of version 1.6.0, you no longer need to provide <code>af.spectra</code>.
-This was confusing people, and it’s now just generated appropriately on
-the fly.</p>
-<p>This outputs a list containing: 1) The thresholds for positivity in
-each unmixed channel, as determined by the 99.5th percentile on the
-<code>AF</code> sample (unstained cell control) in your control file. If
-you refer back to your <code>control.file</code>, this will be whichever
-sample contains “AF” as the fluorophore. This should be an unstained
-cell control matching the single-colour controls in
-<code>control.file</code> and hence <code>flow.control</code>. 2) A
-named list of matrices, one per fluorophore in
-<code>flow.control</code>. Each matrix contains up to 100 spectra per
-fluorophore. This number can be adjusted by argument
-<code>som.dim</code> to <code><a href="../reference/get.spectral.variants.html">get.spectral.variants()</a></code>, which is
-by default <code>10</code>.</p>
-<p>A few other arguments control this step. <code>k.neighbors</code>
-(default <code>3</code>) sets how many scatter-matched nearest
-neighbours from the unstained pool are used to estimate each event’s
-background. <code>n.cells</code> (default <code>10000</code>) caps how
-many positive events per fluorophore go into the SOM; files with more
-get randomly downsampled.</p>
-<p>Optionally, you can supply <code>stained.sample</code>, a path to a
-representative fully-stained FCS file. When provided, it’s unmixed
-internally to get per-fluorophore median positive signal (MFI), which
-weights the “optimization necessity” scoring by brightness rather than
-geometry alone. This feeds into
-<code>optimize.necessity.threshold</code> (default <code>0.01</code>):
-fluorophores whose normalised leakage score falls below this are flagged
-<code>$optimize.recommended = FALSE</code> in the output and are
-automatically skipped during per-cell optimization by
-<code>unmix.autospectral.rcpp()</code>, saving computation on
-fluorophores where it won’t help.</p>
-<p>This is saved as an R object in a .rds file. This will be in the same
-folder as the output plots, unless you change the specified location
-using the argument <code>output.dir</code>. By default, you should get
-“Spectral_variants.rds” in folder <code>figure_spectral_variants</code>.
-This can be accessed later using the <code><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS()</a></code> base
-function in R.</p>
-<p>The variant spectra are QC’d against the optimized single spectrum
-for that fluorophore, as defined in <code>spectra</code>. If
-<code>spectra</code> don’t all look right, neither will the variants.
-The QC is done by cosine similarity, with a default
-<code>sim.threshold</code> of <code>0.985</code>, below which a
-candidate variant is excluded.</p>
-<p>It’s important to bear in mind that we’re only allowing variation
-within the range seen in the single-colour control, nothing more.</p>
-<p>We get output plots of the variant signatures, which should appear in
-the <code>figure_spectral_variants</code> folder, unless you change the
-<code>output.dir</code> argument from the default <code>NULL</code>.</p>
-<p>Here’s what BUV661 really looks like, at least on the anti-mouse CD19
-BUV661 I used in this experiment:</p>
-<p><img src="figures/BUV661_variants.jpg" alt="BUV661 variability">
-The dark blue trace is the optimized single spectrum from
-<code>spectra</code>. The light blue region represents the range of
-variation across all the variant spectra. Specifically, the min and max
-for each channel are being plotted.</p>
-<p>Notice that the main variation is in the R1 and R2 detectors,
-indicative of variation in the direct excitation of the red
-laser-excited acceptor molecule in BUV661. It’s hard to get good
-information about the structure of the Brilliant dyes, but they’re long
-polymers and all except for the shortest emission ones (e.g., BUV395,
-BV421, BB515 and also BV510) are tandem dyes. BUV661 is probably a
-tandem of BUV395 and something like Cy5. So, what we are seeing is
-variation in the ratio of direct Cy5 excitation by the 561nm laser to
-excitation of BUV395 by the 355nm laser. There are a lot of reasons why
-this could be happening. One explanation that I consider to be likely is
-that we have a distribution of species of BUV661 in the conjugated
-antibody, either due to production variation (not so likely) or tandem
-breakdown (more likely). When we stain our cells, the distribution of
-conjugates on any given cell will give a certain result (think of 80
-intact molecules and 20 somewhat broken ones on cell A, and perhaps
-85:15 on cell B), which will result in a distribution at the population
-level. There’s also electronic noise and measurement error in the mix.
-Anyway, we get some cells with more red emission and some with less,
-which will create variability in amount of red signal from BUV661. This
-means that if we put a fluorophore in our unmixing that uses R1 and/or
-R2 heavily, say APC, we will observe variability in the cells that are
-positive for BUV661 with respect to APC. Hence, spillover spread. There
-are some broader implications here for panel design and other issues in
-the field, I think.</p>
-<p>Here’s PE-Vio770 (anti-ACSA-2), which is essentially PE-Cy7. See that
-there’s a wide light blue region around YG1, which is where the base
-donor PE molecule emits. This means we have some tandem breakdown and
-that there is a range of species in the vial. The variation in the
-mid-UV, mid-violet and narrow-blue is AF.</p>
+<p>Unmixing assumes each dye has one spectrum. It does not, quite. A
+vial of PE-Cy7 holds molecules with different amounts of tandem
+breakdown, so some cells carry more PE-like light than others. A
+Brilliant Ultraviolet polymer such as BUV661 is excited a little by the
+red laser, and how much varies from cell to cell. Conjugation and the
+cell’s own environment add more variation. In a cell that is bright for
+such a dye, the part of its light that differs from the reference
+spectrum has to go somewhere, and unmixing credits it to whichever other
+fluorophores it resembles. The negatives of those fluorophores widen
+beside the dye, and the widening grows with the dye’s brightness.</p>
+<p>This is one source of spillover spread, alongside photon noise.
+Photon noise is handled by the noise model (see the <a href="18_Weighted_Least_Squares.html">Noise Modelling</a> page). This
+page is about the other part: the dye’s spectrum itself varying.</p>
+<p>Here is what that variation looks like for BUV661 (anti-mouse CD19)
+and PE-Vio770 (anti-ACSA-2, essentially PE-Cy7). The dark trace is the
+reference spectrum, the shaded band the range of spectra found among the
+brightest cells of the control:</p>
+<div class="float">
+<img src="figures/BUV661_variants.jpg" alt="BUV661 variability"><div class="figcaption">BUV661 variability</div>
+</div>
+<p>BUV661 varies mainly in the red-laser detectors R1 and R2: direct
+excitation of its acceptor by the red laser.</p>
+<p>In 2.0, the same information is shown as the dye’s learnt variant
+term (see below). Here is BUV661 again, from a different, 47-colour
+panel: the spectrum above, and below, for each detector, the noise the
+noise model predicts (yellow) and the spread the learnt term allows
+(red), both at the brightness of the 99th percentile of the dye’s
+positive cells (87,800), as a fraction of the spectrum’s peak. Detector
+noise there is about 0.5% of the peak everywhere. The term allows
+several times more: up to 8% of the peak in the violet-laser detectors
+V4 to V10, 3 to 5% in the blue-laser detectors B2 to B6 and the
+red-laser detectors R1 to R3, and very little in the UV detectors where
+BUV661 is brightest.</p>
+<p>Most of the violet part is not BUV661 at all. The violet detectors
+are where cellular AF varies most, and the cells bright for BUV661 bring
+their AF variation with them. A term is learnt from the cells of the
+control, so it describes how the light of a dye-bright cell varies, AF
+included, not the dye in isolation. For unmixing that is what matters:
+the variation is allowed for in exactly the cells that carry it.</p>
+<div class="figure" style="text-align: center">
+<img src="figures/Variants/BUV661_variant_term_7C.png" class="r-plt" alt="BUV661: detector noise and learnt variant term, 7C panel" width="80%"><p class="caption">
+BUV661: detector noise and learnt variant term, 7C panel
+</p>
+</div>
 <div class="float">
 <img src="figures/PE-Vio770_variants.jpg" alt="PE-Vio770 variation"><div class="figcaption">PE-Vio770 variation</div>
 </div>
-<p>Okay, now we’re ready to unmix with per-cell fluorophore
-optimization.</p>
-<p>This is where we start Tetrising.</p>
-<p>We are going to try to figure out which of these variants is the best
-“fit” for each cell in the data. We do this by trying to fill in the
-little gaps, the mismatch, in between the raw data and the prediction
-from the unmixing model. This gap is call the residual, which is the
-part of the data that cannot be explained by the model. We want the
-model to be as good as possible, which means minimizing that gap. One
-way of thinking of the unmixing is that we are trying to squeeze the
-spectra into the raw data. We can multiply them up and down to scale
-them, but we don’t normally get to change the shapes at all. With the
-variants, we have options, all of which are very, very similar, but that
-small flex allows us to fit the shapes in better.</p>
-<p>The most accurate way of doing this would be to test not only each
-variant for each cell, but to test each <em>combination</em> of
-variants, probably in an iterative refinement. Since that would increase
-at the rate of n.variants^n.fluorophores, it is currently prohibitive to
-do so. Note that this does not even begin to deal with variation outside
-the range of what is seen in the single-stained controls. Up to version
-1.0.0, AutoSpectral has used a “brute force” approach of testing every
-variant for every cell, at least for the “slow” method. This is indeed
-slow.</p>
-<p>As of version 1.0.0, we speed up the process by pre-screening
-variants per cell. We can do this by looking for variants where the
-change in the spectrum between the variant and the base/median spectrum
-for that fluorophore matches the shape of the residuals for the cell.
-Basically, we are looking for alignment or similarity between what the
-change in spectrum will do and what the cell has “left over”. This means
-we’re only looking for variation that pushes in the “correct” direction.
-By doing this, we can cut down to a handful of potential candidates (or
-even a single one) rather than testing a hundred or so per fluorophore.
-That allows us to speed things up a lot, without affecting the results
-much at all. In some cases, this gives a slightly better result since we
-don’t get trapped in local minima. Since we are no longer testing every
-variant for every cell, we can pass a larger set of variants without
-affecting the computation time much at all, and AutoSpectral offers that
-in version 1.0.0. This can help slightly, but tends to be less important
-than screening more autofluorescence spectra.</p>
-<p>Anyway, running this in pure R is now possible, albeit slow. The
-faster implementation is in C++ and requires installation of
-<code>AutoSpectralRcpp</code>. I strongly encourage you to install that
-prior to running unmixing as below. Also, be sure that you have the fast
-BLAS and LAPACK installed. Please reach out if you have suggestions for
-faster implementation (I’m not a computer scientist). See the article on
-<a href="https://drcytometer.github.io/AutoSpectral/articles/14_Speed_It_Up.html">Computing
-Speed</a> for full tips.</p>
-<p>As of version 1.6.0, there is a change to how the variants are
-evaluated. Up to this point, selection of the best variants has been
-done in a reduced fluorophore space, using on the fluorophores that are
-“positive”, i.e., above the unstained threshold, in a given cell. This
-is faster, since we aren’t solving for everything all the time, and
-gives us a residual that is more informative (we effectively have a
-smaller panel for each cell, so any leftover bits are easier to assign).
-That trick is responsible for the appearance of discontinuities in the
-unmixing, though. So, version 1.6.0 uses a different approach involving
-the covariance matrix, which looks at the pattern of variation we are
-seeing for the spectrum of a given fluorophore and asks how it is likely
-to propagate into the unmixed data as error or spread. This allows us to
-know more or less <strong>where</strong> we are going to get error. The
-residual then, ideally, tells us the <strong>direction</strong> of the
-error. Additionally, this approach holds off on committing to a variant
-for a fluorophore until any other fluorophores that are competing for
-that same bit of information have also been assessed. Because of this,
-we can often get a bit better solution (better unmixing), but it may
-take longer, and may require multiple rounds or “passes” to achieve the
-best result.</p>
-<p>So, the covariance approach is now the default option for unmixing
-when you supply variant information. If you want to use the original
-method for consistency, it is still available. Just specify
-<code>pipeline = "legacy"</code>.</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">fully.stained.dir</span> <span class="op">&lt;-</span> <span class="st">"./Fully stained"</span></span>
+<p>PE-Vio770 varies around YG1, where the PE donor emits: tandem
+breakdown, a range of species in the vial.</p>
+<div class="section level2">
+<h2 id="from-picking-variants-to-variant-terms">From picking variants to variant terms<a class="anchor" aria-label="anchor" href="#from-picking-variants-to-variant-terms"></a>
+</h2>
+<p>AutoSpectral 1.x dealt with this by <strong>picking</strong>: it
+built a set of variant spectra for each dye from the control and, for
+each cell, chose the variants that best explained that cell. That is
+still available in the <code>joint</code> and <code>legacy</code>
+pipelines (see the <a href="https://drcytometer.github.io/AutoSpectral/articles/Legacy_Pipelines.html">Legacy
+pipelines</a> page).</p>
+<p>Version 2.0 does it differently. For each dye, it <strong>learns how
+the spectrum varies</strong> from the dye’s single-stained control: in
+which directions, and by how much at a given brightness. This
+description is the dye’s <strong>variant term</strong>. When a sample is
+unmixed with the terms, no variant is picked and no spectrum is changed.
+Instead, the noise-weighted fit (M2pg) is told that, in a cell bright
+for the dye, the dye’s spectrum may differ along the term’s directions
+by an amount that grows with the cell’s brightness, and it gives less
+weight to whatever part of the cell’s light such a difference could
+explain.</p>
+<p>The effect is that the dye’s own variability is no longer taken as
+evidence for other fluorophores. It is the same idea as the AF shape
+bend (see the <a href="10_Single_Cell_AutoFluorescence.html">Per-Cell
+Autofluorescence</a> page), applied to dyes rather than AF: describe how
+a spectrum is allowed to vary, then let the weighting absorb it.</p>
+<p>Picking variants per cell is a discrete choice for every cell and
+every dye, which is slow and can make discontinuities between cells that
+pick different variants. The terms are continuous and add one weighting
+pass.</p>
+</div>
+<div class="section level2">
+<h2 id="how-the-terms-are-learnt">How the terms are learnt<a class="anchor" aria-label="anchor" href="#how-the-terms-are-learnt"></a>
+</h2>
+<p><code><a href="../reference/learn.variant.terms.html">learn.variant.terms()</a></code> reads each fluorophore’s
+single-stained control (the whole file, without saturated events, up to
+40,000 events) together with its universal negative. In cell controls,
+the AF of the cells is accounted for with the mean AF of the noise
+model’s unstained cell sample; that AF profile is extracted on the way
+if the model does not hold it yet.</p>
+<p><strong>Cell controls.</strong> The positive cells (above the 99.5th
+percentile of the negatives) are split into 6 brightness bins. In each
+bin, the covariance of the cells’ spectra around the reference is
+measured, with the detector noise the noise model predicts taken off.
+Variation that belongs to the dye grows with the dye’s brightness
+squared; variation that does not (the cells’ own AF differences, a
+mismatch with the negatives) stays the same in every bin. A straight
+line through the bins against brightness squared separates the two: its
+slope is the dye’s own variation, its intercept the rest, which is
+dropped.</p>
+<p><strong>Bead controls.</strong> Beads have one brightness, so the
+dye’s variation is the excess of the positive beads’ covariance over the
+negative beads’, divided by their brightness squared. When there are 3
+or more bead controls, the variation all of them share is removed first:
+it belongs to the beads, not to any dye.</p>
+<p><strong>Only what replicates.</strong> The events are split into two
+halves. The directions of variation are found in the first half and
+measured in the second. A direction counts only if its size in the
+second half is at least half its size in the first, stands out from the
+noise among all directions (more than 5 times their robust spread), and
+matters at the control’s own brightness. Of those, the 3 that carry the
+most variance into other fluorophores become the term’s shapes.</p>
+<p><strong>Only what matters.</strong> A term is kept when, at the 99th
+percentile of the dye’s positive cells, it would add at least 5 times
+the negatives’ variance to the fluorophore it affects most
+(<code>rho.q99</code> of 5 or more). Dyes below that get no term; they
+are listed with the reason.</p>
+<p>For every dye, whether or not it keeps a term, <code>var.angle</code>
+reports the size of its variation beyond detector noise as an angle in
+degrees between the reference spectrum and a typical cell’s spectrum at
+unit brightness, using only the part of the variation that is not along
+the reference itself. It does not depend on the other dyes in the panel.
+For a cell control it also includes the AF variation that comes with the
+dye-bright cells, which weighs most for dim dyes, so compare it between
+controls made on the same kind of cells.</p>
+</div>
+<div class="section level2">
+<h2 id="using-the-terms">Using the terms<a class="anchor" aria-label="anchor" href="#using-the-terms"></a>
+</h2>
+<p>The terms are learnt by default but not used:
+<code>variants = TRUE</code> in <code><a href="../reference/prepare.unmixing.html">prepare.unmixing()</a></code> and
+<code><a href="../reference/run.autospectral.html">run.autospectral()</a></code> learns them, and
+<code>use.variants = TRUE</code> in <code><a href="../reference/unmix.fcs.html">unmix.fcs()</a></code>,
+<code><a href="../reference/unmix.folder.html">unmix.folder()</a></code> and <code><a href="../reference/run.autospectral.html">run.autospectral()</a></code> uses
+them. In the app, “Learn spectral variant terms” is ticked on the Run
+page and “Use the variant terms when unmixing” is not. With
+<code>use.variants = TRUE</code>, a file is unmixed with the terms when
+the model holds current terms and the file’s AF is fixed before the
+fluorophores are fitted; otherwise (no terms learnt, or data clamped at
+zero, as on the Attune Xenith and Bigfoot) it is unmixed without them,
+without a warning.</p>
+<p>When used, M2pg runs a second pass. Each event that is bright for a
+dye with a term (above the dye’s positivity threshold) gets that term’s
+allowance, scaled by the event’s first-pass abundance of the dye. The
+allowance is brought in gradually: from nothing where the term would add
+a tenth of the negatives’ variance, to its full size where it would add
+as much as the negatives’ variance. Dim events are unmixed as without
+terms.</p>
+<p>The terms act only where each event’s AF is fixed before the
+fluorophores are fitted, which is the case with the noise-aware AF
+amount (the default) and for samples without AF (beads).</p>
+<p>Using the terms narrows the negatives beside some dyes with strong
+variation, but because the fit gives less weight to the directions a
+term describes, fluorophores whose spectra lie along those directions
+lose precision in cells bright for the dye, and their negatives widen.
+How these balance depends on the panel and the sample. We measured it in
+six samples from three panels: a stained buffy coat from a 40-colour
+ID7000 panel, spleen, lung and liver from a 47-colour Aurora panel, and
+spleen and liver from a second Aurora panel. Over the dye pairs in each
+sample where one dye at least doubles the spread of another’s negatives,
+the median change in that spread with the terms ranged from 5% narrower
+(spleen, second Aurora panel) to 8% wider (liver, 47-colour panel), and
+was 4% wider in the buffy coat. In five of the six samples some pairs
+narrowed to less than half, and in all six some widened more than
+twofold, most of all between dyes with similar spectra (KIRAVIA Blue 520
+into BB515 in lung, 7.5-fold). This is why the terms are off by default.
+Compare a run with <code>use.variants = TRUE</code> on your own panel,
+looking at the pairs that matter to you, before using them.</p>
+<div class="float">
+<img src="figures/Variant_terms/variant_terms_bright.jpg" alt="Variant terms off and on, bright dyes"><div class="figcaption">Variant terms off and on, bright dyes</div>
+</div>
+<p>Two pairs of bright dyes in spleen stained with a 47-colour Aurora
+panel, unmixed with the variant terms off (left) and on (right). In the
+cells in the top 2% for BB515 that are negative for BV605, the spread of
+BV605 narrows from 3,064 to 1,226; in those bright for SBV515, the
+spread of BV650 narrows from 2,361 to 875 (robust SD; lower is better).
+Elsewhere in the same panel, between dyes with similar spectra, the
+terms can widen the negatives instead (see above).</p>
+</div>
+<div class="section level2">
+<h2 id="reviewing-the-terms">Reviewing the terms<a class="anchor" aria-label="anchor" href="#reviewing-the-terms"></a>
+</h2>
+<p>The app’s Review page shows the terms of a run: a table with one row
+per dye (<code>events</code>, <code>shapes</code>, <code>rho.q99</code>,
+<code>var.angle</code>, whether it kept a term and why not), and for
+each fluorophore its reference spectrum with the detector noise and the
+learnt term’s spread at the dye’s brightness, in the same layout as
+<code><a href="../reference/spectral.mismatch.plot.html">spectral.mismatch.plot()</a></code>.</p>
+<p>From R:</p>
+<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">model</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span> <span class="st">"AutoSpectral_run/autospectral_model.rds"</span> <span class="op">)</span></span>
+<span><span class="va">terms</span> <span class="op">&lt;-</span> <span class="va">model</span><span class="op">$</span><span class="va">variant.terms</span></span>
+<span><span class="va">terms</span><span class="op">$</span><span class="va">dyes</span><span class="op">[</span> , <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span> <span class="st">"fluorophore"</span>, <span class="st">"particle"</span>, <span class="st">"shapes"</span>, <span class="st">"rho.q99"</span>, <span class="st">"var.angle"</span>, <span class="st">"term"</span>, <span class="st">"reason"</span> <span class="op">)</span> <span class="op">]</span></span></code></pre></div>
+<p>On beads, a large <code>var.angle</code> on a tandem is a hint of
+breakdown in the control or the vial; on cells, check first whether the
+variation sits where AF does. A large one on a polymer dye usually
+reflects direct excitation of its acceptor by a second laser.</p>
+</div>
+<div class="section level2">
+<h2 id="running-it">Running it<a class="anchor" aria-label="anchor" href="#running-it"></a>
+</h2>
+<p>With the app or <code><a href="../reference/run.autospectral.html">run.autospectral()</a></code> the terms are learnt
+and used as part of the run. With your own model:</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">model</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/set.model.variant.terms.html">set.model.variant.terms</a></span><span class="op">(</span> <span class="va">model</span>, control.dir <span class="op">=</span> <span class="st">"./SSC"</span>,</span>
+<span>                                  control.def.file <span class="op">=</span> <span class="st">"fcs_control_file.csv"</span>,</span>
+<span>                                  asp <span class="op">=</span> <span class="va">asp</span> <span class="op">)</span></span>
 <span></span>
-<span><span class="fu"><a href="../reference/unmix.fcs.html">unmix.fcs</a></span><span class="op">(</span> fcs.file <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span> <span class="va">fully.stained.dir</span>, <span class="st">"C3 Lung_GFP_003_Samples.fcs"</span> <span class="op">)</span>,</span>
-<span>           spectra <span class="op">=</span> <span class="va">spectra</span>,</span>
-<span>           asp <span class="op">=</span> <span class="va">asp</span>,</span>
-<span>           flow.control <span class="op">=</span> <span class="va">flow.control</span>,</span>
-<span>           method <span class="op">=</span> <span class="st">"AutoSpectral"</span>,</span>
-<span>           af.spectra <span class="op">=</span> <span class="va">lung.af</span>,</span>
-<span>           spectra.variants <span class="op">=</span> <span class="va">variants</span>,</span>
-<span>           parellel <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>           threads <span class="op">=</span> <span class="fl">0</span>,</span>
-<span>           pipeline <span class="op">=</span> <span class="st">"joint"</span>,</span>
-<span>           n.passes <span class="op">=</span> <span class="fl">1</span> <span class="op">)</span></span></code></pre></div>
-<p>Most datasets I have tested show good results with a single pass.
-Setting <code>n.passes</code> to anywhere between 2 and 10 can show some
-improvement, larger improvement in some messy data sets. This will
-increase the computational time roughly linearly unless the data
-converges early.</p>
+<span><span class="fu"><a href="../reference/unmix.folder.html">unmix.folder</a></span><span class="op">(</span> fcs.dir <span class="op">=</span> <span class="st">"./Fully stained"</span>, asp <span class="op">=</span> <span class="va">asp</span>, model <span class="op">=</span> <span class="va">model</span>,</span>
+<span>              pipeline <span class="op">=</span> <span class="st">"noise"</span> <span class="op">)</span></span></code></pre></div>
+<p>Stored terms stay in use while the noise model, the AF row they were
+learnt with and the control file are unchanged. If one of those changes,
+the model stops using them, with a warning, until
+<code><a href="../reference/set.model.variant.terms.html">set.model.variant.terms()</a></code> is run again.</p>
+</div>
+<div class="section level2">
+<h2 id="limits-of-this-version">Limits of this version<a class="anchor" aria-label="anchor" href="#limits-of-this-version"></a>
+</h2>
+<ul>
+<li>Each control, negative and unstained sample is read whole, not
+inside a scatter gate.</li>
+<li>Terms are learnt against the base spectra; a sample unmixed with
+corrected spectra uses them unchanged.</li>
+<li>A bead-learnt term is applied to cell samples with the thresholds
+and negatives of the noise model’s unstained cell sample.</li>
+<li>Positive and negative beads within one control are not separated;
+the positives are those above the negatives’ 99.5th percentile.</li>
+<li>Viability dyes are treated like any other dye.</li>
+</ul>
+</div>
+<div class="section level2">
+<h2 id="mathematical-formulation">Mathematical formulation<a class="anchor" aria-label="anchor" href="#mathematical-formulation"></a>
+</h2>
 <div class="section level3">
-<h3 id="additional-joint-pipeline-tuning">Additional joint-pipeline tuning<a class="anchor" aria-label="anchor" href="#additional-joint-pipeline-tuning"></a>
+<h3 id="notation">Notation<a class="anchor" aria-label="anchor" href="#notation"></a>
 </h3>
-<p>A few more arguments let you tune the joint pipeline beyond
-<code>n.passes</code>:</p>
-<p><strong>Multipass autofluorescence refinement.</strong>
-<code>n.af.passes</code> (default <code>1</code>) controls how many AF
-extraction passes are run per cell. The first pass uses matching pursuit
-to assign an AF candidate to every cell; if <code>n.af.passes</code> is
-greater than 1, subsequent passes revisit the highest-abundance AF cells
-(controlled by <code>refine.af.quantile</code>, default
-<code>0.5</code>, the fraction of cells taken forward for reassessment —
-set to <code>1</code> to reassess everyone) and can refine the AF
-assignment further. Like <code>n.passes</code>, this trades additional
-computation time for improved AF characterization, and is most useful
-for tissue samples with more heterogeneous autofluorescence; PBMC data
-typically shows negligible benefit.</p>
-<p><strong>Collinear fluorophore handling.</strong>
-<code>collinear.threshold</code> (default <code>0.5</code>) sets the
-cosine similarity above which two fluorophore variants are treated as
-structurally collinear (e.g. APC/BUV661) and routed into conflict
-resolution rather than independent assignment. Lower values trigger
-conflict resolution more often (more thorough, slower); higher values
-allow more variants to be committed based on minimizing spillover from
-the brighter fluorophore alone, which is faster but can understate a
-dimmer collinear fluorophore’s true abundance.
-<code>joint.pair.resolution</code> (default <code>TRUE</code>) turns
-this conflict-resolution step on or off; when enabled, a small
-combinatorial test is run specifically for the competing pair(s) to find
-a better joint solution.</p>
-<p><strong>Per-cell detector weighting.</strong>
-<code>cell.weight</code> (default <code>FALSE</code>, but
-<code>TRUE</code> automatically on ID7000 data) applies per-cell
-weighting to the joint solve based on each detector’s fitted signal,
-with <code>noise.floor</code> (default <code>125</code>) preventing
-near-dark channels from receiving runaway weight. <code>alpha</code>
-(default <code>0.5</code>) balances residual minimization against
-covariance-based spillover minimization when scoring candidate
-variants.</p>
-<p>Most users won’t need to touch these — the defaults were chosen from
-testing across Aurora, ID7000 and S8 data — but they’re there if you’re
-working with an unusually noisy panel or you want to explore how they
-impact the unmixing.</p>
-<p>Unmixed FCS files will appear in folder
-<code>./autospectral_unmixed</code>.</p>
-<p>Add a <code>file.suffix</code> argument if you want a tag on the FCS
-file’s name to differentiate it from other versions.</p>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr class="header">
+<th>Symbol</th>
+<th>Meaning</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td><span class="math inline">\mathbf{s}_f</span></td>
+<td>Reference spectrum of dye <span class="math inline">f</span>, length
+<span class="math inline">D</span>
+</td>
+</tr>
+<tr class="even">
+<td><span class="math inline">a</span></td>
+<td>An event’s abundance of dye <span class="math inline">f</span>
+</td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\boldsymbol{\delta}</span></td>
+<td>Deviation of the event’s dye spectrum from <span class="math inline">\mathbf{s}_f</span>
+</td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\mathbf{C}_f</span></td>
+<td>Covariance of the dye’s spectrum per unit abundance squared, <span class="math inline">D \times D</span>
+</td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\mathbf{P}</span></td>
+<td>Least-squares unmixing of the control’s design (spectra, and the
+mean AF row for cells)</td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\tau^2_g</span></td>
+<td>Variance of fluorophore <span class="math inline">g</span> in the
+negatives</td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">V(\boldsymbol{\mu})</span></td>
+<td>Detector noise model at signal <span class="math inline">\boldsymbol{\mu}</span>
+</td>
+</tr>
+</tbody>
+</table>
 </div>
-<div class="section level2">
-<h2 id="legacy-pipeline-notes">Legacy pipeline notes:<a class="anchor" aria-label="anchor" href="#legacy-pipeline-notes"></a>
-</h2>
-<p>Setting the “speed” determines how many pre-screened candidate
-variants will be tested per cell. The options are “fast” = 1, “medium” =
-3, and “slow” = 10. This is based on quite a bit of testing with high
-parameter data from the Aurora, ID7000 and S8. For data with messier
-fluorophores (like that BUV661 above), using “slow” is likely to show
-some improvement. If you are using more modern fluorophores, you may
-find minimal difference now when using “fast”.</p>
-<p>If you want to set the number of variants yourself, you can do this
-by providing the <code>n.variants</code> argument. This will override
-“speed”. In the call below, for instance, we’ve requested to test up to
-100 variants per cell (depending on what’s actually available). This
-would be comparable to the previous “slow” brute force approach.</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/unmix.fcs.html">unmix.fcs</a></span><span class="op">(</span> fcs.file <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span> <span class="va">fully.stained.dir</span>, <span class="st">"C3 Lung_GFP_003_Samples.fcs"</span> <span class="op">)</span>,</span>
-<span>           spectra <span class="op">=</span> <span class="va">spectra</span>,</span>
-<span>           asp <span class="op">=</span> <span class="va">asp</span>,</span>
-<span>           flow.control <span class="op">=</span> <span class="va">flow.control</span>,</span>
-<span>           method <span class="op">=</span> <span class="st">"AutoSpectral"</span>,</span>
-<span>           af.spectra <span class="op">=</span> <span class="va">lung.af</span>,</span>
-<span>           spectra.variants <span class="op">=</span> <span class="va">variants</span>,</span>
-<span>           n.variants <span class="op">=</span> <span class="fl">100</span> <span class="op">)</span></span></code></pre></div>
+<div class="section level3">
+<h3 id="the-model">The model<a class="anchor" aria-label="anchor" href="#the-model"></a>
+</h3>
+<p>An event bright for dye <span class="math inline">f</span> carries
+<span class="math inline">a\,(\mathbf{s}_f + \boldsymbol{\delta})</span>
+in place of <span class="math inline">a\,\mathbf{s}_f</span>, with</p>
+<p><span class="math display">\mathrm{E}[\boldsymbol{\delta}] =
+\mathbf{0}, \qquad \mathrm{Cov}(a\,\boldsymbol{\delta}) =
+a^2\,\mathbf{C}_f .</span></p>
+<p>So the spectral variation adds a covariance that grows with <span class="math inline">a^2</span>, on top of the detector noise <span class="math inline">\mathrm{diag}\,V(\boldsymbol{\mu})</span>, which
+grows with <span class="math inline">a</span>.</p>
 </div>
-<div class="section level2">
-<h2 id="accuracy">Accuracy<a class="anchor" aria-label="anchor" href="#accuracy"></a>
-</h2>
-<p>To demonstrate the effectiveness and accuracy of this approach, we
-created a set of synthetic data. In this 42-colour data set from the
-Aurora, BUV661 and APC are used to detect CD19 and Foxp3, markers that
-are not co-expressed. We created a set of data in silico where the raw
-data for BUV661+ and APC+ events (based on OLS unmixing) were combined
-or maintained as separate original events. In this way, ground truth is
-available for BUV661+, APC+ and BUV661+APC+ events. When unmixed using
-OLS, populations containing BUV661 suffered from misclassification with
-respect to a positivity threshold for APC set based on a value double
-that of the 99.5th percentile on the unstained sample. These false
-positivity errors were reduced when per-cell spectral selection was
-performed, and the median absolute deviation of ground truth BUV661+APC-
-events in the APC channel was reduced from 2194 to 723.</p>
-<p><img src="figures/Synthetic_perCell_fluor.jpg" alt="Synthetic per-cell fluorophore optimization"> Synthetic data
-showing that per-cell optimization of the fluorophore signatures reduces
-spillover spread. This example was produced using the legacy pipeline.
-Similar results are obtained with the new joint covariance pipeline.</p>
-<p>Correspondingly, the cosine similarity between the model’s
-predictions for BUV661 and the actual data for BUV661 was closer to 1
-(identity), consistent with more accurate modelling of the underlying
-data.</p>
-<p><img src="figures/perCellFluor_similarity.jpg" alt="Matching the underlying spectrum"> Distribution of cosine
-similarity values between the ground truth and the assigned spectrum for
-BUV661. Comparison between standard OLS unmixing and AutoSpectral with
-per-cell fluorophore optimization on synthetic data. Stats by
-Komogorov-Smirnov test.</p>
+<div class="section level3">
+<h3 id="estimating-mathbfc_f">Estimating <span class="math inline">\mathbf{C}_f</span><a class="anchor" aria-label="anchor" href="#estimating-mathbfc_f"></a>
+</h3>
+<p><strong>Cell controls.</strong> In 6 quantile bins <span class="math inline">b</span> of <span class="math inline">a</span>, with
+the reference and its linear trend in <span class="math inline">a</span>
+removed, the 0.1% most extreme events trimmed and the predicted noise
+taken off,</p>
+<p><span class="math display">\widehat{\mathrm{Cov}}_b -
+\overline{\mathrm{diag}\,V}_b = \mathbf{B} +
+\overline{a^2}_b\,\mathbf{C}_f + \text{error},</span></p>
+<p>fitted element-wise across bins; <span class="math inline">\mathbf{B}</span> (AF differences, negative
+mismatch) does not grow with the dye and is discarded.</p>
+<p><strong>Bead controls.</strong> <span class="math inline">\mathbf{C}_f = \left(\widehat{\mathrm{Cov}}_{+} -
+\widehat{\mathrm{Cov}}_{-} - \Delta\overline{\mathrm{diag}\,V}\right) /
+\overline{a^2}_{+}</span>. With three or more bead controls, their
+element-wise median is subtracted first.</p>
 </div>
-<div class="section level2">
-<h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a>
-</h2>
+<div class="section level3">
+<h3 id="replication-and-selection">Replication and selection<a class="anchor" aria-label="anchor" href="#replication-and-selection"></a>
+</h3>
+<p>Split the events into halves <span class="math inline">h = 1,
+2</span>. Eigenvectors <span class="math inline">\mathbf{e}_i</span>
+(eigenvalues <span class="math inline">\lambda_i</span>) of <span class="math inline">\mathbf{C}^{(1)}_f</span> are sized in the second
+half, <span class="math inline">\eta_i =
+\mathbf{e}_i^\top\mathbf{C}^{(2)}_f\mathbf{e}_i</span>. Direction <span class="math inline">i</span> counts when</p>
+<p><span class="math display">\lambda_i &gt; 0, \qquad \eta_i \ge
+0.5\,\lambda_i, \qquad \eta_i &gt; 5 \times
+1.4826\,\mathrm{MAD}(\boldsymbol{\eta}),</span></p>
+<p>and its ramp starts below the control’s mean <span class="math inline">a^2</span> (below). Of these, up to 3 with the
+largest carried variance <span class="math inline">\eta_i \sum_{g \ne f}
+(\mathbf{P}_g\mathbf{e}_i)^2</span> form the shapes <span class="math inline">\mathbf{E}_f</span> (<span class="math inline">L
+\times D</span>) with sizes <span class="math inline">\boldsymbol{\eta}_f</span>, so <span class="math inline">\mathbf{C}_f \approx
+\mathbf{E}_f^\top\mathrm{diag}(\boldsymbol{\eta}_f)\,\mathbf{E}_f</span>.</p>
+<p>The variance the term adds to fluorophore <span class="math inline">g</span> at abundance <span class="math inline">a</span> is <span class="math inline">a^2\,\ell_g</span>, with <span class="math inline">\ell_g =
+\left[\mathbf{P}\,\mathbf{E}_f^\top\mathrm{diag}(\boldsymbol{\eta}_f)\,\mathbf{E}_f\,\mathbf{P}^\top\right]_{gg}</span>.
+The abundances at which it adds 0.1 and 1 times the negatives’ variance
+to the fluorophore it reaches most are</p>
+<p><span class="math display">a_{\mathrm{from}} = \sqrt{0.1}\;a_1,
+\qquad a_{\mathrm{full}} = a_1, \qquad a_1 = \min_{g \ne f}
+\sqrt{\tau^2_g / \ell_g},</span></p>
+<p>and the term is kept when</p>
+<p><span class="math display">\rho_{q99} =
+\left(\frac{a_{q99}}{a_1}\right)^2 \ge 5,</span></p>
+<p><span class="math inline">a_{q99}</span> the 99th percentile of the
+dye’s positives.</p>
+<p>The spectral angle reported for every dye is</p>
+<p><span class="math display">\theta_f =
+\arctan\frac{\sqrt{\mathrm{tr}\left(\mathbf{Q}\,\bar{\mathbf{C}}_f\,\mathbf{Q}\right)}}{\lVert\mathbf{s}_f\rVert},
+\qquad \mathbf{Q} = \mathbf{I} -
+\frac{\mathbf{s}_f\mathbf{s}_f^\top}{\lVert\mathbf{s}_f\rVert^2},</span></p>
+<p><span class="math inline">\bar{\mathbf{C}}_f</span> the mean of the
+two halves’ estimates; <span class="math inline">0</span> when <span class="math inline">\mathrm{tr}(\mathbf{Q}\bar{\mathbf{C}}_f\mathbf{Q})
+\le 0</span>.</p>
+</div>
+<div class="section level3">
+<h3 id="use-in-m2pg">Use in M2pg<a class="anchor" aria-label="anchor" href="#use-in-m2pg"></a>
+</h3>
+<p>After the first pass gives abundances <span class="math inline">\hat{x}_f</span>, each event gets, for every dye
+with a term and <span class="math inline">\hat{x}_f</span> above its
+threshold, a prior variance along its shapes</p>
+<p><span class="math display">\mathbf{T}_f =
+\left(r_f(\hat{x}_f)\,\hat{x}_f\right)^2\mathrm{diag}(\boldsymbol{\eta}_f),
+\qquad r_f(x) = \min\!\left(1, \max\!\left(0, \frac{\log x - \log
+a_{\mathrm{from}}}{\log a_{\mathrm{full}} - \log
+a_{\mathrm{from}}}\right)\right).</span></p>
+<p>The shapes of all such dyes are stacked under the AF shape bend’s,
+<span class="math inline">\mathbf{E} = [\mathbf{E}_{\mathrm{AF}};\,
+\mathbf{E}_{f_1};\, \dots]</span>, <span class="math inline">\mathbf{T}
+= \mathrm{blockdiag}(\mathbf{T}_{\mathrm{AF}}, \mathbf{T}_{f_1},
+\dots)</span>, and integrated out of the detector covariance,</p>
+<p><span class="math display">\mathbf{V}_{\mathrm{eff}} =
+\mathrm{diag}\,V(\boldsymbol{\mu}) +
+\mathbf{E}^\top\mathbf{T}\mathbf{E}.</span></p>
+<p>The second pass solves the penalised weighted fit with <span class="math inline">\mathbf{W} = \mathbf{V}_{\mathrm{eff}}^{-1}</span>,
+computed by the Woodbury identity,</p>
+<p><span class="math display">\mathbf{V}_{\mathrm{eff}}^{-1} =
+\mathbf{V}^{-1} - \mathbf{V}^{-1}\mathbf{E}^\top\left(\mathbf{T}^{-1} +
+\mathbf{E}\mathbf{V}^{-1}\mathbf{E}^\top\right)^{-1}\mathbf{E}\mathbf{V}^{-1},</span></p>
+<p>so only an <span class="math inline">L \times L</span> system per
+event is added. Directions along <span class="math inline">\mathbf{E}</span> count less in the fit in
+proportion to how much the allowed variation exceeds the detector noise
+there; see the <a href="18_Weighted_Least_Squares.html">Noise
+Modelling</a> page for the rest of M2pg.</p>
+</div>
+<div class="section level3">
+<h3 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a>
+</h3>
 <ul>
 <li>Kmet R, Novo D (2025). Reducing spreading: removing the impact of
 irrelevant dyes improves unmixed flow cytometry data. <em>Cytometry
 A</em>. <a href="https://doi.org/10.1002/cyto.a.24957" class="external-link">doi:10.1002/cyto.a.24957</a>
 </li>
-<li>Kohonen T (1995). <em>Self-organizing maps</em>. Springer.</li>
 <li>Mage PL, Konecny AJ, Mair F (2026). Measurement and prediction of
 unmixing-dependent spreading due to collinearity in spectral flow
 cytometry. <em>Cytometry A</em> 109(6):436-455. <a href="https://doi.org/10.1002/cyto.a.70044" class="external-link">doi:10.1002/cyto.a.70044</a>
@@ -473,6 +495,7 @@ compensation: Be panglossian, fret not. <em>Cytometry A</em>
 89(4):398-402. <a href="https://doi.org/10.1002/cyto.a.22820" class="external-link">doi:10.1002/cyto.a.22820</a>
 </li>
 </ul>
+</div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

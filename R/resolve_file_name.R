@@ -41,10 +41,10 @@ resolve.file.name <- function( path, fil, verbose = TRUE ) {
   # on disk, since that's what the user sees and expects in output.
   if ( verbose )
     message(
-      sprintf(
+      "\033[32m", sprintf(
         "File name mismatch: FCS keyword $FIL is \"%s\" but the file on disk is \"%s\". Using the name on disk.",
         fil, disk.name
-      )
+      ), "\033[0m"
     )
   
   disk.name

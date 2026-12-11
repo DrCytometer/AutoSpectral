@@ -49,7 +49,7 @@ save.unmixing.matrix <- function(
     # generate an OLS unmixing matrix
     unmixing.matrix <- solve( crossprod( spectra ) ) %*% t( spectra )
 
-    message( "OLS unmixing matrix saved." )
+    message( "\033[32m", "OLS unmixing matrix saved.", "\033[0m" )
 
   } else {
     # try to generate a WLS unmixing matrix
@@ -64,7 +64,7 @@ save.unmixing.matrix <- function(
     unmixing.matrix <- solve(
       t( spectra ) %*% W %*% spectra ) %*% ( t( spectra ) %*% W )
 
-    message( "WLS unmixing matrix saved." )
+    message( "\033[32m", "WLS unmixing matrix saved.", "\033[0m" )
   }
 
   if ( figures )

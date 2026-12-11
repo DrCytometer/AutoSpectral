@@ -1,5 +1,888 @@
 # Changelog
 
+## AutoSpectral 2.0.0 (in development)
+
+### New features
+
+- Spectral Correction, ported from Honeychrome (frozen at Honeychrome
+  `979c85e`, 9 Dec 2026):
+  [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md)
+  now corrects reference spectra from fully stained samples exactly as
+  Honeychrome’s Spectral Correction does, with its defaults: positivity
+  boundaries and per-event noise from each control’s spread in two terms
+  (per unit of brightness and per unit squared), the hypernegative check
+  as a weight on each event’s own noise, the proportion check, the
+  co-expression gate, line starts for refused pairs, the AF trend, the
+  plausibility box with a tandem’s parent coefficient free, the joint
+  lasso cross-check, phase two’s present dyes, rescue by phase one’s row
+  and the tandem parent-fraction row, the restricted held-out residual
+  gate, and smooth updates (10 rounds on fresh halves, gates lifted from
+  round 6). Every option of Honeychrome’s `FixSettings` is available
+  through `settings` (names with dots). Its events are unmixed by
+  per-cell AF with each file’s AF profile from the model. On the same
+  projected events it gives Honeychrome’s spillover matrix to 2e-16 and
+  the same accepted rows and gate decisions over 24 option settings.
+  **Breaking:**
+  [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md)
+  takes an `autospectral.model` and FCS file paths; the 1.x arguments
+  (`flow.control`, `variants`, `bg.mode`, `af.spectra` and the others)
+  are gone.
+- [`set.model.corrections()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.corrections.md):
+  runs Spectral Correction for each correction group of the model’s
+  sample table, measures the spillover spread again on the controls
+  under each group’s corrected spectra, and stores it in the model’s
+  `corrections` part (the base spectra are not changed). Groups whose
+  inputs are unchanged are kept.
+  [`set.correction.active()`](https://drcytometer.github.io/AutoSpectral/reference/set.correction.active.md)
+  unticks a corrected row.
+  [`unmix.corrected()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.corrected.md)
+  corrects, then unmixes a folder.
+- [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md)
+  and
+  [`unmix.folder()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.folder.md):
+  `use.corrections = TRUE` unmixes a file of a correction group with its
+  group’s active corrected rows; the AF envelopes are measured again
+  from each profile’s stored unstained events, the AF priors fitted
+  again, and the noise model, settled spread, AF shape bends and variant
+  terms used as learnt (as Honeychrome does). `UNMIXINGSETTINGS` records
+  `corrections=<group>`.
+- [`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md):
+  a `correction` stage between the preparation and the unmixing
+  (`correction = "table"`, the default, uses the sample table’s
+  correction groups; `"all"`, `"folder"`, `"none"`), with
+  `correction.args`; the ticks in `corrections_active.csv` decide which
+  corrected rows are used. `correction.apply` names the sample folders
+  whose fully stained cell files are unmixed with the corrected spectra,
+  as Honeychrome’s “Apply the corrections to the samples of”: each takes
+  its own group, else its folder’s, else the group of all samples.
+- Spectral Correction reads the fully stained samples, the unstained
+  sample and the controls in the event gating of the model’s spread (by
+  default
+  [`get.spectra.automated()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectra.automated.md)’s
+  cleaning: scatter maxima and the Area/Height singlet gate), as
+  Honeychrome reads its Singlets gate (`gating`, `singlet.quantiles`,
+  `remove.doublets` of
+  [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md)).
+- The app has a Spectral correction page laid out as Honeychrome’s: the
+  fully stained samples, corrected together or one sample folder at a
+  time, each group’s unstained sample (Auto: matched by scatter, or
+  Match Unstained), events, seed, fluorophores kept fixed and the
+  advanced settings. It comes before the Run page and only sets up the
+  run’s correction stage (“Correct the spectra in this run”); Start on
+  the Run page runs it and, by default (“Stop after spectral correction
+  to check it”), stops after that stage unless it has already run with
+  the same setup. The page then shows the results per group with Active
+  ticks, the spectral change heatmap and base against corrected traces;
+  a sample unmixed with the base and with the corrected spectra side by
+  side (axis scales shared); whether the run unmixes with the
+  corrections and for which sample folders. The Run page and the Samples
+  page no longer set correction groups.
+- Several AF profiles per sample, as in Honeychrome: a sample table’s
+  `af.profile` can name several profiles separated by `";"` (for example
+  lymphocytes and monocytes). Their spectra are stacked into one AF
+  library, each keeping its own variance of the negative; positivity is
+  judged at the mean AF spectrum of the profile that best fits each
+  cell’s residual, the AF prior and AF shape bend are those of the
+  combined library (the bend learnt on the first of its profiles’
+  unstained samples), and M2pg’s negative variance is the first
+  profile’s, all as Honeychrome does. The app’s Samples page sets
+  several profiles per file, and its suggestion gives a file every
+  profile of the unstained sample it matches (up to three unstained
+  samples with “One unstained sample per file” unticked). Needs
+  AutoSpectralRcpp 2.0.0 (the per-cell AF kernel takes several mean
+  rows).
+- The noise pipeline numbers the AF Index across the experiment, as
+  Honeychrome does: every AF spectrum of every profile in the model has
+  one index, 1 to N, profiles in the model’s order and, within a
+  profile, spectra by spectral angle to its mean, closest first. A
+  cell’s AF Index then names the same AF spectrum in every file,
+  whichever profiles its sample was given. The `AUTOFLUORESCENCE`
+  keyword names its rows `AF<index>` in index order, and the AF Index
+  channel’s range is N + 1 (`define.keywords( af.index, n.af.index )`).
+  Files unmixed before keep their numbering until unmixed again.
+- [`learn.variant.terms()`](https://drcytometer.github.io/AutoSpectral/reference/learn.variant.terms.md):
+  the `dyes` table has a new column, `var.angle`: each dye’s spectral
+  variation beyond detector noise as an angle in degrees, reported
+  whether or not the dye keeps a term (0 when the noise model accounts
+  for all of it, NA when no covariance was measured). It uses only the
+  part of the covariance orthogonal to the dye’s spectrum, so it does
+  not depend on the other spectra in the model. Terms and unmixing are
+  unchanged.
+- [`writeFCS()`](https://drcytometer.github.io/AutoSpectral/reference/writeFCS.md)
+  writes the data offsets in full: a data segment ending on a round byte
+  count (such as 120000000) was written as `1.2e+08` and the write
+  stopped with “FCS header is 59 bytes”.
+- [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md)
+  writes the unmixed file one chunk of events at a time instead of
+  holding the whole file in memory (the same file, byte for byte, apart
+  from `$LAST_MODIFIED`), and removes a partial file when a run stops.
+  `chunk.size` now defaults to `NULL`: 250,000 events for
+  `pipeline = "noise"`, 2e6 otherwise.
+- Speed:
+  [`get.af.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/get.af.spectra.md)
+  finds the refinement’s nearest neighbours with
+  [`AutoSpectralRcpp::knn.fast()`](https://rdrr.io/pkg/AutoSpectralRcpp/man/knn.fast.html)
+  when installed (FNN otherwise); with AutoSpectralRcpp,
+  [`unmix.m2pg()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.m2pg.md)
+  takes its start and the variance of the negative from the per-cell AF
+  kernel instead of unmixing every event again in R.
+  [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md)
+  and
+  [`unmix.folder()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.folder.md)
+  fingerprint the model’s noise model once per call, not at every check
+  of the settled spread and variant terms. Same results to rounding.
+- [`get.spillover.spread()`](https://drcytometer.github.io/AutoSpectral/reference/get.spillover.spread.md):
+  the spillover spread and the unmixed positivity thresholds on their
+  own, without looking for spectral variants. Same numbers as
+  [`get.spectral.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectral.variants.md)
+  reports (both now share the same code), saved as
+  `spillover_spread.rds`.
+- [`autospectral.model()`](https://drcytometer.github.io/AutoSpectral/reference/autospectral.model.md):
+  one object carrying what the noise-model unmixing needs (spectra, AF
+  profiles, spillover spread, noise model, per-sample table), with
+  [`set.model.part()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.part.md),
+  [`check.autospectral.model()`](https://drcytometer.github.io/AutoSpectral/reference/check.autospectral.model.md),
+  [`define.sample.table()`](https://drcytometer.github.io/AutoSpectral/reference/define.sample.table.md)
+  and
+  [`set.model.samples()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.samples.md).
+  Each part records fingerprints of the spectra, control file and
+  settings it was built from, and a part built with other spectra is
+  refused, naming the step to run again.
+- [`estimate.noise.model()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.noise.model.md):
+  - fits one sigma0 per particle class (cells, beads) by default
+    (`sigma0.by.class = TRUE`).
+  - chooses the unstained cell sample automatically
+    (`unstained.sample = "auto"`, or `NULL` without an `AF` row): the
+    one with the lowest mean raw signal among the control file’s
+    unstained cell samples.
+  - fits from the bead controls alone when the control file has no
+    unstained cell sample.
+  - returns the negatives’ variances without AF (`cell.null.var`,
+    `bead.null.var`) and keeps up to 5,000 held-out negative events
+    (`cell.negatives`, `bead.negatives`) so they can be read again under
+    other spectra.
+  - accepts the result of
+    [`get.spillover.spread()`](https://drcytometer.github.io/AutoSpectral/reference/get.spillover.spread.md)
+    in place of
+    [`get.spectral.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectral.variants.md).
+- `readFCS( rows = )`: reads the given event indices (for example a
+  seeded random subsample) in bounded blocks.
+- Per-cell AF for the noise-model unmixing:
+  - `get.af.spectra( envelope = TRUE )` (the default) attaches the AF
+    profile’s negative envelope: how wide each fluorophore’s negative is
+    on the unstained cells at a given AF level, with the 5,000 unstained
+    events it was measured on. With `save = TRUE` an `.rds` beside the
+    CSV keeps it. A model built with other spectra measures it again
+    from those events.
+  - [`unmix.per.cell.af()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.per.cell.af.md):
+    per-cell AF unmixing with the positivity-weighted AF choice
+    (fluorophores a cell is clearly positive for, judged against the
+    envelope and the spillover spread, count less when choosing its AF),
+    the noise-aware AF abundance, and a refit of events with saturated
+    detectors on their other detectors. With `use.rcpp = TRUE` the
+    per-cell work runs in AutoSpectralRcpp (`unmix.per.cell.af.fast()`,
+    OpenMP, `threads`), with the same results; off by default until
+    checked on real panels.
+  - [`fit.af.prior()`](https://drcytometer.github.io/AutoSpectral/reference/fit.af.prior.md):
+    the per-sample prior of the noise-aware AF abundance, fitted on a
+    seeded 20,000-event subsample read with `readFCS( rows = )`.
+  - [`set.model.af.priors()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.af.priors.md):
+    fits the AF priors of a model’s files, or of the files given, and
+    holds them in the model’s new `af.priors` part, keyed by file name.
+    A stored prior is used again while its file, AF profile, spillover
+    spread and noise model are unchanged. A file with too few usable
+    events takes the prior of the unstained sample its AF profile was
+    extracted from, whose path the envelope now stores.
+  - [`add.af.envelope()`](https://drcytometer.github.io/AutoSpectral/reference/add.af.envelope.md):
+    adds the envelope to an AF profile extracted without one (for
+    example a CSV saved by 1.9.x) from its unstained sample, without
+    changing the AF spectra.
+- [`unmix.m2pg()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.m2pg.md):
+  noise-weighted unmixing with the positivity prior (M2pg), the unmixing
+  of the noise-model pipeline. Each detector counts by its expected
+  noise at the cell’s signal (the noise model of the particle class),
+  with a mild pull towards zero for fluorophores inside their negative’s
+  spread, removed again from what is reported; two rounds. The AF is
+  fixed at its noise-aware abundance when an AF prior is given,
+  otherwise chosen and solved with the fluorophores; samples without AF
+  use the noise fit’s negative variances. `use.rcpp = TRUE` runs it in
+  AutoSpectralRcpp (`unmix.m2pg.fast()`), with the same results.
+- AF shape bend: in high-AF cells the real AF spectrum differs a little
+  from every spectrum in the AF profile, which widens the spread of the
+  fluorophores whose spectra resemble AF.
+  [`learn.af.bend()`](https://drcytometer.github.io/AutoSpectral/reference/learn.af.bend.md)
+  learns, on the profile’s unstained sample, a few shapes along which AF
+  bends and by how much at each AF level;
+  [`set.model.af.bend()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.af.bend.md)
+  stores one bend per profile in the model’s `af.bend` part. With the
+  noise-aware AF abundance,
+  [`unmix.per.cell.af()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.per.cell.af.md)
+  reports the fluorophores of cells above the sample’s 70th AF
+  percentile with their AF allowed to bend (the bend allowed grows to
+  its full size at the 90th percentile; each fluorophore corrected by
+  the bend estimated without its own value), and
+  [`unmix.m2pg()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.m2pg.md)
+  gives less weight to what such a bend could explain. The AF abundance
+  and AF Index are unchanged. On by default (`af.shape.bend = TRUE`)
+  when the model holds a bend; with `use.rcpp = TRUE` the per-cell bend
+  runs in AutoSpectralRcpp (`af.bend.fluorophores.fast()`).
+- Settled spread: the first-pass spread is measured on a plain
+  least-squares fit of each control, before any per-cell AF or noise
+  weighting, so it is wider than what M2pg leaves.
+  [`settle.spillover.spread()`](https://drcytometer.github.io/AutoSpectral/reference/settle.spillover.spread.md)
+  unmixes the single-stained controls (each file read whole, as
+  [`get.spillover.spread()`](https://drcytometer.github.io/AutoSpectral/reference/get.spillover.spread.md)
+  reads it) with
+  [`unmix.m2pg()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.m2pg.md),
+  measures the spread again on the bright events of each control, puts
+  it in use and repeats until it changes by less than 1% at the median
+  (at most 8 rounds; a row that swings back and forth goes half of the
+  way from then on). Cell controls are unmixed with the AF profile of
+  their universal negative, extracted when the model has none, or the
+  model’s only profile; bead controls without AF.
+  [`set.model.settled.spread()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.settled.spread.md)
+  stores it in the model’s `settled.spread` part;
+  [`unmix.m2pg()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.m2pg.md)
+  then uses it for samples with AF, and AF priors and AF shape bends are
+  fitted under it. Samples without AF and the AF choice of
+  [`unmix.per.cell.af()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.per.cell.af.md)
+  keep the first-pass spread.
+- Spectral variant terms:
+  [`learn.variant.terms()`](https://drcytometer.github.io/AutoSpectral/reference/learn.variant.terms.md)
+  learns from each fluorophore’s single-stained control (the file read
+  whole, with its universal negative) how its spectrum varies from cell
+  to cell beyond detector noise (directions replicated in two halves of
+  the control, kept when they add at least 5 times the negatives’
+  variance to another fluorophore at the control’s brightness);
+  [`set.model.variant.terms()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.variant.terms.md)
+  stores them in the model’s `variant.terms` part.
+  `unmix.m2pg( use.variants = TRUE )` runs a second pass that gives less
+  weight to what such a variation could explain in events bright for a
+  dye with a term. Off by default; the terms act with the AF fixed by an
+  AF prior, or without AF. The discrete spectral variants of the `joint`
+  and `legacy` pipelines are unchanged.
+- [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md),
+  [`unmix.folder()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.folder.md):
+  `pipeline = "noise"` unmixes with an `autospectral.model` (`model =`):
+  per-cell AF with the positivity-weighted choice and the noise-aware
+  abundance, then
+  [`unmix.m2pg()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.m2pg.md)
+  with the settled spread, the AF shape bend and, with
+  `use.variants = TRUE`, the variant terms. Each file is resolved as
+  Honeychrome resolves its samples: cells or beads from `particle`, the
+  model’s sample table or the file name; its AF profile from
+  `af.profile`, the sample table or the model’s only profile (bead
+  samples without AF); its AF prior from the model, fitted when missing.
+  A file left with AF profile `"auto"` (several profiles, none named)
+  stops the call, naming it. Data clamped at zero get the noise fit’s
+  weights for clamped data (`noise.weights = "auto"`).
+  [`unmix.folder()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.folder.md)
+  enters the folder’s files in the model’s sample table (`af.assignment`
+  names their AF profiles), fits their AF priors once, and returns the
+  model. Asking for `pipeline = "noise"` without a model stops.
+  `spectra` and `flow.control` are optional with a model.
+- `learn.variant.terms( extract.af = TRUE )`: the AF row of the cell
+  controls is the mean AF of the noise model’s unstained cell sample.
+  When the model holds no AF profile extracted from that sample, it is
+  extracted with
+  [`get.af.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/get.af.spectra.md)
+  and
+  [`set.model.variant.terms()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.variant.terms.md)
+  adds it to the model, as Honeychrome uses the AF profile assigned to
+  that sample. Before, a model with several AF profiles and none from
+  that sample learnt the terms without an AF row (7C with the Spleen and
+  Lung profiles: 29 terms, against 33 learnt with the Spleen profile’s
+  AF row).
+- The settled spread is kept current while the AF profiles its cell
+  controls were unmixed with are unchanged; AF profiles added for
+  samples (or by the variant terms) no longer make it stale. Settled
+  spreads stored before keep working.
+- `unmix.m2pg( noise.weights = "clamped" )`: the noise fit’s weights for
+  data clamped at zero (Poisson weights with a floor, or flat), with the
+  positivity prior, without the settled spread, AF shape bend or variant
+  terms.
+- [`estimate.unmix.time()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.unmix.time.md)
+  times the noise pipeline (skipped when AutoSpectralRcpp 2.0.0 or later
+  is installed);
+  [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md)
+  prints the estimate before a noise-pipeline run without it.
+- [`define.keywords()`](https://drcytometer.github.io/AutoSpectral/reference/define.keywords.md):
+  `pipeline` and `settings` write `AUTOSPECTRALPIPELINE` and
+  `UNMIXINGSETTINGS`. Files unmixed by the noise pipeline record
+  Honeychrome’s method label in `UNMIXINGMETHOD` and, in
+  `UNMIXINGSETTINGS`, the particle class, AF profile and prior, weights,
+  settled spread, AF shape bend, variant terms and the spectra’s
+  fingerprint.
+- [`prepare.unmixing()`](https://drcytometer.github.io/AutoSpectral/reference/prepare.unmixing.md):
+  builds the noise-model unmixing’s model in one call (AF profiles of
+  every unstained cell sample, spillover spread, noise model, variant
+  terms, settled spread, AF shape bends) and saves it after every step.
+  Called again with the same output folder, it reuses each step whose
+  inputs (spectra, control file and control files, unstained samples,
+  settings, earlier steps) are unchanged.
+- [`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md):
+  the whole noise pipeline from the control file to the unmixed files
+  (control file check, per-sample table, spectra given or from
+  [`get.spectra.automated()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectra.automated.md),
+  the preparation, unmixing), with a stage table (`stages.csv`) and a
+  table of unmixed files written as it goes. Started again after an
+  error, an interruption or a killed R session, it carries on from the
+  first stage whose inputs changed and does not unmix finished files
+  again. `stop.after` ends a run after a chosen stage. Cell files
+  without an AF profile stop the run before any heavy work.
+  [`read.run.status()`](https://drcytometer.github.io/AutoSpectral/reference/read.run.status.md)
+  reads both tables, also while a run is going on.
+- The steps’ figures and tables (AF spectra, spread heatmap, spectra) go
+  into the run’s output folder instead of the working directory.
+- [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md)
+  returns, invisibly, the path of the file it wrote.
+- [`launch.autospectral.app()`](https://drcytometer.github.io/AutoSpectral/reference/launch.autospectral.app.md):
+  the AutoSpectral app (formerly the separate AutoSpectralHelper app)
+  now ships with the package, as an optional front end. The cytometer is
+  chosen once, at the top. The app stops a few seconds after its last
+  browser tab is closed (a reload does not stop it); runs started from
+  it carry on.
+  - Control file page: builds the table with
+    [`create.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/create.control.file.md)
+    (so it gains the channel reassignment for instruments missing a
+    laser, CytoStellar, the automatic universal negatives and the
+    unstained and cells/beads detection) from the FCS files in the
+    chosen folder and its subfolders, or opens a saved control file and
+    finds the folder holding its controls. The mode (Automated or Legacy
+    gating) is a drop-down. AF and negative rows are marked as
+    unstained.
+  - Samples page: each sample file’s AF profile, cells or beads, and
+    correction group, offering the AF profiles a run with the control
+    file will extract or those of a saved model; saved as a CSV for
+    `run.autospectral( samples = )` and into the model for
+    [`unmix.folder()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.folder.md).
+    No profile is assigned when files are loaded. “Suggest AF profiles
+    from scatter”
+    ([`suggest.af.profiles()`](https://drcytometer.github.io/AutoSpectral/reference/suggest.af.profiles.md))
+    fills the selected cell files, or all of them, replacing any profile
+    already chosen, and Undo puts back the profiles it replaced. Adding
+    a folder registers the files named as unstained as additional
+    unstained samples (a file that scatters as beads is set to beads
+    instead).
+  - Both pages take unstained samples outside the control file, as files
+    or whole folders (saved as `unstained_samples.csv`), keep load and
+    suggestion warnings in a collapsible Notes and warnings panel, and
+    have tables that can be made taller or shorter.
+  - Run page: starts
+    [`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)
+    in a separate R process that keeps going when the app is closed (on
+    macOS the computer is kept from idle sleep), in a new folder
+    `AutoSpectral_run_<date>_<time>` made at Start (the name and parent
+    folder can be changed; a non-empty folder is not reused). It follows
+    the run’s stages, files and log, and stops or resumes it; each run
+    folder gets `run_autospectral.R`, the same call as a script, and
+    recent runs are listed. “Learn spectral variant terms” and “Use the
+    variant terms when unmixing”: Learn is ticked by default and Use is
+    not; unticking Learn unticks and disables Use.
+  - Review page: any run folder’s stages, control file issues, samples
+    and unmixed files; a Spectral QC table and plot (each spectrum’s
+    cosine similarity to the cytometer’s library spectrum,
+    PASS/WARNING/FAIL as in
+    [`spectral.reference.plot()`](https://drcytometer.github.io/AutoSpectral/reference/spectral.reference.plot.md),
+    with its peak detector against the control file’s channel); the
+    spillover spread heatmap, drawn from the run’s
+    `spillover_spread.rds`; the variant terms (a table per dye and, per
+    fluorophore, its spectrum with the detector noise SD and the learnt
+    term’s SD at the dye’s brightness, as in Honeychrome); an
+    interactive biaxial (file and channels chosen on the page, a logicle
+    scale per channel, and dragging an axis changes its scale: near zero
+    the width of the linear region, further out the top of the scale;
+    axis labels carry the control file’s markers, as “CD4 BV421-A”, and
+    clicking one switches its channel; a Gate menu shows every event,
+    the events off the scatter maxima, or the singlets, cleaned as the
+    controls are); the run’s figures and the model summary. The Spectral
+    correction page’s comparison plots work the same way.
+  - The app keeps where it was left (cytometer, control folder, file and
+    table, sample folders and table, additional unstained samples, run
+    folder) in `autospectral_app_state.rds` in its start folder and
+    restores it when opened there again; “Start afresh” at the top
+    forgets it.
+  - The app needs shiny, DT, shinyFiles, shinyjs and callr, which are
+    suggested, not installed.
+- [`create.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/create.control.file.md)
+  finds unstained controls and cells or beads as Honeychrome does.
+  Unstained: “unstained” anywhere in the file’s path, or “Unst” /
+  “Unstain” as a word of its own in the tube name (“Unstim” does not
+  count). Cells or beads: from the file name (“bead” and not “cells”, or
+  “cells” and not “bead”), else from forward and side scatter: the log10
+  area of the tightest ellipse holding a quarter of the events on log
+  scatter, beads below -2.9 (and more than 0.4 below the broadest
+  unstained cell sample). A type found from scatter is reported.
+  [`match.fluorophores()`](https://drcytometer.github.io/AutoSpectral/reference/match.fluorophores.md)
+  and
+  [`match.markers()`](https://drcytometer.github.io/AutoSpectral/reference/match.markers.md)
+  use the same unstained rule.
+- Control-file rows named “negative” in any capitalisation (and
+  “Negative beads”) are treated as negatives by the spread, variant and
+  noise-model steps, the unstained plan and the control-file check;
+  before, a lowercase “negative” was taken for a dye (with a warning)
+  and its bead negative was missed by the noise model.
+- The spillover spread heatmap
+  ([`get.spillover.spread()`](https://drcytometer.github.io/AutoSpectral/reference/get.spillover.spread.md),
+  [`get.spectral.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectral.variants.md))
+  was drawn all grey: the matrix’s NA diagonal made every row’s length,
+  and so the whole normalised matrix, NA. Rows are now scaled over their
+  off-diagonal entries; the diagonal stays blank. The normalised CSV
+  written beside it is fixed the same way.
+- [`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)
+  and
+  [`prepare.unmixing()`](https://drcytometer.github.io/AutoSpectral/reference/prepare.unmixing.md)
+  hold `run.lock` in their output folder while they run: a second run in
+  the same folder stops at once, and a lock left by a process that has
+  ended is replaced.
+- [`suggest.af.profiles()`](https://drcytometer.github.io/AutoSpectral/reference/suggest.af.profiles.md):
+  suggests each sample’s AF profile by matching its forward and side
+  scatter to the unstained samples the profiles were extracted from (a
+  Gaussian mixture per unstained sample in log FSC x log SSC, BIC
+  choice), as Honeychrome’s AF auto-assign; samples largely outside
+  every reference are flagged.
+- [`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)
+  includes the FCS files in subfolders of `fcs.dir` and keeps the
+  subfolders in its output;
+  [`prepare.unmixing()`](https://drcytometer.github.io/AutoSpectral/reference/prepare.unmixing.md)
+  and
+  [`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)
+  take `unstained.samples` as a CSV (columns `af.profile`, `file`).
+  [`create.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/create.control.file.md)
+  matches fluorophores and markers, and recognises unstained and
+  negative controls, on the file name without its folders, so control
+  files may list controls in subfolders of `control.dir`.
+- [`create.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/create.control.file.md)
+  returns the control table invisibly, and with `write = FALSE` only
+  returns it.
+
+### Changes
+
+- [`get.spillover.spread()`](https://drcytometer.github.io/AutoSpectral/reference/get.spillover.spread.md),
+  [`learn.variant.terms()`](https://drcytometer.github.io/AutoSpectral/reference/learn.variant.terms.md)
+  /
+  [`set.model.variant.terms()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.variant.terms.md)
+  and
+  [`settle.spillover.spread()`](https://drcytometer.github.io/AutoSpectral/reference/settle.spillover.spread.md)
+  /
+  [`set.model.settled.spread()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.settled.spread.md)
+  read the controls, universal negatives and unstained cells in the
+  event gating the spectra were isolated with (`gating`): `"automated"`
+  (the default) applies
+  [`get.spectra.automated()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectra.automated.md)‘s
+  cleaning
+  ([`read.fcs.clean()`](https://drcytometer.github.io/AutoSpectral/reference/read.fcs.clean.md):
+  scatter maxima and the Area/Height singlet gate at
+  `singlet.quantiles`, with `remove.doublets`); a `flow.control` from
+  [`define.flow.control()`](https://drcytometer.github.io/AutoSpectral/reference/define.flow.control.md)
+  uses the events inside each control’s scatter gate; `"none"` reads
+  every event, as before; Honeychrome reads its base gate.
+  [`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)
+  passes the `singlet.quantiles` and `remove.doublets` of `spectra.args`
+  on to these steps; the stage fingerprints and the models’ stored terms
+  and settled spread record the gating, so existing runs build these
+  steps again. The spread under a correction group’s corrected spectra
+  is measured in the gating of the model’s spread.
+
+- [`get.af.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/get.af.spectra.md):
+  the first row (the mean AF spectrum) is scaled to peak 1 like every
+  other row, as in Honeychrome. Before, its peak was below 1 (0.875 for
+  the 7-colour panel’s liver), so events given that row reported an AF
+  abundance too large by the same factor. Extract the AF profiles again;
+  AF priors, AF shape bends, variant terms and settled spreads built
+  with the old profiles are refused as stale.
+
+- The condition-number warning of
+  [`get.fluorophore.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/get.fluorophore.spectra.md),
+  [`get.spectra.automated()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectra.automated.md)
+  and
+  [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md)
+  is given only above the number of fluorophores or 10, whichever is
+  larger, as in Honeychrome, so small panels no longer warn at condition
+  numbers that are normal for them.
+  [`get.fluorophore.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/get.fluorophore.spectra.md)
+  gains `check.condition` (default `TRUE`);
+  [`get.spectra.automated()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectra.automated.md)
+  turns it off when its legacy fallback re-extracts the controls that
+  failed the library check, which warned about the condition number of
+  that subset (for example 7.49 for 6 controls and AF of a 40-colour
+  panel).
+
+- [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md)
+  and
+  [`unmix.folder()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.folder.md)
+  now default to `pipeline = "noise"`. A call without `model` that
+  leaves `pipeline` at its default falls back to `pipeline = "joint"`
+  with a warning, so 1.x scripts still run; pass `pipeline = "joint"` to
+  keep the 1.x unmixing without the warning.
+
+- [`estimate.noise.model()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.noise.model.md):
+  `sigma0.by.class` now defaults to `TRUE`. Pass
+  `sigma0.by.class = FALSE` for the 1.9.x model.
+
+- [`get.som.codes()`](https://drcytometer.github.io/AutoSpectral/reference/get.som.codes.md):
+  without AutoSpectralRcpp, the SOM behind
+  [`get.af.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/get.af.spectra.md)
+  and
+  [`get.fluor.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.fluor.variants.md)
+  now runs the same batch algorithm as `som_train_batch_cpp()` in base
+  R, in place of
+  [`FlowSOM::SOM()`](https://rdrr.io/pkg/FlowSOM/man/SOM.html). Installs
+  with and without AutoSpectralRcpp now give the same codebook for the
+  same seed (agreement to about 1e-15 on three unstained Aurora
+  samples). AF spectra from installs without AutoSpectralRcpp will
+  differ from 1.9.x.
+
+- FlowSOM, CompensAID and flowCore are no longer suggested. The
+  CompensAID comparison and AF index imaging figure scripts have moved
+  out of `inst/scripts`.
+
+- `use.variants` stays `FALSE` by default in
+  [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md),
+  [`unmix.folder()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.folder.md),
+  [`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)
+  and
+  [`estimate.unmix.time()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.unmix.time.md),
+  and “Use the variant terms when unmixing” is now unticked by default
+  on the app’s Run page: on a 40-colour panel the terms widened more
+  negatives than they narrowed. The terms are still learnt by default.
+  With `use.variants = TRUE`, files without terms (no terms learnt, or
+  data clamped at zero) are unmixed without them and no longer warn.
+
+- Marker names in unmixed files: the noise pipeline wrote only the
+  fluorophore names to `$PnS` (1.x wrote the markers from
+  `flow.control`). The model now holds `markers`, set from the control
+  file’s `marker` column by
+  [`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)
+  and
+  [`prepare.unmixing()`](https://drcytometer.github.io/AutoSpectral/reference/prepare.unmixing.md),
+  and
+  [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md)
+  writes them when no `flow.control` is given.
+
+- [`create.biplot()`](https://drcytometer.github.io/AutoSpectral/reference/create.biplot.md),
+  [`compare.unmixed.data()`](https://drcytometer.github.io/AutoSpectral/reference/compare.unmixed.data.md)
+  and
+  [`compare.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/compare.unmix.md):
+  new `markers` argument (such as a model’s `markers`) labels the axes
+  with marker and channel, as “CD4 BV421-A”. File names are unchanged.
+
+- Console colours: progress messages are green throughout (177 messages
+  that used the console default, which RStudio shows red), warnings that
+  do not stop anything are yellow, and error reports are left in the
+  default red.
+
+- [`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md):
+  a change of the control file’s markers unmixes the files again, so the
+  new names are written.
+
+- Thermo Fisher Bigfoot: `get.autospectral.param( "bigfoot" )`, with the
+  scatter channels (`FSC07-A`, `SSC58-A`), data ceiling (100,000) and
+  non-spectral channels Honeychrome uses; its 51 detectors, lasers and
+  filters in `cytometer_database.csv` (`Bigfoot`, `Bigfoot_description`,
+  `Bigfoot_laser`); peak channels in `fluorophore_database.csv`
+  (`channel.bigfoot`, from the Xenith’s peak channel and the Bigfoot
+  detector with the nearest filter on the same laser); “Bigfoot” in the
+  app’s cytometer menu. There is no Bigfoot spectral reference library,
+  so the library check of
+  [`get.spectra.automated()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectra.automated.md)
+  is skipped and the Spectral QC reports “No Reference Available”.
+
+- [`spectral.reference.plot()`](https://drcytometer.github.io/AutoSpectral/reference/spectral.reference.plot.md)
+  and the app’s Spectral QC report “No Reference Available” for a
+  cytometer without a reference library instead of stopping.
+
+### Deprecated
+
+- [`unmix.gls()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.gls.md),
+  [`unmix.af.gls()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.af.gls.md)
+  and
+  [`correct.spectra.glasso()`](https://drcytometer.github.io/AutoSpectral/reference/correct.spectra.glasso.md)
+  are deprecated and warn when called: the earlier variant-covariance
+  model they belong to was dropped in favour of the `"noise"` pipeline
+  ([`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md)
+  with a model from
+  [`prepare.unmixing()`](https://drcytometer.github.io/AutoSpectral/reference/prepare.unmixing.md),
+  [`unmix.per.cell.af()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.per.cell.af.md))
+  and Spectral Correction
+  ([`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md)).
+  They will be removed in a later release.
+- `fix.my.unmix.test()` is no longer exported.
+
+## AutoSpectral 1.9.1 (2026-12-01)
+
+### Changes
+
+- added minor log ticks to
+  [`create.biplot()`](https://drcytometer.github.io/AutoSpectral/reference/create.biplot.md)
+
+## AutoSpectral 1.9.0 (2026-11-26)
+
+### Changes
+
+- Unmixed FCS files now carry over from the raw file only keywords that
+  stay valid for the new file: the standard FCS 3.1 acquisition and
+  sample keywords (`$DATE`, `$BTIM`, `$ETIM`, `$CYT`, `$CYTSN`, `$OP`,
+  `$SMNO`, `$SRC`, `$PROJ`, `$WELLID`, `$PLATEID`, `$PLATENAME`,
+  `$TIMESTEP`, `$TR`, `$VOL` and similar) plus the sample-name keywords
+  `TUBE NAME`, `TUBENAME`, `EXPERIMENT NAME` and `GROUPNAME`. Vendor
+  keywords describing the original file (e.g. NovoCyte byte offsets to
+  filtered events, per-parameter instrument settings) and the raw
+  `$SPILLOVER` are no longer copied. NovoExpress refused to open files
+  that carried them.
+- `PnDISPLAY` and `PnTYPE` are written as custom keywords without the
+  `$` prefix, which FCS 3.1 reserves for the keywords it defines. Cytek
+  instruments write `PnDISPLAY` the same way.
+- [`writeFCS()`](https://drcytometer.github.io/AutoSpectral/reference/writeFCS.md)
+  uses the AutoSpectralRcpp writer only from AutoSpectralRcpp 1.3.6,
+  which completes the FCS 3.1 keywords; with an older version it falls
+  back to the R writer.
+
+### Bug fixes
+
+- [`writeFCS()`](https://drcytometer.github.io/AutoSpectral/reference/writeFCS.md):
+  the TEXT delimiter is chosen per file as a character that appears in
+  no keyword or value, so nothing needs escaping and
+  [`flowCore::read.FCS()`](https://rdrr.io/pkg/flowCore/man/read.FCS.html)
+  reads the files with its default `emptyValue = TRUE`. Escaping by
+  doubling is kept as a fallback and now covers keyword names too.
+- [`writeFCS()`](https://drcytometer.github.io/AutoSpectral/reference/writeFCS.md):
+  writes the required `$MODE` keyword, and sets `$PnB` to 32 and `$PnE`
+  to `0,0` for every parameter, as FCS 3.1 requires for floating-point
+  data.
+- `$LAST_MODIFIED` uses English month abbreviations and a `.` decimal
+  separator whatever the system locale. On a German system the month was
+  previously written in German.
+
+## AutoSpectral 1.8.9 (2026-11-23)
+
+### New Features
+
+- [`spectral.mismatch.plot()`](https://drcytometer.github.io/AutoSpectral/reference/spectral.mismatch.plot.md):
+  `show.angle` prints the spectral angle (degrees, as in
+  [`assess.mismatch.angle()`](https://drcytometer.github.io/AutoSpectral/reference/assess.mismatch.angle.md))
+  in the upper panel, on the same detectors as the cosine similarity,
+  with `angle.digits` decimal places; the angle is also returned as
+  `attr(x, "spectral.angle")`. `diff.limits` fixes the y-axis limits of
+  the difference panel so several figures can share one scale. Both are
+  off by default.
+- `fluorophore_database.csv` gains `synonym6` to `synonym8`, and
+  `marker_database.csv` gains `synonym10` to `synonym12`.
+  [`match.markers()`](https://drcytometer.github.io/AutoSpectral/reference/match.markers.md)
+  now searches every `synonymN` column present, as
+  [`match.fluorophores()`](https://drcytometer.github.io/AutoSpectral/reference/match.fluorophores.md)
+  and
+  [`convert.flowjo.workspace()`](https://drcytometer.github.io/AutoSpectral/reference/convert.flowjo.workspace.md)
+  already do, so further synonym columns can be added without code
+  changes.
+
+### Changes
+
+- Updated marker and fluorophore databases: more markers and
+  fluorophores, more synonyms, the dye `class` filled in for all
+  fluorophores, `2-NDGB` renamed `2-NBDG` (the old name kept as a
+  synonym), and corrected peak channels for some fluorophores
+  (e.g. 7-AAD on the 5-laser Aurora).
+
+### Bug fixes
+
+- [`readFCS()`](https://drcytometer.github.io/AutoSpectral/reference/readFCS.md)
+  and
+  [`writeFCS()`](https://drcytometer.github.io/AutoSpectral/reference/writeFCS.md):
+  FCS files with padding after the final TEXT delimiter, or with empty
+  keyword values (e.g. NovoCyte files), no longer have their
+  keyword/value pairs shifted. A doubled delimiter is read as an escaped
+  literal inside a value (FCS 3.1), and on writing, keywords with a
+  blank name or value are dropped and delimiters inside values are
+  escaped.
+- Biexponential axis labels on biplots, ribbon plots, spectra plots and
+  the AF gating plot now show the minus sign for negative decades.
+- [`biexp.transform()`](https://drcytometer.github.io/AutoSpectral/reference/biexp.transform.md):
+  the error message for `neg != 0` named the old function.
+
+## AutoSpectral 1.8.8 (2026-10-30)
+
+### New Features
+
+- [`convert.flowjo.workspace()`](https://drcytometer.github.io/AutoSpectral/reference/convert.flowjo.workspace.md):
+  rewrites the parameter names in a FlowJo workspace or template
+  (`.wsp`/`.wspt`) to match an AutoSpectral-unmixed FCS file, so gating
+  templates built on instrument-unmixed files can be applied to
+  AutoSpectral output. Fluorophores are matched via
+  `fluorophore_database.csv` synonyms, compensated (“Comp-”) references
+  follow the FCS file’s `$SPILLOVER`, Table Editor markers are updated
+  from `$PnS`, and samples pointing to the original files are removed.
+- [`run.bead.cell.comparison()`](https://drcytometer.github.io/AutoSpectral/reference/run.bead.cell.comparison.md)
+  (and its internal
+  [`finalize.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/finalize.control.file.md))
+  moved from `inst/scripts/run_bead_cell_comparison.R` into the package
+  and is now exported.
+- New exported functions from the bead-vs-cell manuscript analysis:
+  [`laser.space.shift()`](https://drcytometer.github.io/AutoSpectral/reference/laser.space.shift.md)
+  and
+  [`laser.shift.concordance()`](https://drcytometer.github.io/AutoSpectral/reference/laser.shift.concordance.md)
+  (per-laser, instrument-independent description of a cell-to-bead
+  spectral shift, with a laser-label permutation test across
+  cytometers),
+  [`spectral.messiness()`](https://drcytometer.github.io/AutoSpectral/reference/spectral.messiness.md)
+  (effective number of detectors as a fraction of all detectors; Hill
+  numbers of order 2 and infinity) and
+  [`suggest.panel.swaps()`](https://drcytometer.github.io/AutoSpectral/reference/suggest.panel.swaps.md)
+  (rank replacement fluorophores by condition number).
+- `inst/scripts/bead_cell/figure_functions/`: the plotting and
+  statistics helpers for the bead-vs-cell manuscript figures (sourced by
+  the figure scripts via
+  [`system.file()`](https://rdrr.io/r/base/system.file.html)).
+- [`get.fluor.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.fluor.variants.md):
+  the Residual Model line fit (projection through the panel and the
+  `spread.estimator` choice) is now the internal
+  `.residual.model.line()`, with identical output; the bead-vs-cell
+  figure functions use it, so their spillover-spread boundaries use the
+  same `"binned.mad"` default.
+- [`spectral.mismatch.plot()`](https://drcytometer.github.io/AutoSpectral/reference/spectral.mismatch.plot.md):
+  new optional arguments for figure panels, all off by default (default
+  output unchanged): `normalization` (`"max"`, `"L2"`), `exclude.lasers`
+  (display only), `show.cosine`, `cosine.on.plotted`, `cosine.digits`,
+  `label.every`, `label.angle`, `trace.labels`, `y.label`, `diff.label`,
+  `legend.position`, `legend.title`, `bar.line.width`, `show.laser.key`,
+  `base.size`, `axis.text.size` and `save`. The cosine similarity and
+  the displayed lasers are returned as attributes. Named numeric vectors
+  are now accepted as documented, and `fluorophore.colors` now follows
+  reference/test order rather than the alphabetical order of the labels.
+- [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md)
+  has a new default pair estimator, `estimator = "anchored"`: the
+  source-negative bulk only fixes where the line passes and the source’s
+  clearly positive events set the slope, with target negativity a band
+  around the current line after a first one-sided pass. Clearly positive
+  events are those above both the spread-scaled boundary and the upper
+  bound of the stained sample’s own negative population in that channel
+  (`negative.tail`, the autogating tail threshold), so the tilted
+  negative population of collinear channels no longer sets a slope.
+  Requires AutoSpectralRcpp’s `fix_anchored_batch_rcpp()` for speed;
+  falls back to R otherwise.
+- [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md):
+  a source’s trust now rises smoothly with the number of its clearly
+  positive events beyond the rate the unstained sample gives
+  (`source.events`, default `c( 50, 250 )`), returned per source in
+  `source.log`.
+- [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md):
+  `glasso.check` (default `TRUE`) scales each pair coefficient’s trust
+  by its agreement with a joint lasso of the channel over every other
+  fluorophore.
+- [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md):
+  optional `af.gate` drops a row change that looks like an AF spectrum,
+  in phase one and phase two.
+- [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md):
+  `phase.two.rows = "flagged"` (default) re-measures only the rows phase
+  one changed.
+- [`get.spectral.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectral.variants.md)
+  and
+  [`get.fluor.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.fluor.variants.md):
+  new `spread.estimator`. The default, `"binned.mad"`, fits the Residual
+  Model line through binned squared MADs; the former Huber line on
+  squared projections (`"huber.squared"`) gives about half the variance
+  slope.
+- [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md)
+  takes several fully stained files (`fully.stained.sample` a vector),
+  reading at most `max.events` (default 400,000) in total, split equally
+  between them, and at most `max.events` unstained events.
+- [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md):
+  smooth updates (`smooth.updates`, default `TRUE`): five rounds
+  (`smooth.rounds`), each on a fresh half of the stained events
+  (`smooth.fraction`) unmixed again with the current spectra, each
+  moving the spectra a step `1 / round` toward its result
+  (`smooth.mode = "damped"`), or adopting only the corrections the
+  rounds agree on (`"consensus"`). `smooth.log` reports the rounds.
+- [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md):
+  a plausibility box (`plausibility.ratio`, `plausibility.floor`,
+  `plausibility.reject`, `plausibility.reset`): a detector may change by
+  at most its starting value or 0.003 of the peak. Phase one takes the
+  out-of-box part of each back-solved row back out of its coefficients;
+  phase two resets out-of-box detectors and rejects a row mostly outside
+  the box (`"implausible"`).
+- [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md),
+  phase two: signatures are fitted jointly with the dyes present in the
+  row’s population (`phase.two.active`, `phase.two.present`); phase
+  one’s back-solved row is tried when the re-measured row fails a gate
+  that says nothing against the row itself (`phase.two.rescue`,
+  `rescue.reasons`, `rescue.min.weight`); a tandem whose parent is in
+  the panel has its parent-fraction row as a last candidate
+  (`tandem.candidate`, `tandem.min.coefficient`); `phase.two.fallback`
+  chooses what a row too small for the joint fit is judged on.
+  `signature.log` gains `candidate`, `rescued.from`, `tandem.parent`,
+  `tandem.coefficient` and `implausible.frac`; `recovery` gains
+  `deg.phase1`.
+- [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md),
+  phase one: the joint lasso check is fitted after the pair slopes, with
+  them removed from its first negativity mask (`glasso.warm`); the
+  hypernegative check judges only the events the source dominates
+  (`hypernegative.dominant`); the envelope-versus-median disagreement
+  uses the envelope moved back to each bin’s centre
+  (`disagreement.reference`, `envelope.scale.quantile`); phase one stops
+  when every coefficient with at least `stop.trust` trust has settled
+  for `stop.confirm` iterations (`stop.rule`), and returns
+  `stop.reason`.
+- `fluorophore_database.csv` gains `tandem.parent`.
+- [`estimate.noise.model()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.noise.model.md)
+  is rewritten with a new signature, matching the Honeychrome noise
+  model: it reads the single-stained controls itself (`control.dir`,
+  `control.def.file`, `asp`, `spectra`, `spectral.variants`) and fits
+  sigma0^2 and kappa jointly over the controls’ positives, the unstained
+  cells and the bead negatives by non-negative least squares through the
+  mixing matrix (I - H) o (I - H), each group projected onto its own
+  design (reference spectrum, variant basis rediscovered on a 70%
+  training split, AF rows). Events are selected automatically (scatter
+  core and FSC-A/FSC-H singlets). The model is checked on held-out
+  events (`calibration`), detectors whose sigma0 or kappa could not be
+  identified are flagged, and clamped data (no negative value at or
+  below zero) are detected, with Poisson weights with a floor returned
+  in `clamped.weights`. `read.var`, `counts.per.unit` and `kappa.pooled`
+  keep their meaning, so
+  [`unmix.gls()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.gls.md)
+  and
+  [`unmix.af.gls()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.af.gls.md)
+  take the result unchanged. Estimator options for validation, all off
+  by default: `bead.af.rows`, `laser.split`, `per.control.quadratic`,
+  `sigma0.by.class`, `sigma0.fallback`.
+- [`get.fluor.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.fluor.variants.md):
+  new `control.data` argument, the control’s events in place of reading
+  its file.
+
+### Changes
+
+- [`get.spectral.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectral.variants.md)
+  no longer fits a noise model or returns `noise.model` and
+  `noise.floor`; run
+  [`estimate.noise.model()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.noise.model.md)
+  after it. `noise.floor.tail.fraction` and `diagnostics` are
+  deprecated.
+- [`get.fluor.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.fluor.variants.md):
+  the `"noise.floor"` attribute and `noise.floor.tail.fraction` are
+  removed.
+- [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md):
+  `spread.kappa` now defaults to `3`.
+- [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md):
+  `bg.mode` now defaults to `"per.cell"`, the per-event autofluorescence
+  assignment
+  [`unmix.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.autospectral.md)
+  uses. Under it, no library row is dropped and no fluorophore frozen
+  for its coupling to the library.
+- [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md)
+  defaults: `unstained.threshold` `0.95` for the upper boundary only,
+  with the lower boundary at the new `lower.unstained.threshold`
+  (`0.99`); `source.events` `c( 200, 400 )`; `max.angle` `30`;
+  `convergence.threshold` `0.003`; `convergence.quantile` `1`;
+  `coefficient.decay` `0`; `leakage.channels = "negative"`.
+- [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md):
+  `gate.on.bias` and `min.impact.ratio` are removed; the gate had no
+  input left.
+
+### Bug fixes
+
+- [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md):
+  a coefficient without a standard error got full trust; it now gets
+  none.
+
 ## AutoSpectral 1.8.7 (2026-10-09)
 
 ### New Features

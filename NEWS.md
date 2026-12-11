@@ -1,3 +1,479 @@
+# AutoSpectral 2.0.0 (in development)
+
+## New features
+
+- Spectral Correction, ported from Honeychrome (frozen at Honeychrome
+`d2d4ae0` with its later changes to `stable_subsample` and `glasso_row`,
+11 Dec 2026): `fix.my.unmix()` now corrects reference spectra from
+fully stained samples exactly as Honeychrome's Spectral Correction does, with
+its defaults: positivity boundaries and per-event noise from each control's
+spread in two terms (per unit of brightness and per unit squared), the
+hypernegative check as a weight on each event's own noise, the proportion
+check, the co-expression gate, line starts for refused pairs, the AF trend,
+the plausibility box with a tandem's parent coefficient free, the joint
+lasso cross-check, phase two's present dyes, rescue by phase one's row and
+the tandem parent-fraction row, the restricted held-out residual gate, and
+smooth updates (10 rounds on fresh halves, gates lifted from round 6). Every
+option of Honeychrome's `FixSettings` is available through `settings`
+(names with dots). Its events are unmixed by per-cell AF with each file's AF
+profile from the model. On the same projected events it gives Honeychrome's
+spillover matrix to 2e-16 and the same accepted rows and gate decisions over
+24 option settings. **Breaking:** `fix.my.unmix()` takes an
+`autospectral.model` and FCS file paths; the 1.x arguments (`flow.control`,
+`variants`, `bg.mode`, `af.spectra` and the others) are gone.
+- Spectral Correction has four settings, off by default, that put a graded
+answer in the place of a yes or no (as Honeychrome's): `stable.draws` (every
+subsample and split of the events follows one fixed random order, so a set
+that gains or loses an event keeps the rest of its subsample),
+`glasso.share` (a pair's agreement with the joint lasso is scaled by the
+share of the lasso's fits that keep it), `eligibility.ramp` with
+`eligibility.low` and `eligibility.high` (a pair's coverage, rise and span
+tests scale its trust along a ramp about each cut instead of refusing it),
+and `hypernegative.graded` (a coefficient only partly let through by the
+hypernegative weight stays whole, with its trust scaled by that part). With
+the defaults the results are unchanged.
+- `set.model.corrections()`: runs Spectral Correction for each correction
+group of the model's sample table, measures the spillover spread again on
+the controls under each group's corrected spectra, and stores it in the
+model's `corrections` part (the base spectra are not changed). Groups whose
+inputs are unchanged are kept. `set.correction.active()` unticks a
+corrected row. `unmix.corrected()` corrects, then unmixes a folder.
+- `unmix.fcs()` and `unmix.folder()`: `use.corrections = TRUE` unmixes a file
+of a correction group with its group's active corrected rows; the AF
+envelopes are measured again from each profile's stored unstained events,
+the AF priors fitted again, and the noise model, settled spread, AF shape
+bends and variant terms used as learnt (as Honeychrome does).
+`UNMIXINGSETTINGS` records `corrections=<group>`.
+- `run.autospectral()`: a `correction` stage between the preparation and the
+unmixing (`correction = "table"`, the default, uses the sample table's
+correction groups; `"all"`, `"folder"`, `"none"`), with
+`correction.args`; the ticks in `corrections_active.csv` decide which
+corrected rows are used. `correction.apply` names the sample folders whose
+fully stained cell files are unmixed with the corrected spectra, as
+Honeychrome's "Apply the corrections to the samples of": each takes its own
+group, else its folder's, else the group of all samples.
+- Spectral Correction reads the fully stained samples, the unstained sample
+and the controls in the event gating of the model's spread (by default
+`get.spectra.automated()`'s cleaning: scatter maxima and the Area/Height
+singlet gate), as Honeychrome reads its Singlets gate (`gating`,
+`singlet.quantiles`, `remove.doublets` of `fix.my.unmix()`).
+- The app has a Spectral correction page laid out as Honeychrome's: the fully
+stained samples, corrected together or one sample folder at a time, each
+group's unstained sample (Auto: matched by scatter, or Match Unstained),
+events, seed, fluorophores kept fixed and the advanced settings. It comes
+before the Run page and only sets up the run's correction stage ("Correct the
+spectra in this run"); Start on the Run page runs it and, by default ("Stop
+after spectral correction to check it"), stops after that stage unless it
+has already run with the same setup. The page then shows the results per
+group with Active ticks, the spectral change heatmap and base against corrected traces; a
+sample unmixed with the base and with the corrected spectra side by side
+(axis scales shared); whether the run unmixes with the corrections and for
+which sample folders. The Run page and the Samples page no longer set
+correction groups. Tick folder ticks every listed sample of a chosen sample
+folder, keeping the other ticks.
+- Several AF profiles per sample, as in Honeychrome: a sample table's
+`af.profile` can name several profiles separated by `";"` (for example
+lymphocytes and monocytes). Their spectra are stacked into one AF library,
+each keeping its own variance of the negative; positivity is judged at the
+mean AF spectrum of the profile that best fits each cell's residual, the AF
+prior and AF shape bend are those of the combined library (the bend learnt
+on the first of its profiles' unstained samples), and M2pg's negative
+variance is the first profile's, all as Honeychrome does. The app's Samples
+page sets several profiles per file, and its suggestion gives a file every
+profile of the unstained sample it matches (up to three unstained samples
+with "One unstained sample per file" unticked). Needs AutoSpectralRcpp
+2.0.0 (the per-cell AF kernel takes several mean rows).
+- The noise pipeline numbers the AF Index across the experiment, as
+Honeychrome does: every AF spectrum of every profile in the model has one
+index, 1 to N, profiles in the model's order and, within a profile, spectra
+by spectral angle to its mean, closest first. A cell's AF Index then names
+the same AF spectrum in every file, whichever profiles its sample was given.
+The `AUTOFLUORESCENCE` keyword names its rows `AF<index>` in index order, and
+the AF Index channel's range is N + 1 (`define.keywords( af.index,
+n.af.index )`). Files unmixed before keep their numbering until unmixed again.
+- `learn.variant.terms()`: the `dyes` table has a new column, `var.angle`: each
+dye's spectral variation beyond detector noise as an angle in degrees,
+reported whether or not the dye keeps a term (0 when the noise model accounts
+for all of it, NA when no covariance was measured). It uses only the part of
+the covariance orthogonal to the dye's spectrum, so it does not depend on the
+other spectra in the model. Terms and unmixing are unchanged.
+- `writeFCS()` writes the data offsets in full: a data segment ending on a round
+byte count (such as 120000000) was written as `1.2e+08` and the write stopped
+with "FCS header is 59 bytes".
+- `unmix.fcs()` writes the unmixed file one chunk of events at a time instead
+of holding the whole file in memory (the same file, byte for byte, apart from
+`$LAST_MODIFIED`), and removes a partial file when a run stops. `chunk.size`
+now defaults to `NULL`: 250,000 events for `pipeline = "noise"`, 2e6
+otherwise.
+- Speed: `get.af.spectra()` finds the refinement's nearest neighbours with
+`AutoSpectralRcpp::knn.fast()` when installed (FNN otherwise); with
+AutoSpectralRcpp, `unmix.m2pg()` takes its start and the variance of the
+negative from the per-cell AF kernel instead of unmixing every event again
+in R. `unmix.fcs()` and `unmix.folder()` fingerprint the model's noise
+model once per call, not at every check of the settled spread and variant
+terms. Same results to rounding.
+- `get.spillover.spread()`: the spillover spread and the unmixed positivity
+thresholds on their own, without looking for spectral variants. Same numbers
+as `get.spectral.variants()` reports (both now share the same code), saved as
+`spillover_spread.rds`.
+- `autospectral.model()`: one object carrying what the noise-model unmixing
+needs (spectra, AF profiles, spillover spread, noise model, per-sample table),
+with `set.model.part()`, `check.autospectral.model()`, `define.sample.table()`
+and `set.model.samples()`. Each part records fingerprints of the spectra,
+control file and settings it was built from, and a part built with other
+spectra is refused, naming the step to run again.
+- `estimate.noise.model()`:
+  - fits one sigma0 per particle class (cells, beads) by default
+  (`sigma0.by.class = TRUE`).
+  - chooses the unstained cell sample automatically (`unstained.sample =
+  "auto"`, or `NULL` without an `AF` row): the one with the lowest mean raw
+  signal among the control file's unstained cell samples.
+  - fits from the bead controls alone when the control file has no unstained
+  cell sample.
+  - returns the negatives' variances without AF (`cell.null.var`,
+  `bead.null.var`) and keeps up to 5,000 held-out negative events
+  (`cell.negatives`, `bead.negatives`) so they can be read again under other
+  spectra.
+  - accepts the result of `get.spillover.spread()` in place of
+  `get.spectral.variants()`.
+- `readFCS( rows = )`: reads the given event indices (for example a seeded
+random subsample) in bounded blocks.
+- Per-cell AF for the noise-model unmixing:
+  - `get.af.spectra( envelope = TRUE )` (the default) attaches the AF
+  profile's negative envelope: how wide each fluorophore's negative is on the
+  unstained cells at a given AF level, with the 5,000 unstained events it was
+  measured on. With `save = TRUE` an `.rds` beside the CSV keeps it. A model
+  built with other spectra measures it again from those events.
+  - `unmix.per.cell.af()`: per-cell AF unmixing with the positivity-weighted
+  AF choice (fluorophores a cell is clearly positive for, judged against the
+  envelope and the spillover spread, count less when choosing its AF), the
+  noise-aware AF abundance, and a refit of events with saturated detectors
+  on their other detectors. With `use.rcpp = TRUE` the per-cell work runs in
+  AutoSpectralRcpp (`unmix.per.cell.af.fast()`, OpenMP, `threads`), with the
+  same results; off by default until checked on real panels.
+  - `fit.af.prior()`: the per-sample prior of the noise-aware AF abundance,
+  fitted on a seeded 20,000-event subsample read with `readFCS( rows = )`.
+  - `set.model.af.priors()`: fits the AF priors of a model's files, or of the
+  files given, and holds them in the model's new `af.priors` part, keyed by
+  file name. A stored prior is used again while its file, AF profile,
+  spillover spread and noise model are unchanged. A file with too few usable
+  events takes the prior of the unstained sample its AF profile was
+  extracted from, whose path the envelope now stores.
+  - `add.af.envelope()`: adds the envelope to an AF profile extracted without
+  one (for example a CSV saved by 1.9.x) from its unstained sample, without
+  changing the AF spectra.
+- `unmix.m2pg()`: noise-weighted unmixing with the positivity prior (M2pg),
+the unmixing of the noise-model pipeline. Each detector counts by its expected
+noise at the cell's signal (the noise model of the particle class), with a mild
+pull towards zero for fluorophores inside their negative's spread, removed
+again from what is reported; two rounds. The AF is fixed at its noise-aware
+abundance when an AF prior is given, otherwise chosen and solved with the
+fluorophores; samples without AF use the noise fit's negative variances.
+`use.rcpp = TRUE` runs it in AutoSpectralRcpp (`unmix.m2pg.fast()`), with the
+same results.
+- AF shape bend: in high-AF cells the real AF spectrum differs a little from
+every spectrum in the AF profile, which widens the spread of the fluorophores
+whose spectra resemble AF. `learn.af.bend()` learns, on the profile's
+unstained sample, a few shapes along which AF bends and by how much at each AF
+level; `set.model.af.bend()` stores one bend per profile in the model's
+`af.bend` part. With the noise-aware AF abundance, `unmix.per.cell.af()`
+reports the fluorophores of cells above the sample's 70th AF percentile with
+their AF allowed to bend (the bend allowed grows to its full size at the 90th
+percentile; each fluorophore corrected by the bend estimated without its own
+value), and `unmix.m2pg()` gives less weight to what such a bend could explain.
+The AF abundance and AF Index are unchanged. On by default
+(`af.shape.bend = TRUE`) when the model holds a bend; with `use.rcpp = TRUE`
+the per-cell bend runs in AutoSpectralRcpp (`af.bend.fluorophores.fast()`).
+- Settled spread: the first-pass spread is measured on a plain least-squares
+fit of each control, before any per-cell AF or noise weighting, so it is wider
+than what M2pg leaves. `settle.spillover.spread()` unmixes the single-stained
+controls (each file read whole, as `get.spillover.spread()` reads it) with
+`unmix.m2pg()`, measures the spread again on the bright events of each control,
+puts it in use and repeats until it changes by less than 1% at the median (at
+most 8 rounds; a row that swings back and forth goes half of the way from then
+on). Cell controls are unmixed with the AF profile of their universal negative,
+extracted when the model has none, or the model's only profile; bead controls
+without AF. `set.model.settled.spread()` stores it in the model's
+`settled.spread` part; `unmix.m2pg()` then uses it for samples with AF, and AF
+priors and AF shape bends are fitted under it. Samples without AF and the AF
+choice of `unmix.per.cell.af()` keep the first-pass spread.
+- Spectral variant terms: `learn.variant.terms()` learns from each
+fluorophore's single-stained control (the file read whole, with its universal
+negative) how its spectrum varies from cell to cell beyond detector noise
+(directions replicated in two halves of the control, kept when they add at least 5 times the negatives' variance to another
+fluorophore at the control's brightness); `set.model.variant.terms()` stores
+them in the model's `variant.terms` part. `unmix.m2pg( use.variants = TRUE )`
+runs a second pass that gives less weight to what such a variation could
+explain in events bright for a dye with a term. Off by default; the terms act
+with the AF fixed by an AF prior, or without AF. The discrete spectral
+variants of the `joint` and `legacy` pipelines are unchanged.
+- `unmix.fcs()`, `unmix.folder()`: `pipeline = "noise"` unmixes with an
+`autospectral.model` (`model =`): per-cell AF with the positivity-weighted
+choice and the noise-aware abundance, then `unmix.m2pg()` with the settled
+spread, the AF shape bend and, with `use.variants = TRUE`, the variant terms.
+Each file is resolved as Honeychrome
+resolves its samples: cells or beads from `particle`, the model's sample table
+or the file name; its AF profile from `af.profile`, the sample table or the
+model's only profile (bead samples without AF); its AF prior from the model,
+fitted when missing. A file left with AF profile `"auto"` (several profiles,
+none named) stops the call, naming it. Data clamped at zero get the noise fit's
+weights for clamped data (`noise.weights = "auto"`). `unmix.folder()` enters
+the folder's files in the model's sample table (`af.assignment` names their AF
+profiles), fits their AF priors once, and returns the model. Asking for
+`pipeline = "noise"` without a model stops. `spectra` and `flow.control` are
+optional with a model.
+- `learn.variant.terms( extract.af = TRUE )`: the AF row of the cell
+controls is the mean AF of the noise model's unstained cell sample. When the
+model holds no AF profile extracted from that sample, it is extracted with
+`get.af.spectra()` and `set.model.variant.terms()` adds it to the model, as
+Honeychrome uses the AF profile assigned to that sample. Before, a model with
+several AF profiles and none from that sample learnt the terms without an AF
+row (7C with the Spleen and Lung profiles: 29 terms, against 33 learnt with
+the Spleen profile's AF row).
+- The settled spread is kept current while the AF profiles its cell controls
+were unmixed with are unchanged; AF profiles added for samples (or by the
+variant terms) no longer make it stale. Settled spreads stored before keep
+working.
+- `unmix.m2pg( noise.weights = "clamped" )`: the noise fit's weights for data
+clamped at zero (Poisson weights with a floor, or flat), with the positivity
+prior, without the settled spread, AF shape bend or variant terms.
+- `estimate.unmix.time()` times the noise pipeline (skipped when
+AutoSpectralRcpp 2.0.0 or later is installed); `unmix.fcs()` prints the
+estimate before a noise-pipeline run without it.
+- `define.keywords()`: `pipeline` and `settings` write `AUTOSPECTRALPIPELINE`
+and `UNMIXINGSETTINGS`. Files unmixed by the noise pipeline record Honeychrome's
+method label in `UNMIXINGMETHOD` and, in `UNMIXINGSETTINGS`, the particle
+class, AF profile and prior, weights, settled spread, AF shape bend, variant
+terms and the spectra's fingerprint.
+- `prepare.unmixing()`: builds the noise-model unmixing's model in one call
+(AF profiles of every unstained cell sample, spillover spread, noise model,
+variant terms, settled spread, AF shape bends) and saves it after every step.
+Called again with the same output folder, it reuses each step whose inputs
+(spectra, control file and control files, unstained samples, settings,
+earlier steps) are unchanged.
+- `run.autospectral()`: the whole noise pipeline from the control file to the
+unmixed files (control file check, per-sample table, spectra given or from
+`get.spectra.automated()`, the preparation, unmixing), with a stage table
+(`stages.csv`) and a table of unmixed files written as it goes. Started again
+after an error, an interruption or a killed R session, it carries on from the
+first stage whose inputs changed and does not unmix finished files again.
+`stop.after` ends a run after a chosen stage. Cell files without an AF
+profile stop the run before any heavy work. `read.run.status()` reads both
+tables, also while a run is going on.
+- The steps' figures and tables (AF spectra, spread heatmap, spectra) go into
+the run's output folder instead of the working directory.
+- `unmix.fcs()` returns, invisibly, the path of the file it wrote.
+- `launch.autospectral.app()`: the AutoSpectral app (formerly the separate
+AutoSpectralHelper app) now ships with the package, as an optional front end.
+The cytometer is chosen once, at the top. The app stops a few seconds after
+its last browser tab is closed (a reload does not stop it); runs started from
+it carry on.
+  - Control file page: builds the table with `create.control.file()` (so it
+  gains the channel reassignment for instruments missing a laser, CytoStellar,
+  the automatic universal negatives and the unstained and cells/beads
+  detection) from the FCS files in the chosen folder and its subfolders, or
+  opens a saved control file and finds the folder holding its controls. The
+  mode (Automated or Legacy gating) is a drop-down. AF and negative rows are
+  marked as unstained.
+  - Samples page: each sample file's AF profile, cells or beads, and
+  correction group, offering the AF profiles a run with the control file will
+  extract or those of a saved model; saved as a CSV for
+  `run.autospectral( samples = )` and into the model for `unmix.folder()`. No
+  profile is assigned when files are loaded. "Suggest AF profiles from
+  scatter" (`suggest.af.profiles()`) fills the selected cell files, or all of
+  them, replacing any profile already chosen, and Undo puts back the profiles
+  it replaced. Adding a folder registers the files named as unstained as
+  additional unstained samples (a file that scatters as beads is set to beads
+  instead).
+  - Both pages take unstained samples outside the control file, as files or
+  whole folders (saved as `unstained_samples.csv`), keep load and suggestion
+  warnings in a collapsible Notes and warnings panel, and have tables that can
+  be made taller or shorter.
+  - Run page: starts `run.autospectral()` in a separate R process that keeps
+  going when the app is closed (on macOS the computer is kept from idle
+  sleep), in a new folder `AutoSpectral_run_<date>_<time>` made at Start (the
+  name and parent folder can be changed; a non-empty folder is not reused).
+  It follows the run's stages, files and log, and stops or resumes it; each
+  run folder gets `run_autospectral.R`, the same call as a script, and recent
+  runs are listed. "Learn spectral variant terms" and "Use the variant terms
+  when unmixing": Learn is ticked by default and Use is not; unticking Learn
+  unticks and disables Use.
+  - Review page: any run folder's stages, control file issues, samples and
+  unmixed files; a Spectral QC table and plot (each spectrum's cosine
+  similarity to the cytometer's library spectrum, PASS/WARNING/FAIL as in
+  `spectral.reference.plot()`, with its peak detector against the control
+  file's channel); the spillover spread heatmap, drawn from the run's
+  `spillover_spread.rds`; the variant terms (a table per dye and, per
+  fluorophore, its spectrum with the detector noise SD and the learnt term's
+  SD at the dye's brightness, as in Honeychrome); an interactive biaxial (file
+  and channels chosen on the page, a logicle scale per channel, and dragging
+  an axis changes its scale: near zero the width of the linear region, further
+  out the top of the scale; axis labels carry the control file's markers, as
+  "CD4 BV421-A", and clicking one switches its channel; a Gate menu shows every
+  event, the events off the scatter maxima, or the singlets, cleaned as the
+  controls are); the run's figures and the model summary. The Spectral
+  correction page's comparison plots work the same way.
+  - The app keeps where it was left (cytometer, control folder, file and
+  table, sample folders and table, additional unstained samples, run folder)
+  in `autospectral_app_state.rds` in its start folder and restores it when
+  opened there again; "Start afresh" at the top forgets it.
+  - The app needs shiny, DT, shinyFiles, shinyjs and callr, which are
+  suggested, not installed.
+- `create.control.file()` finds unstained controls and cells or beads as
+Honeychrome does. Unstained: "unstained" anywhere in the file's path, or
+"Unst" / "Unstain" as a word of its own in the tube name ("Unstim" does not
+count). Cells or beads: from the file name ("bead" and not "cells", or
+"cells" and not "bead"), else from forward and side scatter: the log10 area
+of the tightest ellipse holding a quarter of the events on log scatter, beads
+below -2.9 (and more than 0.4 below the broadest unstained cell sample). A
+type found from scatter is reported. `match.fluorophores()` and
+`match.markers()` use the same unstained rule.
+- Control-file rows named "negative" in any capitalisation (and "Negative
+beads") are treated as negatives by the spread, variant and noise-model
+steps, the unstained plan and the control-file check; before, a lowercase
+"negative" was taken for a dye (with a warning) and its bead negative was
+missed by the noise model.
+- The spillover spread heatmap (`get.spillover.spread()`,
+`get.spectral.variants()`) was drawn all grey: the matrix's NA diagonal made
+every row's length, and so the whole normalised matrix, NA. Rows are now
+scaled over their off-diagonal entries; the diagonal stays blank. The
+normalised CSV written beside it is fixed the same way.
+- `run.autospectral()` and `prepare.unmixing()` hold `run.lock` in their
+output folder while they run: a second run in the same folder stops at once,
+and a lock left by a process that has ended is replaced.
+- `suggest.af.profiles()`: suggests each sample's AF profile by matching its
+forward and side scatter to the unstained samples the profiles were extracted
+from (a Gaussian mixture per unstained sample in log FSC x log SSC, BIC
+choice), as Honeychrome's AF auto-assign; samples largely outside every
+reference are flagged.
+- `run.autospectral()` includes the FCS files in subfolders of `fcs.dir` and
+keeps the subfolders in its output; `prepare.unmixing()` and
+`run.autospectral()` take `unstained.samples` as a CSV (columns `af.profile`,
+`file`). `create.control.file()` matches fluorophores and markers, and
+recognises unstained and negative controls, on the file name without its
+folders, so control files may list controls in subfolders of `control.dir`.
+- `create.control.file()` returns the control table invisibly, and with
+`write = FALSE` only returns it.
+
+## Changes
+
+- `check.control.file()` returns a data frame with no rows when it finds no
+issues, as documented, instead of `TRUE`.
+- `run.autospectral()`: a sample file without every detector of the model
+(for example one from another cytometer) is marked `"failed"` in
+`unmixed_files.csv` with the detectors it lacks, and the other files are
+unmixed; the run no longer stops at it.
+- The settled spread stage is recorded as skipped, with the reason, when no
+control gives enough bright events to fit it; a later call with the same
+inputs keeps the first-pass spread instead of trying again.
+- The detector voltage check reads a detector without a voltage (or gain)
+keyword as missing instead of stopping with "subscript out of bounds".
+- The R path of the AF shape bend solves the systems in which a shape is
+held at zero without `solve()`'s conditioning check, as the compiled code
+does; before, it stopped with "system is computationally singular".
+- Fluorophore database: ViaDye Red (Live-or-Dye 615/740).
+- `run.autospectral()`: an unnamed `af.assignment` (one AF profile for every
+cell file) is applied as documented; before, it was read as a file name.
+- `unmix.m2pg( use.rcpp = FALSE )` works on a panel of one fluorophore
+(before: "non-conformable arguments").
+- The settled spread counts as settled at a round that changes nothing (for
+example when the fitted rows are zero, or a one-fluorophore panel), instead
+of running every round and reporting not settled.
+- `estimate.noise.model()` warns when the fit hit a bound (sigma0 clamped
+high or raised to the floor, or kappa pooled) on more than half the
+detectors and less than half of the held-out calibration cells are in band
+(data not clamped): the controls or unstained cells did not determine the
+model.
+
+- `get.spillover.spread()`, `learn.variant.terms()` /
+`set.model.variant.terms()` and `settle.spillover.spread()` /
+`set.model.settled.spread()` read the controls, universal negatives and
+unstained cells in the event gating the spectra were isolated with
+(`gating`): `"automated"` (the default) applies `get.spectra.automated()`'s
+cleaning (`read.fcs.clean()`: scatter maxima and the Area/Height singlet gate
+at `singlet.quantiles`, with `remove.doublets`); a `flow.control` from
+`define.flow.control()` uses the events inside each control's scatter gate;
+`"none"` reads every event, as before; Honeychrome reads its base gate.
+`run.autospectral()` passes the `singlet.quantiles` and
+`remove.doublets` of `spectra.args` on to these steps; the stage fingerprints
+and the models' stored terms and settled spread record the gating, so
+existing runs build these steps again. The spread under a correction group's
+corrected spectra is measured in the gating of the model's spread.
+- `get.af.spectra()`: the first row (the mean AF spectrum) is scaled to peak 1
+like every other row, as in Honeychrome. Before, its peak was below 1 (0.875
+for the 7-colour panel's liver), so events given that row reported an AF
+abundance too large by the same factor. Extract the AF profiles again; AF
+priors, AF shape bends, variant terms and settled spreads built with the old
+profiles are refused as stale.
+- The condition-number warning of `get.fluorophore.spectra()`,
+`get.spectra.automated()` and `unmix.fcs()` is given only above the number of
+fluorophores or 10, whichever is larger, as in Honeychrome, so small panels no
+longer warn at condition numbers that are normal for them.
+`get.fluorophore.spectra()` gains `check.condition` (default `TRUE`);
+`get.spectra.automated()` turns it off when its legacy fallback re-extracts the
+controls that failed the library check, which warned about the condition number
+of that subset (for example 7.49 for 6 controls and AF of a 40-colour panel).
+- `unmix.fcs()` and `unmix.folder()` now default to `pipeline = "noise"`.
+A call without `model` that leaves `pipeline` at its default falls back to
+`pipeline = "joint"` with a warning, so 1.x scripts still run; pass
+`pipeline = "joint"` to keep the 1.x unmixing without the warning.
+- `estimate.noise.model()`: `sigma0.by.class` now defaults to `TRUE`. Pass
+`sigma0.by.class = FALSE` for the 1.9.x model.
+- `get.som.codes()`: without AutoSpectralRcpp, the SOM behind
+`get.af.spectra()` and `get.fluor.variants()` now runs the same batch algorithm
+as `som_train_batch_cpp()` in base R, in place of `FlowSOM::SOM()`. Installs
+with and without AutoSpectralRcpp now give the same codebook for the same seed
+(agreement to about 1e-15 on three unstained Aurora samples). AF spectra from
+installs without AutoSpectralRcpp will differ from 1.9.x.
+- FlowSOM, CompensAID and flowCore are no longer suggested. The CompensAID
+comparison and AF index imaging figure scripts have moved out of
+`inst/scripts`.
+
+
+- `use.variants` stays `FALSE` by default in `unmix.fcs()`, `unmix.folder()`,
+`run.autospectral()` and `estimate.unmix.time()`, and "Use the variant terms
+when unmixing" is now unticked by default on the app's Run page: on a
+40-colour panel the terms widened more negatives than they narrowed. The terms
+are still learnt by default. With `use.variants = TRUE`, files without terms
+(no terms learnt, or data clamped at zero) are unmixed without them and no
+longer warn.
+- Marker names in unmixed files: the noise pipeline wrote only the
+fluorophore names to `$PnS` (1.x wrote the markers from `flow.control`). The
+model now holds `markers`, set from the control file's `marker` column by
+`run.autospectral()` and `prepare.unmixing()`, and `unmix.fcs()` writes them
+when no `flow.control` is given.
+- `create.biplot()`, `compare.unmixed.data()` and `compare.unmix()`: new
+`markers` argument (such as a model's `markers`) labels the axes with marker
+and channel, as "CD4 BV421-A". File names are unchanged.
+- Console colours: progress messages are green throughout (177 messages that
+used the console default, which RStudio shows red), warnings that do not stop
+anything are yellow, and error reports are left in the default red.
+- `run.autospectral()`: a change of the control file's markers unmixes the
+files again, so the new names are written.
+- Thermo Fisher Bigfoot: `get.autospectral.param( "bigfoot" )`, with the
+scatter channels (`FSC07-A`, `SSC58-A`), data ceiling (100,000) and
+non-spectral channels Honeychrome uses; its 51 detectors, lasers and filters
+in `cytometer_database.csv` (`Bigfoot`, `Bigfoot_description`,
+`Bigfoot_laser`); peak channels in `fluorophore_database.csv`
+(`channel.bigfoot`, from the Xenith's peak channel and the Bigfoot detector
+with the nearest filter on the same laser); "Bigfoot" in the app's cytometer
+menu. There is no Bigfoot spectral reference library, so the library check of
+`get.spectra.automated()` is skipped and the Spectral QC reports "No
+Reference Available".
+- `spectral.reference.plot()` and the app's Spectral QC report "No Reference
+Available" for a cytometer without a reference library instead of stopping.
+
+## Deprecated
+
+- `unmix.gls()`, `unmix.af.gls()` and `correct.spectra.glasso()` are
+deprecated and warn when called: the earlier variant-covariance model they
+belong to was dropped in favour of the `"noise"` pipeline (`unmix.fcs()` with
+a model from `prepare.unmixing()`, `unmix.per.cell.af()`) and Spectral
+Correction (`fix.my.unmix()`). They will be removed in a later release.
+- `fix.my.unmix.test()` is no longer exported.
+- `correct.unmixing.signatures()` is deprecated and warns when called; use
+`fix.my.unmix()` (Spectral Correction).
+
 # AutoSpectral 1.9.1 (2026-12-01)
 
 ## Changes

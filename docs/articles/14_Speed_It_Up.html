@@ -6,22 +6,12 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <title>14 Speed It Up (Why So Slow?) • AutoSpectral</title>
-<!-- mathjax math --><script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script><script>
-  window.MathJax = {
-    chtml: {
-      fontURL: "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/output/chtml/fonts/woff-v2"
-    }
-  };
-</script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<!-- katex math --><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous" onload="renderMathInElement(document.body);"></script><script src="../katex-auto.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="14 Speed It Up (Why So Slow?)">
-<script>
-  window.MathJax = {
-    tex: { packages: {'[+]': ['boldsymbol']} }
-  };
-</script>
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -31,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">AutoSpectral</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.8.7</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.0.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -40,33 +30,47 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
-<li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="../articles/01_Automated_Spectral_Workflow.html">01 Automated Spectral Workflow</a></li>
-    <li><a class="dropdown-item" href="../articles/01_Full_AutoSpectral_Workflow.html">01 Full Legacy Workflow Example</a></li>
+<li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Getting started</h6></li>
+    <li><a class="dropdown-item" href="../articles/Whats_New_2_0.html">What's New in 2.0</a></li>
+    <li><a class="dropdown-item" href="../articles/AutoSpectral_App.html">The AutoSpectral App</a></li>
+    <li><a class="dropdown-item" href="../articles/01_Automated_Spectral_Workflow.html">01 Scripted Workflow</a></li>
     <li><a class="dropdown-item" href="../articles/02_Control_File_example.html">02 Creating the Control File</a></li>
     <li><a class="dropdown-item" href="../articles/02b_Control_File_Complex_Example.html">02b Control File — Complex Panels</a></li>
-    <li><a class="dropdown-item" href="../articles/03_Aurora_example.html">03 Aurora AutoSpectral Example</a></li>
-    <li><a class="dropdown-item" href="../articles/04_ID7000_WLS_example.html">04 ID7000 WLS Example</a></li>
+    <li><a class="dropdown-item" href="../articles/03_Aurora_example.html">03 Aurora Example</a></li>
+    <li><a class="dropdown-item" href="../articles/04_ID7000_WLS_example.html">04 ID7000 Example</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Controls and spectra</h6></li>
     <li><a class="dropdown-item" href="../articles/05_Preparing_Controls.html">05 Preparing Controls</a></li>
     <li><a class="dropdown-item" href="../articles/06_Gating.html">06 Gating</a></li>
     <li><a class="dropdown-item" href="../articles/07_Gating_Parameters_Density.html">07 Gating parameters for density gating</a></li>
     <li><a class="dropdown-item" href="../articles/08_Advanced_Gating.html">08 Controlled Gating: Landmarks and Tuning</a></li>
     <li><a class="dropdown-item" href="../articles/09_Cleaning.html">09 Control clean-up</a></li>
-    <li><a class="dropdown-item" href="../articles/10_Single_Cell_AutoFluorescence.html">10 Single Cell Autofluorescence</a></li>
-    <li><a class="dropdown-item" href="../articles/11_Per_Cell_Optimization.html">11 Per Cell Optimization</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>How it works</h6></li>
+    <li><a class="dropdown-item" href="../articles/10_Single_Cell_AutoFluorescence.html">10 Per-Cell Autofluorescence</a></li>
+    <li><a class="dropdown-item" href="../articles/11_Per_Cell_Optimization.html">11 Spectral Variation: Variant Terms</a></li>
+    <li><a class="dropdown-item" href="../articles/18_Weighted_Least_Squares.html">18 Noise Modelling and Weighted Unmixing</a></li>
+    <li><a class="dropdown-item" href="../articles/19_Correcting_Unmixing_Errors.html">19 Spectral Correction (Fix My Unmix)</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Using the results</h6></li>
     <li><a class="dropdown-item" href="../articles/12_Reload_AutoSpectral.html">12 Re-running AutoSpectral</a></li>
     <li><a class="dropdown-item" href="../articles/13_Plotting.html">13 Plotting</a></li>
     <li><a class="dropdown-item" href="../articles/14_Speed_It_Up.html">14 Speed It Up (Why So Slow?)</a></li>
-    <li><a class="dropdown-item" href="../articles/15_Updates_And_Issues.html">15 Updates and Issues</a></li>
-    <li><a class="dropdown-item" href="../articles/16_Development.html">16 Development</a></li>
-    <li><a class="dropdown-item" href="../articles/17_Acknowledgements.html">17 Acknowledgements &amp; References</a></li>
-    <li><a class="dropdown-item" href="../articles/18_Weighted_Least_Squares.html">18 Weighted Least Squares Unmixing</a></li>
-    <li><a class="dropdown-item" href="../articles/19_Correcting_Unmixing_Errors.html">19 Correcting Unmixing Errors</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Legacy</h6></li>
+    <li><a class="dropdown-item" href="../articles/Legacy_Pipelines.html">Legacy Pipelines (1.x)</a></li>
+    <li><a class="dropdown-item" href="../articles/01_Full_AutoSpectral_Workflow.html">01 Full Legacy Workflow Example</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>About</h6></li>
+    <li><a class="dropdown-item" href="../articles/17_Acknowledgements.html">17 Acknowledgements</a></li>
   </ul>
 </li>
+<li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
+<li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul>
 <ul class="navbar-nav">
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/DrCytometer/AutoSpectral/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
@@ -85,7 +89,6 @@
 
       <h1>14 Speed It Up (Why So Slow?)</h1>
             
-            <h4 data-toc-skip class="date">2026-06-01</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/DrCytometer/AutoSpectral/blob/HEAD/vignettes/articles/14_Speed_It_Up.Rmd" class="external-link"><code>vignettes/articles/14_Speed_It_Up.Rmd</code></a></small>
       <div class="d-none name"><code>14_Speed_It_Up.Rmd</code></div>
@@ -109,42 +112,110 @@ v1.0.0 implements an approach to reduce the search space, somewhere
 between 10 and 100x, which will help. <code>AutoSpectralRcpp</code> now
 integrates the full unmixing pipeline in C++, which also helps.</p>
 <div class="section level2">
+<h2 id="the-noise-pipeline-version-2-0">The noise pipeline (version 2.0)<a class="anchor" aria-label="anchor" href="#the-noise-pipeline-version-2-0"></a>
+</h2>
+<p>The noise pipeline of version 2.0 splits the work differently from
+1.x. Most of the time goes into <strong>preparing</strong> the model
+from the controls (AF profiles, noise model, spread, variant terms,
+settled spread, AF shape bends), which is done once per set of controls
+and reused afterwards. <strong>Unmixing</strong> with a finished model
+is fast. On a MacBook Air (Apple Silicon) with AutoSpectralRcpp 2.0:</p>
+<table class="table">
+<colgroup>
+<col width="25%">
+<col width="25%">
+<col width="25%">
+<col width="25%">
+</colgroup>
+<thead><tr class="header">
+<th>Experiment</th>
+<th>Fluorophores x detectors</th>
+<th>Whole run</th>
+<th>Of which unmixing</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>AutoSpectral demo (Aurora)</td>
+<td>7 x 64</td>
+<td>61 s</td>
+<td>7.5 s for 3 files, 2.1 million events</td>
+</tr>
+<tr class="even">
+<td>7C panel (Aurora)</td>
+<td>47 x 64</td>
+<td>3.0 min</td>
+<td>13 s for 3 files, 2.0 million events</td>
+</tr>
+<tr class="odd">
+<td>Leuven 40C (ID7000)</td>
+<td>40 x 147</td>
+<td>6.6 min</td>
+<td>35 s for 3 files, 4.6 million events</td>
+</tr>
+</tbody>
+</table>
+<p>The slowest preparation step is usually the settled spread, which
+unmixes every control several times (68 s for the 7C panel, 125 s on the
+ID7000), followed by the spectra and the noise model. Because
+<code><a href="../reference/run.autospectral.html">run.autospectral()</a></code> and <code><a href="../reference/prepare.unmixing.html">prepare.unmixing()</a></code>
+reuse every step whose inputs have not changed, these costs are paid
+once: adding samples to a finished run only unmixes the new files.</p>
+<p>Three things matter most for speed:</p>
+<ul>
+<li>
+<strong>AutoSpectralRcpp 2.0.</strong> The per-cell AF and the
+noise-weighted fit (M2pg) have compiled versions in AutoSpectralRcpp 2.0
+or later, and <code><a href="../reference/unmix.fcs.html">unmix.fcs()</a></code> and <code><a href="../reference/unmix.folder.html">unmix.folder()</a></code>
+use them automatically when it is installed. Without it, the noise
+pipeline runs in R, several times slower, and <code><a href="../reference/unmix.fcs.html">unmix.fcs()</a></code>
+prints an estimate of how long each file will take before it starts
+(<code><a href="../reference/estimate.unmix.time.html">estimate.unmix.time()</a></code> gives the same estimate on its
+own).</li>
+<li>
+<strong>Threads.</strong> <code><a href="../reference/run.autospectral.html">run.autospectral()</a></code> and
+<code><a href="../reference/prepare.unmixing.html">prepare.unmixing()</a></code> take <code>threads</code> (default
+<code>asp$worker.process.n</code>, one less than the number of cores);
+the app’s Run page has the same setting. The compiled code runs in
+parallel with OpenMP (on macOS, only if <code>libomp</code> was found
+when AutoSpectralRcpp was installed; see below).</li>
+<li>
+<strong>A fast BLAS, which AutoSpectralRcpp brings with it.</strong>
+The noise-weighted fit is mostly matrix products. AutoSpectralRcpp 2.0
+links its own fast BLAS when it is installed: Apple’s Accelerate on
+macOS, and the OpenBLAS that ships with Rtools on Windows. There is
+nothing to set up, and R’s own BLAS is left as it is.
+<code><a href="https://rdrr.io/pkg/AutoSpectralRcpp/man/kernel.blas.html" class="external-link">AutoSpectralRcpp::kernel.blas()</a></code> tells you which BLAS the
+compiled code is using.</li>
+</ul>
+<p>Memory: the noise pipeline unmixes and writes each file in chunks of
+250,000 events by default (<code>chunk.size</code>), about 1.3 GB for 47
+fluorophores on 64 detectors. Lower it on a machine with little memory;
+the result does not depend on it.</p>
+<!-- CHECK: timings are from the 9 Dec 2026 site runs (stages.csv of each run). Windows timings to add. -->
+</div>
+<div class="section level2">
 <h2 id="go-faster">Go Faster<a class="anchor" aria-label="anchor" href="#go-faster"></a>
 </h2>
 <p>R is not known for its speed.</p>
-<p>For faster processing there are three things you can do, hopefully
-all fairly easy.</p>
-<p>First, upgrade the BLAS and LAPACK libraries used by R. These provide
-algorithms for linear algebra, which is the heart of spectral
-unmixing.</p>
-<p>On Windows, simply swapping out your .dll files as in this tutorial
-can give speed ups of 5x. <a href="https://github.com/david-cortes/R-openblas-in-windows" class="external-link">Install
-OpenBLAS</a> All this involves is downloading the files from the
-internet, placing them in the right folder and doing a quick
-restart.</p>
-<p>On MacOS Sonoma/Sequoia (most modern Macs), you don’t need to do
-anything about the BLAS. The Accelerate BLAS that you already have is
-optimized for your system.</p>
-<p>For older MacOS, the following articles may be helpful: <a href="https://cran.r-project.org/bin/macosx/RMacOSX-FAQ.html#Which-BLAS-is-used-and-how-can-it-be-changed_003f" class="external-link">BLAS
-for Mac in R</a> <a href="https://csantill.github.io/RPerformanceWBLAS/" class="external-link">Performance
-BLAS</a> Feedback from users on Mac who successfully upgrade their BLAS
-would be appreciated.</p>
-<p>Do not set multiple threads for the BLAS as this will conflict with
-higher level parallelization, either in AutoSpectral or in other
-multithreaded libraries. That said, AutoSpectral checks for this
-internally, overriding anything you do in that regard.</p>
-<p>After upgrading the BLAS on Windows or Linux, you probably need to
-re-install <code>Rcpp</code> and <code>RcppArmadillo</code> to have
-these compiled against the new BLAS. On Mac with Accelerate this is not
-necessary as Accelerate is a system framework linked at build time.</p>
+<p>For faster processing there are two things to do, hopefully both
+fairly easy.</p>
+<p>First, install AutoSpectralRcpp. This is fully accessible from R and
+integrates with AutoSpectral. When it gets to the slow parts of the
+unmixing and several other steps, it switches over to calculating in
+C++, so it can be 10-100x faster.</p>
+<p>It also brings a fast BLAS (the library of linear algebra routines at
+the heart of spectral unmixing) for its own calculations: Apple’s
+Accelerate framework on macOS, and the OpenBLAS that ships with Rtools
+on Windows, linked into the package when it is installed. You no longer
+need to replace R’s BLAS. To check what was found:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span> <span class="st">"Rcpp"</span>, <span class="st">"RcppArmadillo"</span> <span class="op">)</span> <span class="op">)</span></span></code></pre></div>
-<p>Now, install AutoSpectralRcpp. This is fully accessible from R and
-integrates with AutoSpectral. But, when it gets to the slow bits in the
-unmixing and several other aspects of the processing, it switches over
-to calculating in C++, so it can be 10-100x faster. Do this after
-upgrading the BLAS because the C++ gets compiled with whatever BLAS
-you’ve got installed.</p>
+<code class="sourceCode R"><span><span class="fu">AutoSpectralRcpp</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/AutoSpectralRcpp/man/kernel.blas.html" class="external-link">kernel.blas</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<p>R’s own BLAS only matters for the parts that run in R, which is most
+of the work only if AutoSpectralRcpp is not installed. On Linux,
+AutoSpectralRcpp uses R’s BLAS, so installing an optimised BLAS
+(OpenBLAS or similar, through your distribution’s packages) still helps
+there. Keep that BLAS to one thread: AutoSpectral’s parallel processing
+would otherwise compete with it.</p>
 <p><a href="https://github.com/DrCytometer/AutoSpectralRcpp" class="external-link">AutoSpectralRcpp</a></p>
 <p><code>AutoSpectralRcpp</code> requires a C++ compiler. What you need
 depends on your platform:</p>
@@ -197,7 +268,7 @@ straightforward. Paste the following into Terminal and press Enter:</p>
 <code>configure</code> script will find <code>libomp</code>
 automatically and compile with OpenMP enabled:</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span>  <span class="fu">remotes</span><span class="fu">::</span><span class="fu"><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">install_github</a></span><span class="op">(</span><span class="st">"DrCytometer/AutoSpectralRcpp"</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span>  <span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"DrCytometer/AutoSpectralRcpp"</span><span class="op">)</span></span></code></pre></div>
 <p>You should see a line in the output confirming OpenMP was found,
 e.g.:
 <code>configure: OpenMP enabled using libomp at /opt/homebrew/opt/libomp</code></p>
@@ -212,8 +283,8 @@ you’re doing.</li>
 </ul>
 <p>You can install AutoSpectralRcpp like so:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu">remotes</span><span class="fu">::</span><span class="fu"><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">install_github</a></span><span class="op">(</span><span class="st">"DrCytometer/AutoSpectralRcpp"</span><span class="op">)</span></span></code></pre></div>
-<p>Third, turn on parallel processing in AutoSpectral. <em>Update</em>:
+<code class="sourceCode R"><span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"DrCytometer/AutoSpectralRcpp"</span><span class="op">)</span></span></code></pre></div>
+<p>Second, turn on parallel processing in AutoSpectral. <em>Update</em>:
 This is now supported via a <code>parallel</code> backend. Importantly,
 this moves away from <code>future</code> and <code>future_lapply</code>,
 which were aborting sometimes on Windows. More usefully, this is a bit
@@ -256,10 +327,8 @@ because I have already installed the dependencies.</p>
 <p>Occasionally, the help gets corrupted. Just re-install if that
 happens. If you know why this happens, let me know.</p>
 <p>Installation of <code>AutoSpectralRcpp</code> will take a couple of
-minutes because the code needs to compile. A C++ compiler is required —
-see the platform-specific instructions above. Upgrading the BLAS and
-LAPACK (see above) also takes several minutes if you’re taking the time
-to read the instructions carefully.</p>
+minutes because the code needs to compile. A C++ compiler is required;
+see the platform-specific instructions above.</p>
 <p>Run-time will vary considerably depending on the size and quantity of
 files you’re processing. For the benchmark 42-color Aurora dataset using
 single-stained cell controls with plenty of data, the slow steps in the
@@ -360,6 +429,8 @@ sequential, interrupted parallel</p></li>
 <li><p><code><a href="../reference/unmix.folder.html">unmix.folder()</a></code> WLS or OLS, 6 files, v0.9.0: 62sec
 sequential, 31sec parallel</p></li>
 </ul>
+<p>For the noise pipeline of version 2.0, see the timings at the top of
+this page.</p>
 <p>If I have not updated the benchmarks, it is because I do not expect
 much improvement since last check. That said, since v1.0.2, native FCS
 read/write via C++ has been added, so things should be a bit faster,

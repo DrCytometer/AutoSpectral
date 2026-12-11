@@ -22,6 +22,10 @@ get.autospectral.param.discover <- function( autosp.param )
   # add cytometer-specific parameters
   autosp.param$cytometer <- "FACSDiscover"
 
+  # PMT signal rises steeply with voltage, so only small voltage differences
+  # between controls and samples are tolerated.
+  autosp.param$voltage.tolerance <- 0.02
+
   # Outer sanity ceiling only -- do.gate()/define.gate.landmarks() now derive
   # the actual working range from get.scatter.occupancy(), so this no longer
   # needs to be tuned tightly to what a given experiment occupies. It still

@@ -438,7 +438,7 @@ run.bead.cell.comparison <- function(
       paste0( p, "_extraction_", if ( legacy.pipeline ) "legacy" else "automated", ".rds" )
     )
     if ( file.exists( result.file ) ) {
-      if ( verbose ) message( "Reading cached extraction for ", p )
+      if ( verbose ) message( "\033[32m", "Reading cached extraction for ", p, "\033[0m" )
       return( readRDS( result.file ) )
     }
 
@@ -452,7 +452,7 @@ run.bead.cell.comparison <- function(
       .create.control.file.in.dir( p.dir, asp, control.filename, legacy.pipeline )
       finalize.control.file( control.path, p, reference.type )
     } else if ( verbose ) {
-      message( "Using existing control file for ", p )
+      message( "\033[32m", "Using existing control file for ", p, "\033[0m" )
     }
 
     # -- 1b. pre-flight validation (cheap check before the expensive steps)
@@ -861,9 +861,9 @@ run.bead.cell.comparison <- function(
         )
         for ( i in seq_len( nrow( sig ) ) )
           message(
-            "  ", sig$start[ i ], "-", sig$end[ i ],
+            "\033[32m", "  ", sig$start[ i ], "-", sig$end[ i ],
             " (", sig$n.detectors[ i ], " detectors, p = ",
-            signif( sig$p.value[ i ], 3 ), ")"
+            signif( sig$p.value[ i ], 3 ), ")", "\033[0m"
           )
       } else {
         message(

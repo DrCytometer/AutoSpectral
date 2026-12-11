@@ -17,6 +17,10 @@ get.autospectral.param.a5se <- function( autosp.param )
   # add cytometer-specific parameters
   autosp.param$cytometer <- "Symphony"
 
+  # PMT signal rises steeply with voltage, so only small voltage differences
+  # between controls and samples are tolerated.
+  autosp.param$voltage.tolerance <- 0.02
+
   autosp.param$scatter.data.min.x <- 0
 
   autosp.param$scatter.data.max.x <- 262144

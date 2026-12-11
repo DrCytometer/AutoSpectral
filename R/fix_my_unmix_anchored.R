@@ -52,19 +52,26 @@
 #'   allowed above the bound.
 #' @param max.events Integer, cap on the negative events used.
 #' @param min.events Integer, fewest negative events for a bound.
+#' @param priority Optional numeric vector, one per event: more than
+#'   `max.events` negative events are then subsampled in that fixed order
+#'   (`.sc.stable.subsample()`) instead of drawn afresh.
+#' @param key Integer, the order's turn for this channel.
 #'
 #' @return Numeric, the bound; `-Inf` when too few events are negative.
 #'
 #' @noRd
 .fix.negative.bound <- function( x, t.event, tail, max.events = 50000L,
-                                 min.events = 200L ) {
+                                 min.events = 200L, priority = NULL, key = 0L ) {
 
-  neg <- x[ x <= t.event ]
-  neg <- neg[ is.finite( neg ) ]
+  members <- which( x <= t.event & is.finite( x ) )
 
-  if ( length( neg ) < min.events ) return( -Inf )
+  if ( length( members ) < min.events ) return( -Inf )
 
-  if ( length( neg ) > max.events ) neg <- sample( neg, max.events )
+  if ( length( members ) > max.events ) {
+    if ( is.null( priority ) ) members <- sample( members, max.events ) else
+      members <- .sc.stable.subsample( members, max.events, priority, key )
+  }
+  neg <- x[ members ]
 
   mode <- .fix.half.sample.mode( neg )
   lower <- neg[ neg <= mode ]
@@ -549,12 +556,17 @@
 #' outside the panel's span cannot be taken back this way and is left to the
 #' clip of the adopted row in phase two.
 #'
+#' `free` (integer, one entry per row, `NA` for none) names one coefficient
+#' per row that is outside the bounds: its part of the back-solved row is not
+#' judged and it is not adjusted (a tandem's coefficient into its parent).
+#'
 #' @return A list: `spillover`, and `share`, per row the share of its change
 #'   from the reference outside the box before the first pass (0 inside).
 #'
 #' @noRd
 .fix.plausible.project <- function( spillover, spectra, reference, allow,
-                                    passes = 3L, rows = NULL, basis = NULL ) {
+                                    passes = 3L, rows = NULL, basis = NULL,
+                                    free = NULL ) {
 
   n <- nrow( spillover )
   share <- stats::setNames( rep( 0, n ), rownames( spillover ) )
@@ -564,7 +576,9 @@
 
   for ( f in which( rows ) ) {
 
-    others <- which( basis & seq_len( n ) != f )
+    loose <- if ( is.null( free ) ) NA_integer_ else free[ f ]
+    others <- which( basis & seq_len( n ) != f &
+                       ( is.na( loose ) | seq_len( n ) != loose ) )
     if ( length( others ) == 0L ) next
 
     cols <- t( spectra[ others, , drop = FALSE ] )
@@ -572,7 +586,9 @@
 
     for ( pass in seq_len( passes ) ) {
 
-      row  <- pmax( as.numeric( spillover[ f, ] %*% spectra ), 0 )
+      judged <- spillover[ f, ]
+      if ( !is.na( loose ) ) judged[ loose ] <- 0
+      row  <- pmax( as.numeric( judged %*% spectra ), 0 )
       peak <- max( row )
       if ( !( peak > 0 ) ) break
 

@@ -37,8 +37,8 @@ parallel.backend <- function(
 
   # Check if parallelly is available
   if ( !requireNamespace( "parallelly", quietly = TRUE ) ) {
-    message( "Package 'parallelly' not found. Install with: install.packages('parallelly')" )
-    message( "Falling back to sequential processing." )
+    message( "\033[33m", "Package 'parallelly' not found. Install with: install.packages('parallelly')", "\033[0m" )
+    message( "\033[32m", "Falling back to sequential processing.", "\033[0m" )
     return( list( cl = NULL, lapply = lapply ) )
   }
 
@@ -57,7 +57,7 @@ parallel.backend <- function(
     )
   }, error = function( e ) {
     message( "Failed to create PSOCK cluster. Falling back to sequential processing." )
-    message( "Cause: ", e$message )
+    message( "\033[32m", "Cause: ", e$message, "\033[0m" )
     return( NULL )
   } )
 

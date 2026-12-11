@@ -23,6 +23,11 @@ get.autospectral.param.minimal <- function() {
       cytometer = NULL,
       figures = FALSE,
 
+      # largest relative detector voltage/gain difference between controls
+      # and samples accepted without a warning; cytometers whose daily QC
+      # adjusts gains set a wider tolerance
+      voltage.tolerance = 0.02,
+
       scatter.data.min.x = NULL,
       scatter.data.max.x = NULL,
       scatter.data.min.y = NULL,

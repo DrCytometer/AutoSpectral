@@ -1,203 +1,363 @@
 # Estimate Detector Noise Model
 
-Estimates the two parameters of the detector noise model used by
-[`unmix.gls()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.gls.md):
-a per-detector additive variance floor (read noise plus any residual
-dark-offset contribution) and a per-detector photon conversion factor
-`counts.per.unit`, such that \$\$Var(y_d) = read.var_d + \mu_d /
-\kappa_d\$\$
+Fits the per-detector noise model \$\$Var(y_d) = \sigma\_{0,d}^2 + \mu_d
+/ \kappa_d\$\$ used by
+[`unmix.gls()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.gls.md)
+and
+[`unmix.af.gls()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.af.gls.md)
+from the single-stained controls, and checks it on held-out events.
 
-Estimation uses the mean-variance relationship of the *residual* after
-least-squares projection onto `spectra` (optionally augmented with
-`af.spectra`). Residuals are orthogonal to the fitted values by
-construction, so binning on the fitted value does not bias the variance
-estimate. A degrees-of-freedom correction accounts for the variance
-removed by the projection.
+Run it after
+[`get.spillover.spread()`](https://drcytometer.github.io/AutoSpectral/reference/get.spillover.spread.md)
+(or
+[`get.spectral.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectral.variants.md)),
+which supplies the unmixed positivity thresholds. The steps:
 
-Best estimated on bead controls (no autofluorescence, no biological
-spread) or on an unstained cell control together with its AF dictionary.
-On fully stained samples, unmodelled spectral variation inflates both
-parameters; that is not necessarily wrong (it reflects true predictive
-uncertainty) but it is no longer a pure instrument measurement.
+1.  **Event selection.** Every file is read in full and its scatter core
+    and singlets kept (`selection = "auto"`): a robust ellipse around
+    the densest FSC-A x SSC-A mode, then an FSC-A/FSC-H singlet band.
+    Doublets and off-core particles add variance that grows with signal,
+    which the fit would otherwise read as shot noise.
+
+2.  **Unstained cells** are split into training and held-out halves;
+    their design is the leading right singular vectors of the training
+    events. With `unstained.sample = NULL` the control file's `AF` row
+    is used; without one, or with `"auto"`, the candidates are every
+    unstained cell sample of the control file (the `AF` row, the cell
+    controls' universal negatives and `Negative` rows of type `cells`)
+    and the one with the lowest mean raw signal (summed over the
+    detectors, on its selected events) is used. When the control file
+    has no unstained cell sample at all, the model is fitted from the
+    bead controls alone: the bead negatives take the unstained cells'
+    place, cell controls are left out, and the model has one class
+    (`"beads"`), which cells use too.
+
+3.  **Bead negatives** anchor sigma0 on beads: unstained bead samples
+    (`Negative` rows of type `beads`), the bead controls' universal
+    negatives, else unstained beads found inside the bead controls.
+
+4.  **Single-stain controls** are split 70/30. Positives are unsaturated
+    events above the 99.5th percentile of the control's negative in its
+    peak detector. Spectral variants are rediscovered on the training
+    split only
+    ([`get.fluor.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.fluor.variants.md)),
+    so the held-out events stay independent of the design. A control's
+    design is its reference spectrum, its mean variant delta, its
+    variant basis
+    ([`build.variant.basis()`](https://drcytometer.github.io/AutoSpectral/reference/build.variant.basis.md))
+    and, for cell controls, the AF rows of its negative; a bead control
+    carries its negative's mean as an offset.
+
+5.  **Joint fit.** Each group's events are projected onto its design and
+    binned on its own abundance; the binned residual variances of every
+    group and detector are fitted together by non-negative least squares
+    through the mixing matrix \\(I - H) \circ (I - H)\\, which accounts
+    for each detector's residual carrying the variance of the others.
+    sigma0 is clamped above at the lowest variance a bin shows and below
+    at `floor.frac` of its median; a detector without shot-noise
+    information takes the median kappa. Each is flagged.
+
+6.  **Calibration** on the held-out events: observed / predicted
+    residual variance per detector and intensity tranche (1 when the
+    model is right; the share inside 0.8-1.25 is reported, 80% or more
+    is good), and the share of events per source whose GLS chi-square
+    has p \< 0.001.
+
+7.  **Clamped data.** When no detector has 1% or more of its negative
+    values at or below zero, the data were clamped at zero by the export
+    and their noise is truncated there. The model is still fitted;
+    `clamped.weights` then holds the weights recommended in its place:
+    Poisson weights with a floor of `clamp.floor.pe` photoelectrons
+    (`"poisson"`) or flat weights (`"flat"`), scaled to the held-out
+    unstained cells.
+
+8.  **Negatives without AF.** The variance of each fluorophore in the
+    held-out unstained cells and in the held-out bead negatives, unmixed
+    by OLS (squared normalised MAD): the negative's spread for the
+    positivity prior of samples unmixed without AF. Up to `n.negatives`
+    of those events are kept, so the variances can be read again under
+    corrected spectra.
+
+One sigma0 per particle class (cells and beads, kappa shared) is fitted
+by default (`sigma0.by.class = TRUE`; a single class when only one is
+present). Estimator options, off by default and intended for validation:
+`bead.af.rows` (bead negatives and bead controls take AF rows of the
+bead negative instead of its mean), `laser.split` (one design row per
+laser), `per.control.quadratic` (one `c_g mu^2` per control, absorbing
+control-specific spread; used in calibration, not for unmixing) and
+`sigma0.fallback = "laser"` (a clamped detector takes the median sigma0
+of its laser's unflagged detectors instead of the clamp).
+
+Simplifications: the automatic choice of the unstained cell sample reads
+every candidate file; bead negatives are chosen automatically; lasers
+come from the cytometer database only, and the laser options are skipped
+when any detector's laser is unknown; bead controls without a
+universal-negative file rediscover their variants against their internal
+negative events; a fit from bead controls alone scales the clamped-data
+and flat weights to the held-out events of its largest bead negative.
 
 ## Usage
 
 ``` r
 estimate.noise.model(
-  raw.data,
+  control.dir,
+  control.def.file,
+  asp,
   spectra,
-  af.spectra = NULL,
-  n.bins = 40L,
-  min.bin.n = 50L,
-  trim.quantile = 0.999,
-  verbose = FALSE,
-  af.pc.n = 5L,
-  af.raw.data = NULL,
-  af.basis.n.cells = 20000L,
-  read.var.floor = NULL,
-  file.id = NULL,
-  unstained.data = NULL,
-  dark.quantile = 0.95,
-  n.tranche = 10L
+  spectral.variants = NULL,
+  unstained.sample = NULL,
+  output.dir = NULL,
+  save = TRUE,
+  selection = c("auto", "none"),
+  unstained.train.frac = 0.5,
+  control.train.frac = 0.7,
+  max.unstained = 200000L,
+  max.test.unstained = 20000L,
+  max.control.events = 100000L,
+  max.test.control = 5000L,
+  max.fit.events = 6000L,
+  max.cal.events = 2000L,
+  n.af.rows = 4L,
+  basis.var.explained = 0.95,
+  basis.max.rank = 5L,
+  bead.factor = 10,
+  n.bins = 20L,
+  min.bin.events = 50L,
+  fit.quadratic = FALSE,
+  n.irls = 2L,
+  n.restandardise = 2L,
+  floor.frac = 0.01,
+  bound.sds = 1,
+  bead.af.rows = 0L,
+  laser.split = FALSE,
+  laser.split.min = 0.01,
+  per.control.quadratic = FALSE,
+  sigma0.by.class = TRUE,
+  sigma0.fallback = c("floor", "laser"),
+  clamp.mode = c("auto", "off"),
+  clamp.weights = c("poisson", "flat"),
+  clamp.floor.pe = 10,
+  n.negatives = 5000L,
+  n.cells = 10000L,
+  som.dim = 5L,
+  k.neighbors = 3L,
+  sim.threshold = 0.985,
+  sim.threshold.floor = 0.9,
+  af.collinear.threshold = 0.95,
+  seed = asp$bird.seed,
+  parallel = TRUE,
+  threads = NULL,
+  verbose = TRUE,
+  return.groups = FALSE,
+  extra.groups = NULL
 )
 ```
 
 ## Arguments
 
-- raw.data:
+- control.dir:
 
-  Numeric matrix (events x detectors), or a path to an FCS file.
-  Detector columns must include all columns of `spectra`.
+  Character, folder of the single-stained control FCS files.
+
+- control.def.file:
+
+  Character, the control definition CSV.
+
+- asp:
+
+  The AutoSpectral parameter list.
 
 - spectra:
 
-  Numeric matrix (fluorophores x detectors).
+  Numeric matrix, reference spectra (fluorophores x detectors). An `AF`
+  row is ignored.
 
-- af.spectra:
+- spectral.variants:
 
-  Optional AF dictionary (AF components x detectors), as returned by
-  [`get.af.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/get.af.spectra.md).
-  Strongly recommended for cell controls.
+  List returned by
+  [`get.spillover.spread()`](https://drcytometer.github.io/AutoSpectral/reference/get.spillover.spread.md)
+  or
+  [`get.spectral.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectral.variants.md);
+  its `thresholds` (unmixed positivity thresholds of the unstained
+  cells) are used for variant discovery on the cell controls. May be
+  `NULL` for a fit from bead controls alone.
 
-- n.bins:
+- unstained.sample:
 
-  Integer, number of quantile bins per detector. Default `40`.
+  `NULL` (default): the control file's `AF` row, else the automatic
+  choice. `"auto"`: the unstained cell sample with the lowest mean raw
+  signal among the control file's unstained cell samples. One or more
+  file paths: the automatic choice among those.
 
-- min.bin.n:
+- output.dir:
 
-  Integer, minimum events per bin. Default `50`.
+  Folder for `noise_model.rds`. Default `asp$variant.dir`.
 
-- trim.quantile:
+- save:
 
-  Numeric, upper quantile of each detector discarded before binning, to
-  exclude saturation. Default `0.999`.
+  Logical, save the result as `noise_model.rds`. Default `TRUE`.
+
+- selection:
+
+  `"auto"` (default): scatter core and singlets of every file. `"none"`:
+  every event.
+
+- unstained.train.frac, control.train.frac:
+
+  Numeric, training share of the unstained cells (default `0.5`) and of
+  each control and bead negative (default `0.7`).
+
+- max.unstained, max.test.unstained:
+
+  Integers, unstained events read (default `200000`) and held out at
+  most (default `20000`).
+
+- max.control.events, max.test.control:
+
+  Integers, control events read (default `100000`) and held-out
+  positives kept (default `5000`).
+
+- max.fit.events, max.cal.events:
+
+  Integers, events per control and bead negative in the fit (default
+  `6000`; four times that for the unstained cells) and in the
+  calibration (default `2000`; twice for the unstained).
+
+- n.af.rows:
+
+  Integer, AF design rows of a cell negative. Default `4`.
+
+- basis.var.explained, basis.max.rank:
+
+  Variant basis: variance explained (default `0.95`) and maximum rank
+  (default `5`).
+
+- bead.factor:
+
+  Numeric, minimum ratio between the positives and an internal bead
+  negative. Default `10`.
+
+- n.bins, min.bin.events, fit.quadratic, n.irls, n.restandardise,
+  floor.frac, bound.sds:
+
+  Estimator settings: quantile bins per group (default `20`), fewest
+  events per bin (`50`), a per-detector `c mu^2` term (`FALSE`), IRLS
+  passes (`2`), restandardisation rounds (`2`), lower clamp on sigma0^2
+  as a fraction of its median (`0.01`) and sampling SDs added to its
+  upper clamp (`1`).
+
+- bead.af.rows:
+
+  Integer, AF rows of a bead negative (`0` = off; `3` when on).
+
+- laser.split:
+
+  Logical, one design row per laser. Default `FALSE`.
+
+- laser.split.min:
+
+  Numeric, the part on a laser and the rest must each reach this
+  fraction of the spectrum's peak. Default `0.01`.
+
+- per.control.quadratic:
+
+  Logical option. Default `FALSE`.
+
+- sigma0.by.class:
+
+  Logical, one sigma0 per particle class. Default `TRUE`.
+
+- sigma0.fallback:
+
+  `"floor"` (default) or `"laser"`.
+
+- clamp.mode:
+
+  `"auto"` (default) detects clamped data; `"off"` skips the check.
+
+- clamp.weights:
+
+  `"poisson"` (default) or `"flat"`.
+
+- clamp.floor.pe:
+
+  Numeric, floor of the Poisson weights in photoelectrons. Default `10`.
+
+- n.negatives:
+
+  Integer, held-out negative events kept per class for the variances
+  without AF under other spectra. Default `5000`.
+
+- n.cells, som.dim, k.neighbors, sim.threshold, sim.threshold.floor,
+  af.collinear.threshold:
+
+  Variant discovery settings passed to
+  [`get.fluor.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.fluor.variants.md).
+  Defaults `10000`, `5`, `3`, `0.985`, `0.90`, `0.95`.
+
+- seed:
+
+  Integer seed of the splits and subsamples. Default `asp$bird.seed`.
+
+- parallel, threads:
+
+  Threading of the variant SOMs. Defaults `TRUE`, `NULL`.
 
 - verbose:
 
-  Logical. Default `FALSE`.
+  Logical. Default `TRUE`.
 
-- af.pc.n:
+- return.groups:
 
-  Integer, number of principal components to use to describe
-  `af.spectra`. Default is `5`.
+  Logical, default `FALSE`. Used by
+  [`estimate.noise.model.multi()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.noise.model.multi.md):
+  return this folder's fit and calibration groups (and its bead
+  negatives) instead of fitting a model.
 
-- af.raw.data:
+- extra.groups:
 
-  Optional numeric matrix, or a path to an FCS file, of individual
-  autofluorescence-only events – typically the same unstained sample
-  `af.spectra` was built from. When supplied, the AF shape basis is fit
-  by PCA on these per-cell events (L-infinity normalised per event,
-  matching
-  [`get.af.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/get.af.spectra.md)'s
-  own convention) instead of on the rows of `af.spectra`. `af.spectra`
-  rows are SOM node centroids, already compressed from the underlying
-  cells; if within-node AF spread is substantially real rather than
-  noise (check `shape.frac` in `attr(af.spectra, "af.model")`), the
-  centroids alone understate true per-cell AF shape diversity, and the
-  basis fit here from raw events will need more components to reach the
-  same variance-explained target. Ignored when `af.spectra` is `NULL`.
-  Default `NULL`, which fits the basis on `af.spectra` as before.
-
-- af.basis.n.cells:
-
-  Integer, default `20000`. Maximum events from `af.raw.data` used for
-  the PCA; downsampled if more are supplied. Only used when
-  `af.raw.data` is supplied.
-
-- read.var.floor:
-
-  Optional named numeric vector, per-detector additive
-
-- file.id:
-
-  Optional vector (character or factor), length `nrow(raw.data)`,
-  identifying which source file/acquisition each row came from. When
-  supplied, per-file residual means are subtracted before the
-  mean-variance regression, so between-file offsets (gain drift, voltage
-  differences across acquisition days) are not counted as photon-driven
-  variance. Recommended whenever `raw.data` was pooled across multiple
-  control files, e.g. from `pool.scc.for.noise.model()`. Default `NULL`.
-
-- unstained.data:
-
-  Optional numeric matrix (events x detectors) of an unstained/AF-only
-  control, used only to anchor the lower tranche of the linearity check
-  at `dark.quantile` of the true-dark distribution. When `NULL`, falls
-  back to `dark.quantile` of `raw.data` itself, which is a weaker proxy
-  since it is not a genuinely dark reference. Default `NULL`.
-
-- dark.quantile:
-
-  Numeric in (0, 1), the quantile of `unstained.data` (or of `raw.data`
-  when `unstained.data` is `NULL`) used as the upper bound of the lowest
-  linearity tranche. Default `0.95`.
-
-- n.tranche:
-
-  Integer, number of intensity tranches for the linearity check. Default
-  `10L`.
+  `NULL` (default), or the groups of other particle folders, built by
+  [`estimate.noise.model.multi()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.noise.model.multi.md),
+  to fit jointly with this folder's. Leave `NULL` when calling directly.
 
 ## Value
 
-A named list:
+A list. For
+[`unmix.gls()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.gls.md)
+and
+[`unmix.af.gls()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.af.gls.md):
 
 - `read.var`:
 
-  Named numeric vector, additive variance floor per detector, in squared
-  instrument units.
+  Named numeric vector, sigma0^2 per detector (the cells' sigma0 when
+  fitted per class).
 
 - `counts.per.unit`:
 
-  Named numeric vector, \\\kappa_d\\.
+  Named numeric vector, kappa per detector.
 
 - `kappa.pooled`:
 
-  Numeric scalar, median of `counts.per.unit`.
+  Median kappa.
 
-- `fit.table`:
-
-  Data frame of per-bin means and variances, for QC plotting.
-
-- `r.squared`:
-
-  Named numeric vector, per-detector regression fit.
-
-- `curvature.coef`:
-
-  Named numeric vector, the quadratic coefficient of
-  `variance ~ mean + mean^2` fitted across `n.tranche` intensity
-  tranches per detector. Negative indicates variance growing more slowly
-  than linear at high signal (compression, e.g. approaching saturation);
-  positive indicates faster-than-linear growth.
-
-- `curvature.p`:
-
-  Named numeric vector, the p-value of `curvature.coef`. Values below
-  roughly `0.01` indicate the linear mean-variance model is a poor fit
-  for that detector's full range.
-
-- `curvature.table`:
-
-  Data frame of per-tranche means, variances, and counts, one block per
-  detector, for QC plotting – the same shape as `fit.table` but at
-  tranche rather than bin resolution.
-
-- `noise.floor.signal`:
-
-  `sqrt(read.var)`, in *signal* units, for passing to the existing
-  `noise.floor` argument of the C++ pipeline. Note the unit difference:
-  `read.var` is a variance, the C++ `noise.floor` is a signal level.
-
-- `read.var.source`:
-
-  Named character vector, `"external"` or `"regression"` per detector,
-  indicating whether `read.var` came from `read.var.floor` or the fitted
-  intercept.
-
-- `kappa.source`:
-
-  Named character vector, `"regression"` or `"pooled.median"` per
-  detector, flagging detectors where the fitted slope was non-positive
-  and `counts.per.unit` was filled from the pooled median instead of
-  measured directly. Treat these detectors' `counts.per.unit`, and any
-  ratio computed from it, with caution.
+and in addition: `sigma0.sq` and `g` (= 1 / kappa), `c`, `flags` (bit
+mask per detector: 1 sigma0 clamped high, 2 raised to the floor, 4 kappa
+pooled, 8 sigma0 from the same laser) and `flag.text`, `classes`,
+`sigma0.sq.by.class`, `flags.by.class` and `by.class` (a complete
+`read.var` / `counts.per.unit` list per class, with `sigma0.by.class`),
+`group.c`, `fit.table` (per group, bin and detector: observed and
+predicted residual variance), `groups`, `calibration` (from held-out
+events: `in.band`, `in.band.controls`, the tranche tables and one row
+per source), `clamped`, `negative.share`, `flat.phi`, `clamped.weights`
+(`kind`, `floor`, `scale` and a `noise.model` list usable in place of
+this one), `selection` (event counts per file), `sources`, `unstained`
+(`NA` for a fit from bead controls alone), `unstained.levels` (mean raw
+signal of each candidate, when chosen automatically), `beads.only`,
+`cell.null.var` and `bead.null.var` (named per fluorophore: the OLS
+variance of the held-out unstained cells and bead negatives; the beads'
+for both in a fit from bead controls alone; `bead.null.var` is `NULL`
+without bead negatives), `cell.negatives` and `bead.negatives` (the kept
+held-out events), `null.spectra` (the spectra those variances were read
+with), `notes` and `settings`. It carries a `built.from` attribute
+(fingerprints of the spectra, control file and settings) for
+[`set.model.part()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.part.md).

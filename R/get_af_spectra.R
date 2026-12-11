@@ -197,6 +197,15 @@
 #'   autofluorescence variation in the variant plot. Default is `"red"`.
 #' @param af.line.color Color for the median autofluorescence line in the
 #'   variant plot. Default is `"black"`.
+#' @param envelope Logical, default `TRUE`. Whether to attach the negative
+#'   envelope used by the `"noise"` pipeline's per-cell AF choice
+#'   (`unmix.per.cell.af()`). In plain terms: how wide each fluorophore's
+#'   negative is on these unstained cells once the mean AF is taken out, as
+#'   a function of how much AF a cell has, so a channel that is only off
+#'   zero because of AF and noise is not taken for staining. It is measured
+#'   on a seeded 5,000-event subsample of the unstained events (after the
+#'   contaminant filter), stored with it so it can be measured again under
+#'   other spectra. Ignored by the `joint` and `legacy` pipelines.
 #'
 #' @return A matrix of autofluorescence spectra (spectra in rows, detectors in
 #'   columns). The rows are the population mean of the base spectra, the
@@ -209,6 +218,12 @@
 #'   plotting and summary statistics. The ranking is a one-dimensional
 #'   projection: two spectra that are equally far from the mean, but in
 #'   different directions, receive adjacent ranks.
+#'
+#'   With `envelope = TRUE` the matrix carries an `"af.envelope"` attribute
+#'   (the variance coefficients `null.var`, the spectra they were measured
+#'   with, the unstained subsample and the file name) and a `"built.from"`
+#'   record. With `save = TRUE` an `.rds` file beside the CSV keeps both;
+#'   the CSV holds the spectra only.
 #'
 #' @export
 #'
@@ -258,7 +273,8 @@ get.af.spectra <- function(
     heatmap.color.palette         = "viridis",
     spectral.trace.color.palette  = NULL,
     af.fill.color        = "red",
-    af.line.color        = "black"
+    af.line.color        = "black",
+    envelope             = TRUE
 ) {
 
   # ---------------------------------------------------------------------------
@@ -379,10 +395,10 @@ get.af.spectra <- function(
     if ( n.removed > 0 ) {
       if ( verbose ) {
         message(
-          n.removed, " event(s) in the unstained sample were removed prior to",
+          "\033[32m", n.removed, " event(s) in the unstained sample were removed prior to",
           " SOM construction due to cosine similarity \u2265 ",
           contaminant.threshold,
-          " with a fluorophore spectrum (possible stained-sample contamination)."
+          " with a fluorophore spectrum (possible stained-sample contamination).", "\033[0m"
         )
       }
       unstained.exprs <- unstained.exprs[ keep.events, , drop = FALSE ]
@@ -459,7 +475,7 @@ get.af.spectra <- function(
   # Stage 1: Base AF spectra via SOM
   # ---------------------------------------------------------------------------
 
-  if ( verbose ) message( "Creating a self-organizing map of the autofluorescence" )
+  if ( verbose ) message( "\033[32m", "Creating a self-organizing map of the autofluorescence", "\033[0m" )
 
   cell.n <- nrow( cluster.data )
 
@@ -483,8 +499,10 @@ get.af.spectra <- function(
                           function( x ) x / max( abs( x ) ) ) )
   af.spectra <- as.matrix( stats::na.omit( af.spectra ) )
 
-  # Prepend population mean
+  # Prepend population mean, itself scaled to peak 1 as every other row is
   mean.af    <- colMeans( af.spectra )
+  mean.peak  <- max( abs( mean.af ) )
+  if ( mean.peak > 1e-12 ) mean.af <- mean.af / mean.peak
   af.spectra <- rbind( mean.af, af.spectra )
   rownames( af.spectra ) <- paste0( "AF", seq_len( nrow( af.spectra ) ) )
 
@@ -494,16 +512,16 @@ get.af.spectra <- function(
 
   # Deduplication of base spectra
   if ( deduplicate ) {
-    if ( verbose ) message( "Deduplicating base AF spectra by cosine similarity" )
+    if ( verbose ) message( "\033[32m", "Deduplicating base AF spectra by cosine similarity", "\033[0m" )
     n.before   <- nrow( af.spectra )
     af.spectra <- deduplicate.spectra( af.spectra, threshold = duplication.threshold )
     n.after    <- nrow( af.spectra )
     if ( verbose )
       message(
-        sprintf(
+        "\033[32m", sprintf(
           "  %d base spectra retained after deduplication (dropped %d)",
           n.after, n.before - n.after
-        )
+        ), "\033[0m"
       )
   }
 
@@ -515,7 +533,7 @@ get.af.spectra <- function(
   # ---------------------------------------------------------------------------
 
   if ( figures ) {
-    if ( verbose ) message( "Plotting autofluorescence spectra" )
+    if ( verbose ) message( "\033[32m", "Plotting autofluorescence spectra", "\033[0m" )
 
     # clamp negatively vectored AF spectra for plotting only (occurs on S8, A8)
     af.spectra.plot <- af.spectra
@@ -576,7 +594,7 @@ get.af.spectra <- function(
                "building an AF model.", call. = FALSE )
     }
 
-    if ( verbose ) message( "Identifying best-fitting AF - first pass" )
+    if ( verbose ) message( "\033[32m", "Identifying best-fitting AF - first pass", "\033[0m" )
 
     # Full population when refining (problem-cell quantiles need the real
     # population); a speed subsample when only plotting.
@@ -633,7 +651,7 @@ get.af.spectra <- function(
 
       # ---- Identify problem cells (those still furthest from zero) ------
 
-      if ( verbose ) message( "Refine: calculating error magnitude for problem cell selection" )
+      if ( verbose ) message( "\033[32m", "Refine: calculating error magnitude for problem cell selection", "\033[0m" )
 
       if ( length( fluor.idx ) > 1 ) {
         error.magnitude <- sqrt( rowSums( unmixed[ , fluor.idx ]^2 ) )
@@ -661,10 +679,10 @@ get.af.spectra <- function(
 
       if ( verbose )
         message(
-          sprintf(
+          "\033[32m", sprintf(
             "Refine: %d problem cells selected (quantile = %.2f, threshold = %.2f)",
             problem.cell.n, problem.quantile, threshold
-          )
+          ), "\033[0m"
         )
 
       # ---- Discover candidate spectra from density-boosted error groups --
@@ -714,9 +732,16 @@ get.af.spectra <- function(
         accepted.n <- 0L
 
         # Neighbour search is batched across all problem cells rather than
-        # done per group
+        # done per group; AutoSpectralRcpp's brute-force search gives the same
+        # neighbours as FNN's tree search, much faster in this many detectors
         problem.unit <- pool.unit[ problem.idx, , drop = FALSE ]
-        nn.all       <- FNN::get.knnx( data = pool.unit, query = problem.unit, k = k.neighbors )
+        nn.all       <- if ( requireNamespace( "AutoSpectralRcpp", quietly = TRUE ) &&
+                             "knn.fast" %in% getNamespaceExports( "AutoSpectralRcpp" ) ) {
+          AutoSpectralRcpp::knn.fast( pool.unit, problem.unit, k.neighbors,
+                                      threads = if ( parallel ) threads else 1L )
+        } else {
+          FNN::get.knnx( data = pool.unit, query = problem.unit, k = k.neighbors )
+        }
 
         for ( cl in cluster.ids ) {
 
@@ -801,10 +826,10 @@ get.af.spectra <- function(
           accepted.n <- accepted.n + 1L
 
           if ( verbose )
-            message( sprintf(
+            message( "\033[32m", sprintf(
               "Refine: group %s accepted - %d/%d seed cells shifted (n=%d enriched), median cosine gain %.4f.",
               cl, length( shifted ), length( seed.idx ), length( enriched.idx ), median.delta
-            ) )
+            ), "\033[0m" )
         }
 
         if ( accepted.n > 0L ) {
@@ -815,17 +840,17 @@ get.af.spectra <- function(
           rownames( af.spectra ) <- paste0( "AF", seq_len( nrow( af.spectra ) ) )
 
           if ( verbose )
-            message( sprintf( "Refine: %d total AF spectra after discovery and QC", nrow( af.spectra ) ) )
+            message( "\033[32m", sprintf( "Refine: %d total AF spectra after discovery and QC", nrow( af.spectra ) ), "\033[0m" )
 
         } else {
           if ( verbose )
-            message( "Refine: no candidate spectra cleared validation - nothing appended." )
+            message( "\033[32m", "Refine: no candidate spectra cleared validation - nothing appended.", "\033[0m" )
         }
 
         # ---- Second-pass unmixing for the diagnostic plot -----------------
 
         if ( plot.unmixed ) {
-          if ( verbose ) message( "Refine: identifying best-fitting AF - second pass" )
+          if ( verbose ) message( "\033[32m", "Refine: identifying best-fitting AF - second pass", "\033[0m" )
 
           if ( af.assign.method == "l1" &&
                requireNamespace( "AutoSpectralRcpp", quietly = TRUE ) &&
@@ -861,7 +886,7 @@ get.af.spectra <- function(
         }
 
       } else {
-        message( "Refine: insufficient problem cells found - skipping modulation." )
+        message( "\033[33m", "Refine: insufficient problem cells found - skipping modulation.", "\033[0m" )
       }
 
     }   # end refine
@@ -876,7 +901,7 @@ get.af.spectra <- function(
 
     if ( plot.unmixed && figures && ncol( unmixed.no.af.pass ) > 1 ) {
 
-      if ( verbose ) message( "Plotting impact of AF extraction" )
+      if ( verbose ) message( "\033[32m", "Plotting impact of AF extraction", "\033[0m" )
 
       channel.sd     <- apply( unmixed.no.af.pass, 2, stats::sd )
       worst.channels <- colnames( unmixed.no.af.pass )[ order( channel.sd, decreasing = TRUE )[ 1:2 ] ]
@@ -948,16 +973,35 @@ get.af.spectra <- function(
   af.spectra <- .rank.af.by.angle( af.spectra, mean.af )
 
   # ---------------------------------------------------------------------------
+  # Negative envelope for the noise pipeline's per-cell AF choice
+  # ---------------------------------------------------------------------------
+
+  if ( envelope ) {
+    if ( verbose ) message( "\033[32m", "Measuring the negative envelope of the AF profile", "\033[0m" )
+    attr( af.spectra, "af.envelope" ) <- .make.af.envelope(
+      unstained.exprs, spectra, af.spectra, unstained.file = file.name,
+      unstained.path = .existing.path( unstained.sample ) )
+    attr( af.spectra, "built.from" ) <- .built.from(
+      spectra, step = "get.af.spectra()",
+      settings = list( unstained = file.name, som.dim = som.dim, dist = dist,
+                       deduplicate = deduplicate, duplication.threshold = duplication.threshold,
+                       refine = refine, remove.contaminants = remove.contaminants,
+                       contaminant.threshold = contaminant.threshold ) )
+  }
+
+  # ---------------------------------------------------------------------------
   # Save and final figures
   # ---------------------------------------------------------------------------
 
   if ( save ) {
     af.file.name <- paste0( file.name, " ", title, " ", run.timestamp, ".csv" )
     utils::write.csv( af.spectra, file = file.path( table.dir, af.file.name ) )
+    if ( envelope )
+      saveRDS( af.spectra, file = file.path( table.dir, sub( "\\.csv$", ".rds", af.file.name ) ) )
   }
 
   if ( figures ) {
-    if ( verbose ) message( "Plotting autofluorescence variation" )
+    if ( verbose ) message( "\033[32m", "Plotting autofluorescence variation", "\033[0m" )
 
     tryCatch(
       expr = {
@@ -977,7 +1021,7 @@ get.af.spectra <- function(
 
   if ( return.model ) {
 
-    if ( verbose ) message( "Computing per-node AF covariance model" )
+    if ( verbose ) message( "\033[32m", "Computing per-node AF covariance model", "\033[0m" )
 
     attr( af.spectra, "af.model" ) <- .compute.af.node.model(
       event.spectral = cluster.data[ , spectral.channels, drop = FALSE ],
@@ -995,15 +1039,15 @@ get.af.spectra <- function(
         v <- z$shape.frac
         if ( is.null( v ) || length( v ) != 1L ) NA_real_ else as.numeric( v )
       }, numeric( 1 ) )
-      message( sprintf(
-        "  %d nodes, median rank %d, median occupancy %d events",
+      message( "\033[32m", sprintf(
+        "  %d nodes, median rank %g, median occupancy %g events",
         length( mdl$nodes ),
         stats::median( vapply( mdl$nodes, function( z ) z$rank, numeric( 1 ) ) ),
-        stats::median( vapply( mdl$nodes, function( z ) z$n,    numeric( 1 ) ) ) ) )
-      message( sprintf(
+        stats::median( vapply( mdl$nodes, function( z ) z$n,    numeric( 1 ) ) ) ), "\033[0m" )
+      message( "\033[32m", sprintf(
         "  shape.frac: median %.2f, %d / %d nodes scored (rest below min.events)",
         stats::median( shape.frac, na.rm = TRUE ),
-        sum( !is.na( shape.frac ) ), length( shape.frac ) ) )
+        sum( !is.na( shape.frac ) ), length( shape.frac ) ), "\033[0m" )
     }
   }
 

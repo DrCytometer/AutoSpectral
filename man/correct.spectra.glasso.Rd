@@ -359,6 +359,8 @@ supplied.}
 }
 }
 \description{
+Deprecated in AutoSpectral 2.0.0: use \code{fix.my.unmix()} (Spectral Correction) instead.
+
 Estimates the residual spillover matrix and re-measures fluorophore
 signatures from a fully stained sample, the same task \code{fix.my.unmix()}
 performs, but replaces its pair-at-a-time negative-envelope estimator with

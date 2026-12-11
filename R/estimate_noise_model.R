@@ -8,17 +8,25 @@
 #' used by `unmix.gls()` and `unmix.af.gls()` from the single-stained
 #' controls, and checks it on held-out events.
 #'
-#' Run it after `get.spectral.variants()`, which supplies the unmixed
-#' positivity thresholds. The steps:
+#' Run it after `get.spillover.spread()` (or `get.spectral.variants()`),
+#' which supplies the unmixed positivity thresholds. The steps:
 #'
 #' 1. **Event selection.** Every file is read in full and its scatter core
 #'    and singlets kept (`selection = "auto"`): a robust ellipse around the
 #'    densest FSC-A x SSC-A mode, then an FSC-A/FSC-H singlet band. Doublets
 #'    and off-core particles add variance that grows with signal, which the
 #'    fit would otherwise read as shot noise.
-#' 2. **Unstained cells** (the `AF` row of the control file, or
-#'    `unstained.sample`) are split into training and held-out halves; their
+#' 2. **Unstained cells** are split into training and held-out halves; their
 #'    design is the leading right singular vectors of the training events.
+#'    With `unstained.sample = NULL` the control file's `AF` row is used;
+#'    without one, or with `"auto"`, the candidates are every unstained cell
+#'    sample of the control file (the `AF` row, the cell controls' universal
+#'    negatives and `Negative` rows of type `cells`) and the one with the
+#'    lowest mean raw signal (summed over the detectors, on its selected
+#'    events) is used. When the control file has no unstained cell sample at
+#'    all, the model is fitted from the bead controls alone: the bead
+#'    negatives take the unstained cells' place, cell controls are left out,
+#'    and the model has one class (`"beads"`), which cells use too.
 #' 3. **Bead negatives** anchor sigma0 on beads: unstained bead samples
 #'    (`Negative` rows of type `beads`), the bead controls' universal
 #'    negatives, else unstained beads found inside the bead controls.
@@ -49,21 +57,30 @@
 #'    Poisson weights with a floor of `clamp.floor.pe` photoelectrons
 #'    (`"poisson"`) or flat weights (`"flat"`), scaled to the held-out
 #'    unstained cells.
+#' 8. **Negatives without AF.** The variance of each fluorophore in the
+#'    held-out unstained cells and in the held-out bead negatives, unmixed
+#'    by OLS (squared normalised MAD): the negative's spread for the
+#'    positivity prior of samples unmixed without AF. Up to `n.negatives`
+#'    of those events are kept, so the variances can be read again under
+#'    corrected spectra.
 #'
-#' Estimator options, all off by default and intended for validation:
+#' One sigma0 per particle class (cells and beads, kappa shared) is fitted
+#' by default (`sigma0.by.class = TRUE`; a single class when only one is
+#' present). Estimator options, off by default and intended for validation:
 #' `bead.af.rows` (bead negatives and bead controls take AF rows of the bead
 #' negative instead of its mean), `laser.split` (one design row per laser),
 #' `per.control.quadratic` (one `c_g mu^2` per control, absorbing
-#' control-specific spread; used in calibration, not for unmixing),
-#' `sigma0.by.class` (one sigma0 for cells and one for beads, kappa shared)
-#' and `sigma0.fallback = "laser"` (a clamped detector takes the median
-#' sigma0 of its laser's unflagged detectors instead of the clamp).
+#' control-specific spread; used in calibration, not for unmixing) and
+#' `sigma0.fallback = "laser"` (a clamped detector takes the median sigma0
+#' of its laser's unflagged detectors instead of the clamp).
 #'
-#' Simplifications: one unstained cell sample is used; bead negatives are
-#' chosen automatically; lasers come from the cytometer database only, and
-#' the laser options are skipped when any detector's laser is unknown; bead
-#' controls without a universal-negative file rediscover their variants
-#' against their internal negative events.
+#' Simplifications: the automatic choice of the unstained cell sample reads
+#' every candidate file; bead negatives are chosen automatically; lasers
+#' come from the cytometer database only, and the laser options are skipped
+#' when any detector's laser is unknown; bead controls without a
+#' universal-negative file rediscover their variants against their internal
+#' negative events; a fit from bead controls alone scales the clamped-data
+#' and flat weights to the held-out events of its largest bead negative.
 #'
 #' @param control.dir Character, folder of the single-stained control FCS
 #'   files.
@@ -71,11 +88,14 @@
 #' @param asp The AutoSpectral parameter list.
 #' @param spectra Numeric matrix, reference spectra (fluorophores x
 #'   detectors). An `AF` row is ignored.
-#' @param spectral.variants List returned by `get.spectral.variants()`; its
-#'   `thresholds` (unmixed positivity thresholds of the unstained cells) are
-#'   used for variant discovery on the cell controls.
-#' @param unstained.sample Optional path to the unstained cell FCS file, used
-#'   when the control file has no `AF` row. Default `NULL`.
+#' @param spectral.variants List returned by `get.spillover.spread()` or
+#'   `get.spectral.variants()`; its `thresholds` (unmixed positivity
+#'   thresholds of the unstained cells) are used for variant discovery on the
+#'   cell controls. May be `NULL` for a fit from bead controls alone.
+#' @param unstained.sample `NULL` (default): the control file's `AF` row,
+#'   else the automatic choice. `"auto"`: the unstained cell sample with the
+#'   lowest mean raw signal among the control file's unstained cell samples.
+#'   One or more file paths: the automatic choice among those.
 #' @param output.dir Folder for `noise_model.rds`. Default `asp$variant.dir`.
 #' @param save Logical, save the result as `noise_model.rds`. Default `TRUE`.
 #' @param selection `"auto"` (default): scatter core and singlets of every
@@ -106,8 +126,11 @@
 #' @param laser.split Logical, one design row per laser. Default `FALSE`.
 #' @param laser.split.min Numeric, the part on a laser and the rest must
 #'   each reach this fraction of the spectrum's peak. Default `0.01`.
-#' @param per.control.quadratic,sigma0.by.class Logical options. Default
-#'   `FALSE`.
+#' @param per.control.quadratic Logical option. Default `FALSE`.
+#' @param sigma0.by.class Logical, one sigma0 per particle class. Default
+#'   `TRUE`.
+#' @param n.negatives Integer, held-out negative events kept per class for
+#'   the variances without AF under other spectra. Default `5000`.
 #' @param sigma0.fallback `"floor"` (default) or `"laser"`.
 #' @param clamp.mode `"auto"` (default) detects clamped data; `"off"` skips
 #'   the check.
@@ -122,6 +145,12 @@
 #' @param parallel,threads Threading of the variant SOMs. Defaults `TRUE`,
 #'   `NULL`.
 #' @param verbose Logical. Default `TRUE`.
+#' @param return.groups Logical, default `FALSE`. Used by
+#'   `estimate.noise.model.multi()`: return this folder's fit and calibration
+#'   groups (and its bead negatives) instead of fitting a model.
+#' @param extra.groups `NULL` (default), or the groups of other particle
+#'   folders, built by `estimate.noise.model.multi()`, to fit jointly with this
+#'   folder's. Leave `NULL` when calling directly.
 #'
 #' @return A list. For `unmix.gls()` and `unmix.af.gls()`:
 #' \describe{
@@ -140,8 +169,17 @@
 #' events: `in.band`, `in.band.controls`, the tranche tables and one row per
 #' source), `clamped`, `negative.share`, `flat.phi`, `clamped.weights`
 #' (`kind`, `floor`, `scale` and a `noise.model` list usable in place of
-#' this one), `selection` (event counts per file), `sources`, `unstained`,
-#' `notes` and `settings`.
+#' this one), `selection` (event counts per file), `sources`, `unstained`
+#' (`NA` for a fit from bead controls alone), `unstained.levels` (mean raw
+#' signal of each candidate, when chosen automatically), `beads.only`,
+#' `cell.null.var` and `bead.null.var` (named per fluorophore: the OLS
+#' variance of the held-out unstained cells and bead negatives; the beads'
+#' for both in a fit from bead controls alone; `bead.null.var` is `NULL`
+#' without bead negatives), `cell.negatives` and `bead.negatives` (the kept
+#' held-out events), `null.spectra` (the spectra those variances were read
+#' with), `notes` and `settings`. It carries a `built.from` attribute
+#' (fingerprints of the spectra, control file and settings) for
+#' `set.model.part()`.
 #'
 #' @export
 
@@ -150,7 +188,7 @@ estimate.noise.model <- function(
     control.def.file,
     asp,
     spectra,
-    spectral.variants,
+    spectral.variants     = NULL,
     unstained.sample      = NULL,
     output.dir            = NULL,
     save                  = TRUE,
@@ -178,11 +216,12 @@ estimate.noise.model <- function(
     laser.split           = FALSE,
     laser.split.min       = 0.01,
     per.control.quadratic = FALSE,
-    sigma0.by.class       = FALSE,
+    sigma0.by.class       = TRUE,
     sigma0.fallback       = c( "floor", "laser" ),
     clamp.mode            = c( "auto", "off" ),
     clamp.weights         = c( "poisson", "flat" ),
     clamp.floor.pe        = 10,
+    n.negatives           = 5000L,
     n.cells               = 10000L,
     som.dim               = 5L,
     k.neighbors           = 3L,
@@ -192,7 +231,9 @@ estimate.noise.model <- function(
     seed                  = asp$bird.seed,
     parallel              = TRUE,
     threads               = NULL,
-    verbose               = TRUE
+    verbose               = TRUE,
+    return.groups         = FALSE,
+    extra.groups          = NULL
 ) {
 
   selection       <- match.arg( selection )
@@ -205,11 +246,8 @@ estimate.noise.model <- function(
     n.bins = n.bins, min.bin.events = min.bin.events, fit.quadratic = fit.quadratic,
     n.irls = n.irls, n.restandardise = n.restandardise, floor.frac = floor.frac,
     bound.sds = bound.sds, per.control.quadratic = per.control.quadratic,
-    sigma0.by.class = sigma0.by.class, sigma0.fallback = sigma0.fallback )
-
-  if ( is.null( spectral.variants$thresholds ) )
-    stop( "`spectral.variants` must be the list returned by get.spectral.variants().",
-          call. = FALSE )
+    sigma0.by.class = sigma0.by.class, sigma0.fallback = sigma0.fallback,
+    sigma0.classes = extra.groups$sigma0.classes, kappa.exclude = extra.groups$kappa.exclude )
 
   if ( is.null( output.dir ) ) output.dir <- asp$variant.dir
   if ( save && !dir.exists( output.dir ) ) dir.create( output.dir, recursive = TRUE )
@@ -222,7 +260,7 @@ estimate.noise.model <- function(
   notes     <- character( 0 )
   note <- function( txt ) {
     notes <<- c( notes, txt )
-    if ( verbose ) message( "  ", txt )
+    if ( verbose ) message( "\033[32m", "  ", txt, "\033[0m" )
   }
 
   # ---------------------------------------------------------------------------
@@ -245,18 +283,45 @@ estimate.noise.model <- function(
   univ.neg[ is.na( univ.neg ) ] <- "FALSE"
   is.fcs <- function( x ) !is.na( x ) && x != "FALSE" && grepl( "\\.fcs$", x, ignore.case = TRUE )
 
-  unstained.file <- if ( "AF" %in% names( file.of ) ) file.of[[ "AF" ]] else unstained.sample
-  if ( is.null( unstained.file ) )
-    stop( "An unstained cell control is required: include an `AF` row in the control ",
-          "file, or supply `unstained.sample`.", call. = FALSE )
-
-  controls <- names( file.of )[ !grepl( "Negative|^AF$", names( file.of ) ) ]
+  controls <- names( file.of )[ !grepl( "^AF$|negative", names( file.of ), ignore.case = TRUE ) ]
   missing.fl <- setdiff( controls, fluorophores )
   if ( length( missing.fl ) )
     note( paste0( "Not in `spectra`, skipped: ", paste( missing.fl, collapse = ", " ), "." ) )
   controls <- intersect( controls, fluorophores )
   bead.negative.files <- unique( stats::na.omit( control.table$filename[
-    control.table$fluorophore == "Negative" & control.table$control.type == "beads" ] ) )
+    grepl( "negative", control.table$fluorophore, ignore.case = TRUE ) &
+      control.table$control.type == "beads" ] ) )
+
+  # unstained cell candidates: the AF row, else (or with "auto") every
+  # unstained cell sample of the control file, or the files given
+  auto.unstained <- is.null( unstained.sample ) || identical( unstained.sample, "auto" )
+  unstained.candidates <- if ( !auto.unstained ) {
+    as.character( unstained.sample )
+  } else if ( is.null( unstained.sample ) && "AF" %in% names( file.of ) ) {
+    file.of[[ "AF" ]]
+  } else {
+    cell.controls <- controls[ type.of[ controls ] == "cells" ]
+    unique( stats::na.omit( c(
+      if ( "AF" %in% names( file.of ) ) file.of[[ "AF" ]],
+      Filter( is.fcs, univ.neg[ cell.controls ] ),
+      control.table$filename[ grepl( "negative", control.table$fluorophore, ignore.case = TRUE ) &
+                                control.table$control.type == "cells" ] ) ) )
+  }
+  beads.only <- length( unstained.candidates ) == 0L
+  if ( beads.only ) {
+    skipped <- controls[ type.of[ controls ] == "cells" ]
+    controls <- controls[ type.of[ controls ] == "beads" ]
+    if ( !length( controls ) )
+      stop( "No unstained cell sample and no bead control: include an `AF` row in the control ",
+            "file, or supply `unstained.sample`.", call. = FALSE )
+    note( paste0( "Fitted from bead controls only: the control file has no unstained cell ",
+                  "sample. Cells are unmixed with the bead model.",
+                  if ( length( skipped ) ) paste0( " Cell controls left out: ",
+                                                   paste( skipped, collapse = ", " ), "." ) else "" ) )
+  } else if ( any( type.of[ controls ] == "cells" ) && is.null( spectral.variants$thresholds ) ) {
+    stop( "`spectral.variants` must be the list returned by get.spillover.spread() or ",
+          "get.spectral.variants().", call. = FALSE )
+  }
 
   # ---------------------------------------------------------------------------
   # Loading with the automatic selection
@@ -303,23 +368,49 @@ estimate.noise.model <- function(
   # ---------------------------------------------------------------------------
 
   if ( verbose ) message( "\033[34mModelling detector noise\033[0m" )
-  if ( verbose ) message( "  Unstained cells: ", unstained.file )
 
-  u <- load.events( unstained.file )
-  if ( nrow( u$fl ) < 500L )
-    stop( "Only ", nrow( u$fl ), " unstained events after selection.", call. = FALSE )
-  keep  <- .subsample.idx( nrow( u$fl ), max.unstained, seed )
-  u.fl  <- u$fl[ keep, , drop = FALSE ]
-  u.sc  <- u$sc[ keep, , drop = FALSE ]
-  rm( u )
-  split <- .holdout.split( nrow( u.fl ), unstained.train.frac, seed, max.test.unstained )
-  u.train <- u.fl[ split$train, , drop = FALSE ]
-  u.test  <- u.fl[ split$test, , drop = FALSE ]
-  setup.basis <- .af.basis.rows( u.train, n.af.rows, seed = seed )
   bases.af  <- list()
-  bases.af[[ unstained.file ]] <- setup.basis
   negatives <- list()
-  negatives[[ unstained.file ]] <- list( fl = u.train, sc = u.sc[ split$train, , drop = FALSE ] )
+  unstained.file <- NA_character_
+  unstained.levels <- NULL
+  u.fl <- u.train <- u.test <- setup.basis <- NULL
+
+  if ( !beads.only ) {
+    u <- NULL
+    if ( length( unstained.candidates ) > 1L ) {
+      unstained.levels <- stats::setNames( rep( NA_real_, length( unstained.candidates ) ),
+                                           unstained.candidates )
+      for ( f in unstained.candidates ) {
+        if ( verbose ) message( "\033[32m", "  Mean signal of ", f, "\033[0m" )
+        got <- load.events( f )
+        if ( nrow( got$fl ) < 500L ) next
+        unstained.levels[ f ] <- mean( rowSums( got$fl ) )
+        if ( is.null( u ) || unstained.levels[ f ] < unstained.levels[ unstained.file ] ) {
+          u <- got
+          unstained.file <- f
+        }
+        rm( got )
+      }
+      if ( is.null( u ) )
+        stop( "No unstained cell sample has 500 events after selection.", call. = FALSE )
+    } else {
+      unstained.file <- unstained.candidates[ 1 ]
+      u <- load.events( unstained.file )
+    }
+    if ( verbose ) message( "\033[32m", "  Unstained cells: ", unstained.file, "\033[0m" )
+    if ( nrow( u$fl ) < 500L )
+      stop( "Only ", nrow( u$fl ), " unstained events after selection.", call. = FALSE )
+    keep  <- .subsample.idx( nrow( u$fl ), max.unstained, seed )
+    u.fl  <- u$fl[ keep, , drop = FALSE ]
+    u.sc  <- u$sc[ keep, , drop = FALSE ]
+    rm( u )
+    split <- .holdout.split( nrow( u.fl ), unstained.train.frac, seed, max.test.unstained )
+    u.train <- u.fl[ split$train, , drop = FALSE ]
+    u.test  <- u.fl[ split$test, , drop = FALSE ]
+    setup.basis <- .af.basis.rows( u.train, n.af.rows, seed = seed )
+    bases.af[[ unstained.file ]] <- setup.basis
+    negatives[[ unstained.file ]] <- list( fl = u.train, sc = u.sc[ split$train, , drop = FALSE ] )
+  }
 
   # ---------------------------------------------------------------------------
   # Bead negatives
@@ -338,7 +429,7 @@ estimate.noise.model <- function(
 
   anchors <- list()
   for ( f in bead.negative.files ) {
-    if ( verbose ) message( "  Bead negative: ", f )
+    if ( verbose ) message( "\033[32m", "  Bead negative: ", f, "\033[0m" )
     b <- load.events( f, keep.in.cache = TRUE )
     if ( nrow( b$fl ) ) anchors[[ f ]] <- c( b, source = "unstained bead sample" )
   }
@@ -379,7 +470,7 @@ estimate.noise.model <- function(
   kept <- list()
   internal <- list()
   deferred <- character( 0 )
-  sources  <- list( Unstained = unstained.file )
+  sources  <- if ( beads.only ) list() else list( Unstained = unstained.file )
 
   process <- function( n, fl.name, ctrl, neg, background, raw.thr, unmixed.thr, b.rows, af.pcs,
                        neg.key ) {
@@ -395,7 +486,7 @@ estimate.noise.model <- function(
     }
     test.rows <- sp$test[ pos.te ][ .subsample.idx( length( pos.te ), max.test.control, seed + n ) ]
 
-    if ( verbose ) message( "  Variants (training split): ", fl.name )
+    if ( verbose ) message( "\033[32m", "  Variants (training split): ", fl.name, "\033[0m" )
     un <- stats::setNames( "FALSE", fl.name )
     neg.cache <- NULL
     if ( !is.null( neg ) && is.fcs( univ.neg[[ fl.name ]] ) ) {
@@ -455,7 +546,7 @@ estimate.noise.model <- function(
 
   for ( n in seq_along( controls ) ) {
     fl.name <- controls[ n ]
-    if ( verbose ) message( sprintf( "  Controls: %s (%d/%d)", fl.name, n, length( controls ) ) )
+    if ( verbose ) message( "\033[32m", sprintf( "  Controls: %s (%d/%d)", fl.name, n, length( controls ) ), "\033[0m" )
     peak <- match( channel[[ fl.name ]], detectors )
     if ( is.na( peak ) ) {
       note( paste0( fl.name, ": peak channel ", channel[[ fl.name ]], " is not a detector of `spectra`" ) )
@@ -499,7 +590,7 @@ estimate.noise.model <- function(
           internal[[ paste( fl.name, "negative" ) ]] <- own
           sources[[ paste( fl.name, "negative" ) ]]  <- file.of[[ fl.name ]]
         } else if ( verbose ) {
-          message( "  No internal bead negative in ", fl.name, " (", found$reason, ")" )
+          message( "\033[32m", "  No internal bead negative in ", fl.name, " (", found$reason, ")", "\033[0m" )
         }
       }
       if ( is.null( own ) ) {
@@ -513,6 +604,9 @@ estimate.noise.model <- function(
   }
 
   if ( !length( anchors ) ) anchors <- internal
+  if ( beads.only && !length( anchors ) )
+    stop( "A noise model from bead controls alone needs bead negatives (unstained beads, a ",
+          "universal negative, or unstained beads inside the bead controls).", call. = FALSE )
   for ( fl.name in deferred ) {
     n    <- match( fl.name, controls )
     peak <- match( channel[[ fl.name ]], detectors )
@@ -564,18 +658,22 @@ estimate.noise.model <- function(
     cal.groups[[ length( cal.groups ) + 1L ]] <- list( name = fl.name, kind = "control", raw = k$cal,
       design = design, offset = offset, bin.row = 1L, cls = cls )
   }
-  fit.groups[[ length( fit.groups ) + 1L ]] <- list( name = "Unstained", kind = "unstained",
-    raw = u.train[ .subsample.idx( nrow( u.train ), 4L * max.fit.events, seed ), , drop = FALSE ],
-    design = setup.basis, offset = NULL, bin.row = 1L, cls = "cells" )
-  cal.groups[[ length( cal.groups ) + 1L ]] <- list( name = "Unstained", kind = "unstained",
-    raw = u.test[ .subsample.idx( nrow( u.test ), 2L * max.cal.events, seed ), , drop = FALSE ],
-    design = setup.basis, offset = NULL, bin.row = 1L, cls = "cells" )
+  if ( !beads.only ) {
+    fit.groups[[ length( fit.groups ) + 1L ]] <- list( name = "Unstained", kind = "unstained",
+      raw = u.train[ .subsample.idx( nrow( u.train ), 4L * max.fit.events, seed ), , drop = FALSE ],
+      design = setup.basis, offset = NULL, bin.row = 1L, cls = "cells" )
+    cal.groups[[ length( cal.groups ) + 1L ]] <- list( name = "Unstained", kind = "unstained",
+      raw = u.test[ .subsample.idx( nrow( u.test ), 2L * max.cal.events, seed ), , drop = FALSE ],
+      design = setup.basis, offset = NULL, bin.row = 1L, cls = "cells" )
+  }
+  bead.test <- list()
   for ( a.name in names( anchors ) ) {
     bfl <- anchors[[ a.name ]]$fl
     sp  <- .holdout.split( nrow( bfl ), control.train.frac, seed + 7L )
     design <- bead.rows( bfl )
     b.tr <- bfl[ sp$train, , drop = FALSE ]
     b.te <- bfl[ sp$test, , drop = FALSE ]
+    bead.test[[ a.name ]] <- b.te
     fit.groups[[ length( fit.groups ) + 1L ]] <- list( name = a.name, kind = "beads",
       raw = b.tr[ .subsample.idx( nrow( b.tr ), max.fit.events, seed ), , drop = FALSE ],
       design = design, offset = NULL, bin.row = 1L, cls = "beads" )
@@ -585,26 +683,49 @@ estimate.noise.model <- function(
     if ( is.null( sources[[ a.name ]] ) ) sources[[ a.name ]] <- a.name
   }
 
+  # groups of other particle folders (estimate.noise.model.multi())
+  if ( return.groups )
+    return( list( fit.groups = fit.groups, cal.groups = cal.groups, bead.test = bead.test,
+                  negatives = lapply( anchors, `[[`, "fl" ), sources = sources, notes = notes,
+                  detectors = detectors, beads.only = beads.only ) )
+  if ( !is.null( extra.groups ) ) {
+    if ( beads.only )
+      stop( "`extra.groups` needs a reference folder with unstained cells.", call. = FALSE )
+    if ( !identical( extra.groups$detectors, detectors ) )
+      stop( "`extra.groups` were built on other detectors than `spectra`.", call. = FALSE )
+    fit.groups <- c( fit.groups, extra.groups$fit.groups )
+    cal.groups <- c( cal.groups, extra.groups$cal.groups )
+    bead.test  <- c( bead.test, extra.groups$bead.test )
+    sources    <- c( sources, extra.groups$sources )
+    notes      <- c( notes, extra.groups$notes )
+  }
+
   # ---------------------------------------------------------------------------
   # Clamped data
   # ---------------------------------------------------------------------------
 
   clamp <- list( clamped = FALSE, share = NULL )
   if ( clamp.mode == "auto" ) {
-    clamp <- .negatives.clamped( c( list( u.fl ), lapply( anchors, `[[`, "fl" ) ) )
+    clamp <- .negatives.clamped( c( if ( !beads.only ) list( u.fl ), lapply( anchors, `[[`, "fl" ),
+                                    extra.groups$negatives ) )
     if ( clamp$clamped )
       note( paste0( "Clamped data: the negatives have no values at or below zero on any detector, so ",
                     "their noise is truncated at zero. Use `clamped.weights$noise.model` (",
                     clamp.weights, " weights) for unmixing rather than this model." ) )
   }
-  u.proj   <- .noise.project( list( raw = u.test, design = setup.basis ) )
+  u.proj <- if ( beads.only ) {
+    k <- which.max( vapply( bead.test, nrow, integer( 1 ) ) )
+    .noise.project( list( raw = bead.test[[ k ]], design = bead.rows( anchors[[ k ]]$fl ) ) )
+  } else {
+    .noise.project( list( raw = u.test, design = setup.basis ) )
+  }
   flat.phi <- stats::median( .robust.var( u.proj$resid ) )
 
   # ---------------------------------------------------------------------------
   # Fit and calibration
   # ---------------------------------------------------------------------------
 
-  if ( verbose ) message( "  Fitting the noise model" )
+  if ( verbose ) message( "\033[32m", "  Fitting the noise model", "\033[0m" )
   model <- .fit.noise.model( fit.groups, detectors, settings, lasers )
 
   floor.signal <- clamp.floor.pe * stats::median( model$g )
@@ -618,7 +739,7 @@ estimate.noise.model <- function(
           counts.per.unit = stats::setNames( rep( Inf, length( detectors ) ), detectors ), kappa.pooled = Inf )
   }
 
-  if ( verbose ) message( "  Calibrating the noise model on held-out events" )
+  if ( verbose ) message( "\033[32m", "  Calibrating the noise model on held-out events", "\033[0m" )
   calibration <- .calibrate.noise.model( model, cal.groups )
 
   kappa <- 1 / model$g
@@ -630,6 +751,15 @@ estimate.noise.model <- function(
       flags = stats::setNames( model$flags.by.class[ k, ], detectors ) ) )
     names( by.class ) <- model$classes
   }
+
+  # negatives without AF: OLS variance of the held-out unstained cells and
+  # bead negatives, and a subsample of them for other spectra
+  ols.var  <- function( x ) apply( unmix.ols( x, spectra ), 2, stats::mad )^2
+  bead.all <- if ( length( bead.test ) ) do.call( rbind, unname( bead.test ) ) else NULL
+  bead.null.var <- if ( is.null( bead.all ) ) NULL else ols.var( bead.all )
+  cell.neg <- if ( beads.only ) bead.all else u.test
+  keep.neg <- function( x ) if ( is.null( x ) ) NULL else
+    x[ .subsample.idx( nrow( x ), n.negatives, seed ), , drop = FALSE ]
 
   noise.model <- c(
     list( read.var = model$sigma0.sq, counts.per.unit = kappa, kappa.pooled = stats::median( kappa ) ),
@@ -646,21 +776,54 @@ estimate.noise.model <- function(
       selection      = list( mode = selection, counts = do.call( rbind, counts ) ),
       sources        = unlist( sources ),
       unstained      = unstained.file,
+      unstained.levels = unstained.levels,
+      beads.only     = beads.only,
+      cell.null.var  = if ( beads.only ) bead.null.var else ols.var( u.test ),
+      bead.null.var  = bead.null.var,
+      cell.negatives = keep.neg( cell.neg ),
+      bead.negatives = keep.neg( bead.all ),
+      null.spectra   = spectra,
       notes          = notes
     ) )
   noise.model$settings <- c( settings, list(
     selection = selection, bead.af.rows = bead.af.rows, laser.split = laser.split,
     laser.split.min = laser.split.min, clamp.mode = clamp.mode, clamp.weights = clamp.weights,
     clamp.floor.pe = clamp.floor.pe, seed = seed ) )
+  attr( noise.model, "built.from" ) <- .built.from(
+    spectra, control.def.file, step = "estimate.noise.model()",
+    settings = c( noise.model$settings, list(
+      unstained = if ( beads.only ) NA_character_ else basename( unstained.file ),
+      thresholds = if ( beads.only ) NULL else spectral.variants$thresholds,
+      unstained.train.frac = unstained.train.frac, control.train.frac = control.train.frac,
+      max.unstained = max.unstained, max.test.unstained = max.test.unstained,
+      max.control.events = max.control.events, max.test.control = max.test.control,
+      max.fit.events = max.fit.events, max.cal.events = max.cal.events, n.af.rows = n.af.rows,
+      basis.var.explained = basis.var.explained, basis.max.rank = basis.max.rank,
+      bead.factor = bead.factor, n.negatives = n.negatives ) ) )
 
   if ( verbose ) {
-    message( sprintf(
+    message( "\033[32m", sprintf(
       "  Noise model: median sigma0 %.1f, median kappa %.3g, %d flagged detector(s)",
-      stats::median( sqrt( model$sigma0.sq ) ), stats::median( kappa ), sum( model$flags > 0 ) ) )
-    message( sprintf(
+      stats::median( sqrt( model$sigma0.sq ) ), stats::median( kappa ), sum( model$flags > 0 ) ), "\033[0m" )
+    message( "\033[32m", sprintf(
       "  Held-out calibration: %.0f%% of detector x intensity cells in 0.8-1.25 (controls %.0f%%)",
-      100 * calibration$in.band, 100 * calibration$in.band.controls ) )
+      100 * calibration$in.band, 100 * calibration$in.band.controls ), "\033[0m" )
   }
+
+  # A fit that hit a bound (sigma0 clamped high or raised to the floor, kappa
+  # pooled) on most detectors and fails its held-out calibration was not
+  # determined by the data: the controls or the unstained cells are too few,
+  # too dim or not what they should be. Clamped data are unmixed with the
+  # clamped-data weights, not this model, and are left out.
+  bounded <- bitwAnd( as.integer( model$flags ),
+                      .NOISE.FLAG.SIGMA0.HIGH + .NOISE.FLAG.SIGMA0.LOW + .NOISE.FLAG.KAPPA.POOLED ) > 0
+  if ( !isTRUE( clamp$clamped ) && mean( bounded ) > .NOISE.MAX.BOUNDED.SHARE &&
+       isTRUE( calibration$in.band < .NOISE.MIN.IN.BAND ) )
+    warning( sprintf( paste0(
+      "The noise model hit a bound on %d of %d detectors (sigma0 clamped high or raised to the floor, ",
+      "or kappa pooled; see flag.text), and %.0f%% of held-out detector x intensity cells are in band. ",
+      "Check the unstained cells and the single-stained controls (events, brightness, gating)." ),
+      sum( bounded ), length( bounded ), 100 * calibration$in.band ), call. = FALSE )
 
   if ( save ) saveRDS( noise.model, file = file.path( output.dir, "noise_model.rds" ) )
 

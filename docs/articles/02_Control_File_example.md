@@ -1,7 +1,7 @@
 # 02 Creating the Control File
 
-> **AutoSpectral v1.5.0+** introduces a new automated spectral
-> extraction pipeline. If you are using
+> **AutoSpectral v1.5.0+** uses an automated spectral extraction
+> pipeline. If you are using
 > [`get.spectra.automated()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectra.automated.md)
 > — which is the recommended approach for most users — this article
 > describes everything you need. The legacy pipeline
@@ -18,15 +18,15 @@
 > [Gating](https://drcytometer.github.io/AutoSpectral/articles/06_Gating.html)
 > articles.
 
-> **Shiny app:** There is an interactive app you can use to create your
-> control file. Download it from [AutoSpectral
-> App](https://github.com/DrCytometer/AutoSpectralHelper) and place
-> `app.r` one level above the folder containing your single-stained
-> control files:
-
-> ![App location](figures/app_location.jpg)
->
-> App location
+> **The AutoSpectral app:** from version 2.0 the app that builds the
+> control file ships with AutoSpectral (it replaces the separate
+> AutoSpectralHelper). Its Control file page runs
+> [`create.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/create.control.file.md)
+> on the folder you choose, shows the table for editing and checks it.
+> See [The AutoSpectral
+> App](https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.html).
+> This article explains what each column means, whichever way you build
+> the file.
 
 In this article we cover how to create a control file, which is an
 essential first step in running AutoSpectral. The control file is a
@@ -71,7 +71,33 @@ This creates a CSV file (`fcs_control_file.csv` by default) that lists
 every FCS file found in `control.dir`. Running
 [`create.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/create.control.file.md)
 again will produce a numbered copy (`fcs_control_file_1.csv`, etc.)
-rather than overwriting your edited file.
+rather than overwriting your edited file. It also returns the table
+invisibly; with `write = FALSE` it only returns it.
+
+From version 2.0,
+[`create.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/create.control.file.md)
+fills in more for you:
+
+- **Unstained controls**: a file is taken as unstained when “unstained”
+  appears anywhere in its path, or “Unst” or “Unstain” is a word of its
+  own in its name (“Unstim” does not count). An unstained cell control
+  becomes `AF`, an unstained bead control `Negative`. A file with
+  “negative” in its name also becomes `Negative`.
+- **Cells or beads** (`control.type`): from the file name (“bead”
+  without “cells”, or “cells” without “bead”), otherwise from forward
+  and side scatter, for every cytometer. A type found from scatter is
+  reported in a message, so check those rows.
+- **Universal negatives**: each stained control is given the one
+  unstained or `Negative` control of the same type. If there are several
+  of that type, the cell is left blank for you to choose.
+- **Missing lasers**: if your instrument lacks a laser the database
+  expects (for example a 4-laser Aurora), fluorophores whose usual peak
+  channel is absent are reassigned to their peak among the detectors you
+  have, with a message for each.
+
+Fluorophores and markers are matched on the file name without its
+folders, so a control file can also list controls kept in subfolders of
+`control.dir` (the app finds them for you).
 
 The initial file looks like this:
 
@@ -102,8 +128,8 @@ Whatever you write here becomes the parameter name in the unmixed FCS
 file and in all plots, so choose the name you actually want.
 
 The unstained cell control should have `AF` in this column. AutoSpectral
-fills this in automatically for files whose names contain “Unstained”.
-Do not change `AF` to anything else.
+fills this in automatically for unstained cell controls (see above). Do
+not change `AF` to anything else.
 
 If you have an unstained bead control, its fluorophore should be
 `Negative`.
@@ -151,8 +177,9 @@ The `AF` and `Negative` rows do not require a channel entry.
 ### `control.type`
 
 Enter either `cells` or `beads` (lower case) for each row. AutoSpectral
-parses this from the file name for Aurora Reference Group exports; for
-other platforms you will need to fill it in manually.
+fills this in from the file name, or failing that from the scatter, on
+every cytometer; check the rows it reports as found from scatter, and
+fill in any it leaves blank.
 
 - The `AF` (unstained cell) row must be `cells`. This is validated by
   [`check.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/check.control.file.md).
@@ -168,7 +195,8 @@ a cell control (`control.type = cells`), and vice versa for beads. A
 mismatch is flagged as an error by
 [`check.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/check.control.file.md).
 
-The `AF` row should list itself as its own universal negative.
+The `AF` and `Negative` rows themselves can be left blank in this
+column.
 
 Using a universal negative is strongly recommended. It allows
 AutoSpectral to perform scatter-matched background subtraction: for each
@@ -222,9 +250,14 @@ Common errors include:
 - Missing or invalid `control.type`
 - Universal negative not found in the `filename` column, or
   `control.type` mismatch between a sample and its universal negative
-- Missing `AF` control
 - Fewer than 1,000 events in any file (hard error); fewer than 5,000
   (warning)
+
+A missing `AF` control is a warning, not an error: spectra can be
+extracted from bead controls alone, but per-cell autofluorescence then
+needs unstained cell samples supplied separately (`unstained.samples` in
+[`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md),
+or the app’s Samples page).
 
 If
 [`check.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/check.control.file.md)
@@ -249,9 +282,10 @@ spectra <- get.spectra.automated(
 )
 ```
 
-For a full walkthrough of what happens next, see the [Automated Spectral
+For a full walkthrough of what happens next, see the [Scripted
 Workflow](https://drcytometer.github.io/AutoSpectral/articles/01_Automated_Spectral_Workflow.html)
-article.
+article, which also runs the whole 2.0 pipeline with
+[`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md).
 
 For panels that mix bead and cell controls, use multiple universal
 negatives, or contain fluorophores not in the database, see the next

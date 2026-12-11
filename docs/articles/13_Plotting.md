@@ -8,13 +8,7 @@ isn’t intended to replace flow analysis software like FlowJo or FCS
 Express, but it’s essential to have some options for visualizing the
 outputs.
 
-``` r
-
-library( AutoSpectral )
-#> AutoSpectralRcpp detected: using Rcpp-accelerated readFCS and writeFCS.
-```
-
-Let’s load in some spectra, here from OMIP-102.
+Let’s load in some spectra, here from OMIP-102 (Konecny et al., 2024).
 
 ``` r
 
@@ -259,3 +253,51 @@ create.biplot( omip102.data,
 ![OMIP102 biplot](figures/OMIP102_biplot4.jpg)
 
 OMIP102 biplot
+
+## Plotting the results of a 2.0 run
+
+A run of the AutoSpectral app or
+[`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)
+draws the figures of every step into its run folder (spectra, AF
+spectra, spillover spread heatmap, noise model and settled spread). The
+app’s Review page shows them for any run folder, with a Spectral QC
+table and plot, the spillover spread heatmap, the variant terms and an
+interactive biaxial plot of any unmixed file; see [The AutoSpectral
+App](https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.html).
+
+From R, the run’s model holds the spectra and AF profiles, so the
+functions above work on them directly:
+
+``` r
+
+asp <- get.autospectral.param( cytometer = "aurora", figures = TRUE )
+model <- readRDS( "AutoSpectral_run/autospectral_model.rds" )
+
+spectral.trace( model$spectra, asp, title = "Run spectra", plot.dir = "figure_review" )
+spectral.heatmap( model$spectra, title = "Run spectra", plot.dir = "figure_review" )
+
+# each spectrum against the cytometer's library spectrum (cosine similarity,
+# higher is better; PASS at 0.98 or above, FAIL below 0.90)
+spectral.reference.plot( model$spectra, asp, plot.dir = "figure_review" )
+
+# one AF profile as a heatmap
+spectral.heatmap( model$af.profiles[[ 1 ]], title = "AF profile", plot.dir = "figure_review" )
+```
+
+The unmixed files are in the run’s `unmixed/` folder, in subfolders
+named after the sample folders. Read one and plot it as above:
+
+``` r
+
+lung <- readFCS( "AutoSpectral_run/unmixed/Stained/D5 Lung_Set1 AutoSpectral.fcs" )
+
+create.biplot( lung, "BUV395-A", "BV421-A", asp, title = "Lung AutoSpectral" )
+```
+
+### References
+
+- Konecny AJ, Mage PL, Tyznik AJ, Prlic M, Mair F (2024). OMIP-102:
+  50-color phenotyping of the human immune system with in-depth
+  assessment of T cells and dendritic cells. *Cytometry A*
+  105(6):430-436.
+  [doi:10.1002/cyto.a.24841](https://doi.org/10.1002/cyto.a.24841)

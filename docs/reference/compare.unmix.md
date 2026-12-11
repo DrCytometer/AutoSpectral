@@ -55,7 +55,8 @@ compare.unmix(
   biplot.width = 5,
   biplot.height = 5,
   title = paste(ref.label, "vs", test.label, fluorophore),
-  plot.dir = "./figure_compare_unmix"
+  plot.dir = "./figure_compare_unmix",
+  markers = NULL
 )
 ```
 
@@ -186,6 +187,13 @@ compare.unmix(
 
   Character string. Directory for saving the output JPEG. Created
   automatically if absent. Default `"./figure_compare_unmix"`.
+
+- markers:
+
+  Optional named character vector, the marker of each fluorophore
+  (names), such as a model's `markers`. When given, each axis is
+  labelled with its marker and channel, as "CD4 BV421-A". Default
+  `NULL`.
 
 ## Value
 

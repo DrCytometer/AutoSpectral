@@ -18,53 +18,93 @@ implements an approach to reduce the search space, somewhere between 10
 and 100x, which will help. `AutoSpectralRcpp` now integrates the full
 unmixing pipeline in C++, which also helps.
 
+## The noise pipeline (version 2.0)
+
+The noise pipeline of version 2.0 splits the work differently from 1.x.
+Most of the time goes into **preparing** the model from the controls (AF
+profiles, noise model, spread, variant terms, settled spread, AF shape
+bends), which is done once per set of controls and reused afterwards.
+**Unmixing** with a finished model is fast. On a MacBook Air (Apple
+Silicon) with AutoSpectralRcpp 2.0:
+
+| Experiment | Fluorophores x detectors | Whole run | Of which unmixing |
+|----|----|----|----|
+| AutoSpectral demo (Aurora) | 7 x 64 | 61 s | 7.5 s for 3 files, 2.1 million events |
+| 7C panel (Aurora) | 47 x 64 | 3.0 min | 13 s for 3 files, 2.0 million events |
+| Leuven 40C (ID7000) | 40 x 147 | 6.6 min | 35 s for 3 files, 4.6 million events |
+
+The slowest preparation step is usually the settled spread, which
+unmixes every control several times (68 s for the 7C panel, 125 s on the
+ID7000), followed by the spectra and the noise model. Because
+[`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)
+and
+[`prepare.unmixing()`](https://drcytometer.github.io/AutoSpectral/reference/prepare.unmixing.md)
+reuse every step whose inputs have not changed, these costs are paid
+once: adding samples to a finished run only unmixes the new files.
+
+Three things matter most for speed:
+
+- **AutoSpectralRcpp 2.0.** The per-cell AF and the noise-weighted fit
+  (M2pg) have compiled versions in AutoSpectralRcpp 2.0 or later, and
+  [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md)
+  and
+  [`unmix.folder()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.folder.md)
+  use them automatically when it is installed. Without it, the noise
+  pipeline runs in R, several times slower, and
+  [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md)
+  prints an estimate of how long each file will take before it starts
+  ([`estimate.unmix.time()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.unmix.time.md)
+  gives the same estimate on its own).
+- **Threads.**
+  [`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)
+  and
+  [`prepare.unmixing()`](https://drcytometer.github.io/AutoSpectral/reference/prepare.unmixing.md)
+  take `threads` (default `asp$worker.process.n`, one less than the
+  number of cores); the app’s Run page has the same setting. The
+  compiled code runs in parallel with OpenMP (on macOS, only if `libomp`
+  was found when AutoSpectralRcpp was installed; see below).
+- **A fast BLAS, which AutoSpectralRcpp brings with it.** The
+  noise-weighted fit is mostly matrix products. AutoSpectralRcpp 2.0
+  links its own fast BLAS when it is installed: Apple’s Accelerate on
+  macOS, and the OpenBLAS that ships with Rtools on Windows. There is
+  nothing to set up, and R’s own BLAS is left as it is.
+  [`AutoSpectralRcpp::kernel.blas()`](https://rdrr.io/pkg/AutoSpectralRcpp/man/kernel.blas.html)
+  tells you which BLAS the compiled code is using.
+
+Memory: the noise pipeline unmixes and writes each file in chunks of
+250,000 events by default (`chunk.size`), about 1.3 GB for 47
+fluorophores on 64 detectors. Lower it on a machine with little memory;
+the result does not depend on it.
+
 ## Go Faster
 
 R is not known for its speed.
 
-For faster processing there are three things you can do, hopefully all
-fairly easy.
+For faster processing there are two things to do, hopefully both fairly
+easy.
 
-First, upgrade the BLAS and LAPACK libraries used by R. These provide
-algorithms for linear algebra, which is the heart of spectral unmixing.
+First, install AutoSpectralRcpp. This is fully accessible from R and
+integrates with AutoSpectral. When it gets to the slow parts of the
+unmixing and several other steps, it switches over to calculating in
+C++, so it can be 10-100x faster.
 
-On Windows, simply swapping out your .dll files as in this tutorial can
-give speed ups of 5x. [Install
-OpenBLAS](https://github.com/david-cortes/R-openblas-in-windows) All
-this involves is downloading the files from the internet, placing them
-in the right folder and doing a quick restart.
-
-On MacOS Sonoma/Sequoia (most modern Macs), you don’t need to do
-anything about the BLAS. The Accelerate BLAS that you already have is
-optimized for your system.
-
-For older MacOS, the following articles may be helpful: [BLAS for Mac in
-R](https://cran.r-project.org/bin/macosx/RMacOSX-FAQ.html#Which-BLAS-is-used-and-how-can-it-be-changed_003f)
-[Performance BLAS](https://csantill.github.io/RPerformanceWBLAS/)
-Feedback from users on Mac who successfully upgrade their BLAS would be
-appreciated.
-
-Do not set multiple threads for the BLAS as this will conflict with
-higher level parallelization, either in AutoSpectral or in other
-multithreaded libraries. That said, AutoSpectral checks for this
-internally, overriding anything you do in that regard.
-
-After upgrading the BLAS on Windows or Linux, you probably need to
-re-install `Rcpp` and `RcppArmadillo` to have these compiled against the
-new BLAS. On Mac with Accelerate this is not necessary as Accelerate is
-a system framework linked at build time.
+It also brings a fast BLAS (the library of linear algebra routines at
+the heart of spectral unmixing) for its own calculations: Apple’s
+Accelerate framework on macOS, and the OpenBLAS that ships with Rtools
+on Windows, linked into the package when it is installed. You no longer
+need to replace R’s BLAS. To check what was found:
 
 ``` r
 
-install.packages( c( "Rcpp", "RcppArmadillo" ) )
+AutoSpectralRcpp::kernel.blas()
 ```
 
-Now, install AutoSpectralRcpp. This is fully accessible from R and
-integrates with AutoSpectral. But, when it gets to the slow bits in the
-unmixing and several other aspects of the processing, it switches over
-to calculating in C++, so it can be 10-100x faster. Do this after
-upgrading the BLAS because the C++ gets compiled with whatever BLAS
-you’ve got installed.
+R’s own BLAS only matters for the parts that run in R, which is most of
+the work only if AutoSpectralRcpp is not installed. On Linux,
+AutoSpectralRcpp uses R’s BLAS, so installing an optimised BLAS
+(OpenBLAS or similar, through your distribution’s packages) still helps
+there. Keep that BLAS to one thread: AutoSpectral’s parallel processing
+would otherwise compete with it.
 
 [AutoSpectralRcpp](https://github.com/DrCytometer/AutoSpectralRcpp)
 
@@ -139,7 +179,7 @@ script will find `libomp` automatically and compile with OpenMP enabled:
 
 ``` r
 
-  remotes::install_github("DrCytometer/AutoSpectralRcpp")
+  pak::pak("DrCytometer/AutoSpectralRcpp")
 ```
 
 You should see a line in the output confirming OpenMP was found, e.g.:
@@ -157,10 +197,10 @@ You can install AutoSpectralRcpp like so:
 
 ``` r
 
-remotes::install_github("DrCytometer/AutoSpectralRcpp")
+pak::pak("DrCytometer/AutoSpectralRcpp")
 ```
 
-Third, turn on parallel processing in AutoSpectral. *Update*: This is
+Second, turn on parallel processing in AutoSpectral. *Update*: This is
 now supported via a `parallel` backend. Importantly, this moves away
 from `future` and `future_lapply`, which were aborting sometimes on
 Windows. More usefully, this is a bit faster in many cases, and should
@@ -213,10 +253,8 @@ Occasionally, the help gets corrupted. Just re-install if that happens.
 If you know why this happens, let me know.
 
 Installation of `AutoSpectralRcpp` will take a couple of minutes because
-the code needs to compile. A C++ compiler is required — see the
-platform-specific instructions above. Upgrading the BLAS and LAPACK (see
-above) also takes several minutes if you’re taking the time to read the
-instructions carefully.
+the code needs to compile. A C++ compiler is required; see the
+platform-specific instructions above.
 
 Run-time will vary considerably depending on the size and quantity of
 files you’re processing. For the benchmark 42-color Aurora dataset using
@@ -344,6 +382,9 @@ laptop, using OpenBLAS and AutoSpectralRcpp, where applicable:
 
 - [`unmix.folder()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.folder.md)
   WLS or OLS, 6 files, v0.9.0: 62sec sequential, 31sec parallel
+
+For the noise pipeline of version 2.0, see the timings at the top of
+this page.
 
 If I have not updated the benchmarks, it is because I do not expect much
 improvement since last check. That said, since v1.0.2, native FCS

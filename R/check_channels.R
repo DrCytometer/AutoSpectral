@@ -93,6 +93,8 @@ check.channels <- function( spectral.channels, asp ) {
     detectors <- cytometers$Mosaic
   } else if ( asp$cytometer == "Xenith" ) {
     detectors <- cytometers$Xenith
+  } else if ( asp$cytometer == "Bigfoot" ) {
+    detectors <- cytometers$Bigfoot
   } else if ( asp$cytometer == "Symphony" ) {
     detectors <- cytometers$A5SE
   } else if ( asp$cytometer == "CytoStellar" ) {
@@ -173,20 +175,109 @@ check.channels <- function( spectral.channels, asp ) {
     vapply( spectral.channel, function( ch ) {
       p.idx.key <- names( p.names )[ which( p.names == ch ) ]
       if ( length( p.idx.key ) == 0 ) return( NA_character_ )
-      n <- gsub( "[^0-9]", "", p.idx.key )
-      val <- header[[ paste0( "$P", n, suffix ) ]]
-      if ( is.null( val ) ) NA_character_ else as.character( val )
+      key <- paste0( "$P", gsub( "[^0-9]", "", p.idx.key ), suffix )
+      if ( !key %in% names( header ) ) NA_character_ else as.character( header[[ key ]] )
     }, character( 1 ) ),
     spectral.channel
   )
 }
 
+#' @title Voltage/Gain Tolerance
+#' @description
+#' Internal helper. Returns the largest relative detector voltage/gain
+#' difference accepted between files, `asp$voltage.tolerance`, falling back to
+#' 0.02 for parameter lists created before that setting existed.
+#' @param asp The AutoSpectral parameter list.
+#' @keywords internal
+.voltage.tolerance <- function( asp ) {
+  if ( is.null( asp$voltage.tolerance ) ) 0.02 else asp$voltage.tolerance
+}
+
+#' @title Flag Voltage/Gain Differences Beyond Tolerance
+#' @description
+#' Internal helper. Compares reference and current detector voltage/gain
+#' values channel by channel and flags those whose relative difference,
+#' |current - reference| / reference, exceeds `.voltage.tolerance( asp )`.
+#' Daily instrument QC nudges detector settings to keep
+#' signal constant, so small differences are expected and not flagged.
+#' Values that cannot be read as numbers are flagged whenever they are not
+#' identical; a value present in one file but missing in the other is
+#' always flagged.
+#' @param ref.voltages Character or numeric vector of reference values.
+#' @param curr.voltages Character or numeric vector of current values, in the
+#' same channel order as `ref.voltages`.
+#' @param asp The AutoSpectral parameter list.
+#' @return A list with `mismatch` (logical, one per channel) and
+#' `percent.change` (numeric relative difference in percent, `NA` where not
+#' numeric).
+#' @keywords internal
+.voltage.mismatch <- function( ref.voltages, curr.voltages, asp ) {
+  tolerance <- .voltage.tolerance( asp )
+
+  ref.num  <- suppressWarnings( as.numeric( ref.voltages ) )
+  curr.num <- suppressWarnings( as.numeric( curr.voltages ) )
+
+  percent.change <- ( curr.num - ref.num ) / ref.num * 100
+  numeric.ok <- !is.na( ref.num ) & !is.na( curr.num ) & ref.num != 0
+
+  mismatch <- ifelse(
+    numeric.ok,
+    abs( percent.change ) > tolerance * 100,
+    !mapply( identical, as.character( ref.voltages ), as.character( curr.voltages ) )
+  )
+  percent.change[ !numeric.ok ] <- NA_real_
+
+  list( mismatch = unname( mismatch ), percent.change = unname( percent.change ) )
+}
+
+#' @title Median Control Voltages/Gains
+#' @description
+#' Internal helper. Reads the detector voltage/gain of each spectral channel
+#' from every single-stained control file and returns the per-channel median.
+#' Controls are often acquired over more than one day, each with its own small
+#' daily-QC adjustment, so the median is a steadier reference than any single
+#' file. Channels whose values cannot be read as numbers keep the value from
+#' the first file; all values are `NA` when the cytometer exposes no usable
+#' voltage/gain keyword.
+#' @param control.dir File path to the single-stained control FCS files.
+#' @param filenames Character vector of filenames for the FCS files.
+#' @param spectral.channel Character vector of spectral detector/channel names.
+#' @param asp The AutoSpectral parameter list.
+#' @return Named character vector of reference voltages/gains, one per
+#' spectral channel.
+#' @keywords internal
+.median.control.voltages <- function( control.dir, filenames, spectral.channel, asp ) {
+  headers <- lapply( filenames, function( f ) {
+    readFCSheader( file.path( control.dir, f ) )[[ 1 ]]
+  } )
+  suffix <- .spectral.voltage.suffix( asp, headers[[ 1 ]] )
+
+  voltages <- matrix(
+    vapply( headers, function( h ) {
+      .extract.spectral.voltages( h, spectral.channel, suffix )
+    }, character( length( spectral.channel ) ) ),
+    nrow = length( spectral.channel )
+  )
+  voltages.num <- matrix(
+    suppressWarnings( as.numeric( voltages ) ), nrow = nrow( voltages )
+  )
+
+  reference <- voltages[ , 1 ]
+  medians <- apply( voltages.num, 1, function( v ) {
+    if ( all( is.na( v ) ) ) NA_real_ else stats::median( v, na.rm = TRUE )
+  } )
+  reference[ !is.na( medians ) ] <- as.character( medians[ !is.na( medians ) ] )
+
+  stats::setNames( reference, spectral.channel )
+}
+
 #' @title Check Control Voltage Consistency
 #' @description
 #' Internal helper. Compares detector voltage/gain settings for each spectral
-#' channel across a set of single-stained control FCS files. The first file
-#' in `filenames` is the reference; every other file is compared against it,
-#' channel by channel. Returns a data frame of mismatches (zero rows if
+#' channel across a set of single-stained control FCS files. Each file is
+#' compared, channel by channel, with the per-channel median of all files
+#' (`.median.control.voltages()`). Differences within `asp$voltage.tolerance` (daily QC
+#' drift) are accepted. Returns a data frame of mismatches (zero rows if
 #' everything is consistent, or if the cytometer/file exposes no usable
 #' voltage/gain keyword).
 #' @param control.dir File path to the single-stained control FCS files.
@@ -199,6 +290,7 @@ check.channels <- function( spectral.channels, asp ) {
   empty <- data.frame(
     file = character(), channel = character(),
     ref.voltage = character(), current.voltage = character(),
+    percent.change = numeric(),
     stringsAsFactors = FALSE
   )
 
@@ -210,15 +302,16 @@ check.channels <- function( spectral.channels, asp ) {
   # no usable voltage/gain keyword for this cytometer/file -> nothing to check
   if ( is.na( suffix ) ) return( empty )
 
-  ref.voltages <- .extract.spectral.voltages( ref.header, spectral.channel, suffix )
+  ref.voltages <- .median.control.voltages( control.dir, filenames, spectral.channel, asp )
 
   mismatches <- list()
 
-  for ( f in filenames[ -1 ] ) {
+  for ( f in filenames ) {
     curr.header   <- readFCSheader( file.path( control.dir, f ) )[[ 1 ]]
     curr.voltages <- .extract.spectral.voltages( curr.header, spectral.channel, suffix )
 
-    diff.idx <- which( !mapply( identical, ref.voltages, curr.voltages ) )
+    comparison <- .voltage.mismatch( ref.voltages, curr.voltages, asp )
+    diff.idx   <- which( comparison$mismatch )
 
     if ( length( diff.idx ) > 0 ) {
       mismatches[[ length( mismatches ) + 1 ]] <- data.frame(
@@ -226,6 +319,7 @@ check.channels <- function( spectral.channels, asp ) {
         channel         = spectral.channel[ diff.idx ],
         ref.voltage     = ref.voltages[ diff.idx ],
         current.voltage = curr.voltages[ diff.idx ],
+        percent.change  = comparison$percent.change[ diff.idx ],
         stringsAsFactors = FALSE
       )
     }

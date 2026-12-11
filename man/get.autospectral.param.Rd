@@ -10,7 +10,7 @@ get.autospectral.param(cytometer = "aurora", figures = TRUE)
 \item{cytometer}{The type of cytometer, default is \code{aurora}. Supported options
 include \code{aurora}, \code{auroraNL} for Northern Lights, \code{id7000}, \code{discover} (BD
 FACSDiscover family), \code{a8} and \code{s8} (specific FACSDiscover models), \code{a5se},
-\code{opteon}, \code{mosaic}, \code{xenith} and \code{cytostellar}. Matching is case-insensitive
+\code{opteon}, \code{mosaic}, \code{xenith}, \code{bigfoot} and \code{cytostellar}. Matching is case-insensitive
 and supports unambiguous partial matches (e.g. \code{"aur"} matches \code{"aurora"}).}
 
 \item{figures}{Logical indicating whether to set up directory parameters for

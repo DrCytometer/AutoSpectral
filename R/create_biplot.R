@@ -2,10 +2,10 @@
 
 #' @title Create Biplot
 #'
-#' @importFrom ggplot2 ggplot aes ggsave after_stat
+#' @importFrom ggplot2 ggplot aes ggsave
 #' @importFrom ggplot2 scale_x_continuous scale_y_continuous theme_bw theme
 #' @importFrom ggplot2 margin element_line element_text element_rect element_blank
-#' @importFrom ggplot2 scale_fill_viridis_c scale_fill_gradientn stat_density_2d
+#' @importFrom ggplot2 geom_polygon scale_fill_viridis_d scale_fill_manual
 #' @importFrom ggplot2 geom_line
 #' @importFrom scattermore geom_scattermore
 #' @importFrom ragg agg_jpeg
@@ -65,6 +65,10 @@
 #' the current working directory will be used.
 #' @param width Numeric, width of the saved plot. Default is `5`.
 #' @param height Numeric, height of the saved plot. Default is `5`.
+#' @param markers Optional named character vector, the marker of each
+#' fluorophore (names), such as a model's `markers`. When given, an axis
+#' without its own label is labelled with its marker and channel, as
+#' "CD4 BV421-A". Default `NULL`.
 #'
 #' @return Creates a biplot in the Viewer and optionally saves it as a JPEG file.
 #'
@@ -91,7 +95,8 @@ create.biplot <- function(
     title = NULL,
     output.dir = NULL,
     width = 5,
-    height = 5
+    height = 5,
+    markers = NULL
   ) {
 
   # check for x.dim, y.dim in colnames
@@ -119,6 +124,8 @@ create.biplot <- function(
     }
   }
 
+  x.marker <- is.null( x.lab )
+  y.marker <- is.null( y.lab )
   if ( is.null( x.lab ) )
     x.lab <- colnames( plot.data[ , x.dim, drop = FALSE ] )
   if ( is.null( y.lab ) )
@@ -137,6 +144,8 @@ create.biplot <- function(
   # set defaults
   if ( is.null( title ) )
     title <- paste( x.lab, "vs", y.lab )
+  if ( x.marker ) x.lab <- .marker.label( x.lab, markers )
+  if ( y.marker ) y.lab <- .marker.label( y.lab, markers )
 
   if ( is.null( output.dir ) )
     output.dir <- getwd()
@@ -263,17 +272,64 @@ create.biplot <- function(
   plot.data$x.trans <- biexp.trans.x( plot.data$x )
   plot.data$y.trans <- biexp.trans.y( plot.data$y )
 
+  # density contours on the display scale: a 100 x 100 kernel density grid
+  # over the plot limits from the events inside them, cut into 10 bands from
+  # 5% of the peak density upwards (as in the gate plots)
+  x.trans.limits <- biexp.trans.x( x.limits )
+  y.trans.limits <- biexp.trans.y( y.limits )
+  in.view <- which(
+    plot.data$x.trans >= x.trans.limits[ 1 ] & plot.data$x.trans <= x.trans.limits[ 2 ] &
+    plot.data$y.trans >= y.trans.limits[ 1 ] & plot.data$y.trans <= y.trans.limits[ 2 ] )
+
+  contour.polygons <- NULL
+  density.breaks <- numeric( 0 )
+
+  if ( length( in.view ) > 1 ) {
+    density.data <- cbind( plot.data$x.trans[ in.view ], plot.data$y.trans[ in.view ] )
+    bw <- .safe.bandwidth( density.data )
+
+    if ( requireNamespace( "AutoSpectralRcpp", quietly = TRUE ) &&
+         "fast_kde2d_cpp" %in% ls( getNamespace( "AutoSpectralRcpp" ) ) &&
+         length( in.view ) > 1e4 ) {
+      kde <- AutoSpectralRcpp::fast_kde2d_cpp(
+        density.data[ , 1 ],
+        density.data[ , 2 ],
+        n = 100,
+        h = bw * 0.1,
+        x_limits = x.trans.limits,
+        y_limits = y.trans.limits
+      )
+    } else {
+      kde <- MASS::kde2d(
+        density.data[ , 1 ],
+        density.data[ , 2 ],
+        h = bw,
+        n = 100,
+        lims = c( x.trans.limits, y.trans.limits )
+      )
+    }
+
+    z.grid <- kde$z
+    z.grid[ is.na( z.grid ) ] <- 0
+    max.z <- max( z.grid )
+
+    if ( max.z > 0 ) {
+      density.breaks <- seq( 0.05 * max.z, max.z, length.out = 11 )
+      contour.polygons <- .contour.polygons.from.grid(
+        x      = kde$x,
+        y      = kde$y,
+        z      = z.grid,
+        breaks = density.breaks
+      )
+    }
+  }
+
   # set up the plot
   biplot <- ggplot( plot.data, aes( x.trans, y.trans ) ) +
     geom_scattermore(
       pointsize = asp$figure.gate.point.size,
       color = "black",
       alpha = 1,
-      na.rm = TRUE
-    ) +
-    stat_density_2d(
-      aes( fill = after_stat( level ) ),
-      geom = "polygon",
       na.rm = TRUE
     ) +
     scale_x_continuous(
@@ -307,6 +363,16 @@ create.biplot <- function(
       panel.grid.minor = element_blank()
     )
 
+  if ( !is.null( contour.polygons ) ) {
+    biplot <- biplot +
+      geom_polygon(
+        data = contour.polygons,
+        aes( x = x, y = y, group = level, subgroup = subgroup, fill = level ),
+        alpha = 1,
+        inherit.aes = FALSE
+      )
+  }
+
   if ( !is.null( spread.curve.data ) ) {
     if ( !is.null( spread.curve.data$y.pos ) )
       biplot <- biplot +
@@ -337,10 +403,11 @@ create.biplot <- function(
 
   # add fill layer for color palette
   if ( color.palette %in% viridis.colors ) {
-    biplot <- biplot + scale_fill_viridis_c( option = color.palette )
+    biplot <- biplot + scale_fill_viridis_d( option = color.palette )
   } else {
-    biplot <- biplot +
-      scale_fill_gradientn( colors = asp$density.palette.base.color )
+    n.bins <- max( 1, length( density.breaks ) - 1 )
+    rainbow.palette <- grDevices::colorRampPalette( asp$density.palette.base.color )( n.bins )
+    biplot <- biplot + scale_fill_manual( values = rainbow.palette )
   }
 
   # save or return the plot
@@ -388,4 +455,13 @@ create.biplot <- function(
   value <- pmin( pmax( value[ keep ], lim.min ), lim.max )
 
   list( along = along[ keep ], value = value )
+}
+
+
+# A channel's axis label with its fluorophore's marker, as "CD4 BV421-A";
+# the channel alone when `markers` has none for it.
+.marker.label <- function( channel, markers ) {
+  fluor <- sub( "-A$", "", channel )
+  marker <- if ( is.null( markers ) ) NA_character_ else unname( markers[ fluor ] )
+  ifelse( !is.na( marker ) & nzchar( marker ) & marker != fluor, paste( marker, channel ), channel )
 }

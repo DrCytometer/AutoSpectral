@@ -266,170 +266,19 @@ get.fluor.variants <- function(
 
   spread.estimator <- match.arg( spread.estimator )
 
-  # reference spectrum for this fluorophore
+  # load, background-correct and fit the control's positive events
+  fit <- .control.positive.fit(
+    fluor, file.name, control.dir, asp, spectra, verbose, spectral.channel,
+    scatter.channel, universal.negative, control.type, raw.thresholds,
+    flow.channel, af.pcs, neg.cache, control.data, n.cells, k.neighbors,
+    af.collinear.threshold )
   original.spectrum <- spectra[ fluor, , drop = FALSE ]
-  orig.vec <- as.numeric( original.spectrum )
-  af.collinear <- FALSE
-
-  pos.data <- if ( is.null( control.data ) ) {
-    readFCS(
-      file.path( control.dir, file.name[ fluor ] ),
-      columns = union( spectral.channel, scatter.channel )
-    )
-  } else {
-    cbind( control.data$spectral, control.data$scatter )
-  }
-  # remove saturated events
-  keep <- rowSums( pos.data[ , spectral.channel ] >= asp$expr.data.max ) == 0
-  pos.spectral <- pos.data[ keep, spectral.channel ]
-  pos.scatter <- pos.data[ keep, scatter.channel ]
-
-  # get data above threshold in peak channel
-  peak.channel <- flow.channel[ fluor ]
-  pos.idx <- which( pos.spectral[ , peak.channel ] > raw.thresholds[ peak.channel ] )
-  neg.idx <- setdiff( seq_len( nrow( pos.spectral ) ), pos.idx )
-
-  # restrict to top n events
-  if ( length( pos.idx ) > n.cells * 2 ) {
-    sorted.idx <- order(
-      pos.spectral[ pos.idx, peak.channel ],
-      decreasing = TRUE )[ 1:( n.cells * 2 ) ]
-    pos.idx <- pos.idx[ sorted.idx ]
-  }
-
-  if ( length( pos.idx ) < 20 ) {
-    warning(
-      paste0( "Insufficient positive events found for ",
-              fluor, ". Skipping spectral variation." )
-    )
-    return( original.spectrum )
-  }
-
-  # if we have an unstained negative, use that for the negative events
-  # check for universal negative, if none, use internal negative
-  is.valid.file <- !is.na( universal.negative[ fluor ] ) &&
-    universal.negative[ fluor ] != "FALSE" &&
-    grepl( "\\.fcs$", universal.negative[ fluor ], ignore.case = TRUE )
-
-  if ( is.valid.file ) {
-    neg.file <- universal.negative[ fluor ]
-
-    if ( !is.null( neg.cache ) && neg.file %in% names( neg.cache ) ) {
-      neg.data <- cbind( neg.cache[[ neg.file ]]$spectral, neg.cache[[ neg.file ]]$scatter )
-    } else {
-      neg.path <- file.path( control.dir, neg.file )
-      neg.data <- readFCS( neg.path, columns = union( spectral.channel, scatter.channel ) )
-    }
-
-    # remove saturated events
-    keep <- rowSums( neg.data[ , spectral.channel ] >= asp$expr.data.max ) == 0
-    neg.spectral <- neg.data[ keep, spectral.channel ]
-    neg.scatter <- neg.data[ keep, scatter.channel ]
-
-    # use kNN to scatter-match, subtract background per-event
-    knn.idx <- FNN::knnx.index(
-      data  = neg.scatter,
-      query = pos.scatter[ pos.idx, , drop = FALSE ],
-      k     = k.neighbors
-    )
-
-    # average spectral values of the k nearest unstained neighbours per event
-    n.ev       <- nrow( knn.idx )
-    bg.matched <- matrix( 0, n.ev, length( spectral.channel ) )
-    colnames( bg.matched ) <- spectral.channel
-
-    for ( ki in seq_len( k.neighbors ) ) {
-      bg.matched <- bg.matched + neg.spectral[ knn.idx[ , ki ], , drop = FALSE ]
-    }
-    bg.matched    <- bg.matched / k.neighbors
-    pos.corrected <- pos.spectral[ pos.idx, , drop = FALSE ] - bg.matched
-  } else {
-    # check that we have some internal negative events
-    if ( length( neg.idx ) > 50 ) {
-      # define mean background from negative fraction
-      background <- colMeans( pos.spectral[ neg.idx, , drop = FALSE ] )
-      # subtract the global background
-      pos.corrected <- pos.spectral - background
-    } else {
-      pos.corrected <- pos.spectral
-    }
-  }
-
-  # ---------------------------------------------------------------------------
-  # Low-rank AF + fluorophore fit (Residual Model input)
-  # ---------------------------------------------------------------------------
-  # This control's own recovered abundance (b.h) and the residual of a
-  # well-conditioned, low-rank fit: AF PCs plus this fluorophore's own
-  # reference row for cells where AF projection is safe, this fluorophore
-  # alone otherwise (beads, or a cell control too collinear with AF to
-  # separate). The residual is, by construction, orthogonal to every column
-  # of this small design -- unlike a full-panel OLS solve of the raw
-  # positive population, its magnitude is not amplified by collinearity
-  # elsewhere in the panel. Both are reused below to predict spillover
-  # spread, instead of re-unmixing this control's events against the full
-  # panel and taking an empirical MAD.
-
-  low.rank.fit.done <- FALSE
-
-  # project out any remaining AF (cells only) using AF components
-  if ( control.type[ fluor ] == "cells" ) {
-    # select the AF PCs derived from this control's paired unstained file;
-    # fall back to the first entry if the filename is not found
-    neg.fn <- universal.negative[ fluor ]
-    if ( is.list( af.pcs ) ) {
-      af.pcs.mat <- if ( !is.na( neg.fn ) && neg.fn %in% names( af.pcs ) )
-        af.pcs[[ neg.fn ]] else af.pcs[[ 1L ]]
-    } else {
-      af.pcs.mat <- af.pcs
-    }
-
-    # a fluorophore whose reference spectrum is nearly collinear with one of
-    # the AF principal directions cannot have AF safely partitioned out by a
-    # joint OLS fit against both: the fit is free to push real fluorophore
-    # signal into the AF term and vice versa, and the more collinear the two
-    # are the more of the fluorophore's own on-peak signal gets absorbed by
-    # the AF term instead. Detect that case up front and skip the
-    # projection rather than risk silently distorting the reference shape.
-    af.pc.cosine <- max( abs( .cosine.sim.rows( af.pcs.mat, orig.vec ) ) )
-    af.collinear <- af.pc.cosine >= af.collinear.threshold
-
-    if ( af.collinear ) {
-
-      if ( verbose )
-        message( paste0(
-          "  ", fluor, " is highly collinear with autofluorescence (cosine = ",
-          round( af.pc.cosine, 3 ), " >= af.collinear.threshold = ",
-          af.collinear.threshold, "). Skipping AF-component projection; ",
-          "relying on scatter-matched background subtraction only."
-        ) )
-
-    } else {
-
-      # unmix with this fluor + AF components -- the low-rank design the
-      # Residual Model needs. Kept (b.h, resid.lr) before AF is subtracted
-      # out of pos.corrected for the SOM/cosine-QC steps that follow.
-      low.rank.design <- rbind( af.pcs.mat, original.spectrum )
-      pos.unmixed.lr  <- unmix.ols( pos.corrected, low.rank.design )
-      b.h             <- as.numeric( pos.unmixed.lr[ , ncol( pos.unmixed.lr ) ] )
-      resid.lr        <- pos.corrected - pos.unmixed.lr %*% low.rank.design
-      low.rank.fit.done <- TRUE
-
-      # back-project the AF components into raw space
-      af.pc.n <- nrow( af.pcs.mat )
-      af.projection <- pos.unmixed.lr[ , 1:af.pc.n, drop = FALSE ] %*% af.pcs.mat
-      # subtract the projected AF
-      pos.corrected <- pos.corrected - af.projection
-
-    }
-  }
-
-  # rank-1 fallback (fluorophore alone): beads, or a cell control too
-  # collinear with AF for the joint fit above to run.
-  if ( !low.rank.fit.done ) {
-    pos.unmixed.lr <- unmix.ols( pos.corrected, original.spectrum )
-    b.h            <- as.numeric( pos.unmixed.lr[ , 1 ] )
-    resid.lr       <- pos.corrected - pos.unmixed.lr %*% original.spectrum
-  }
+  if ( is.null( fit ) ) return( original.spectrum )
+  orig.vec      <- fit$orig.vec
+  pos.corrected <- fit$pos.corrected
+  b.h           <- fit$b.h
+  resid.lr      <- fit$resid.lr
+  af.collinear  <- fit$af.collinear
 
   # unmix background-corrected data in full fluorophore space. Skipped when
   # `use.unmixed = FALSE`, since a full-spectra OLS unmix against several
@@ -499,29 +348,15 @@ get.fluor.variants <- function(
   # ultimately fails cosine QC still gets the identical treatment -- unlike
   # get.fluor.variants(), there is no separate pre-QC fallback estimate.
 
-  spread.mad       <- NULL
-  spread.intercept <- NULL
-  on.channel.mfi   <- NA_real_
-  spread.n         <- NA_integer_
-  spread.range     <- NA_real_
-  spread.source    <- NA_character_
-
-  if ( use.unmixed && length( b.h ) >= 20 ) {
-
-    spread.coef <- .residual.model.line(
-      b.h, resid.lr, spectra,
-      spread.estimator = spread.estimator,
-      n.bins = spread.n.bins, min.bin.events = spread.min.bin.events,
-      huber.k = huber.k, huber.max.iter = huber.max.iter
-    )
-
-    spread.intercept <- spread.coef[ 1, ]
-    spread.mad       <- spread.coef[ 2, ]
-    on.channel.mfi    <- stats::median( b.h )
-    spread.n          <- length( b.h )
-    spread.range      <- diff( range( b.h ) )
-    spread.source     <- "residual"
-  }
+  line <- .control.spread.line(
+    b.h, resid.lr, spectra, use.unmixed, spread.estimator, spread.n.bins,
+    spread.min.bin.events, huber.k, huber.max.iter )
+  spread.mad       <- line$slope
+  spread.intercept <- line$intercept
+  on.channel.mfi   <- line$on.channel.mfi
+  spread.n         <- line$n
+  spread.range     <- line$range
+  spread.source    <- line$source
 
   # cosine screening. Cosine similarity is scale-invariant, so per-event
   # rescaling before the comparison has no effect on the result -- compare
@@ -767,4 +602,248 @@ get.fluor.variants <- function(
 
   apply( variances, 2, function( v )
     .fix.huber.slope( centres, v, k = huber.k, max.iter = huber.max.iter ) )
+}
+
+
+#' Positive events of one single-stain control, background-corrected and
+#' fitted by the control's low-rank design.
+#'
+#' Reads the control (or takes `control.data`), drops events with a detector
+#' at `asp$expr.data.max`, keeps the events above the raw threshold in the
+#' peak channel (the brightest `2 * n.cells`), subtracts each event's
+#' background (kNN scatter-matched universal negative, else the mean of the
+#' control's own negative events), and fits the low-rank design (AF principal
+#' components plus the fluorophore's reference row for cell controls that are
+#' not collinear with AF; the row alone otherwise). The AF part of that fit is
+#' subtracted from the corrected events. Shared by `get.fluor.variants()` and
+#' `get.spillover.spread()`. The control and its universal negative are read
+#' in `gating` (from `.event.gating()`; `NULL` reads every event).
+#'
+#' @return `NULL` (with a warning) when fewer than 20 events are positive;
+#'   otherwise a list: `orig.vec` (reference spectrum), `pos.corrected`
+#'   (events x detectors, background and AF removed), `b.h` (the control's own
+#'   abundance per event from the low-rank fit), `resid.lr` (the residual of
+#'   that fit) and `af.collinear` (logical).
+#'
+#' @noRd
+.control.positive.fit <- function( fluor, file.name, control.dir, asp, spectra,
+                                   verbose, spectral.channel, scatter.channel,
+                                   universal.negative, control.type,
+                                   raw.thresholds, flow.channel, af.pcs,
+                                   neg.cache, control.data, n.cells,
+                                   k.neighbors, af.collinear.threshold,
+                                   gating = NULL ) {
+
+  # reference spectrum for this fluorophore
+  original.spectrum <- spectra[ fluor, , drop = FALSE ]
+  orig.vec <- as.numeric( original.spectrum )
+  af.collinear <- FALSE
+
+  pos.data <- if ( is.null( control.data ) ) {
+    .read.gated.events(
+      file.path( control.dir, file.name[ fluor ] ), union( spectral.channel, scatter.channel ), gating, asp )
+  } else {
+    cbind( control.data$spectral, control.data$scatter )
+  }
+  # remove saturated events
+  keep <- rowSums( pos.data[ , spectral.channel ] >= asp$expr.data.max ) == 0
+  pos.spectral <- pos.data[ keep, spectral.channel ]
+  pos.scatter <- pos.data[ keep, scatter.channel ]
+
+  # get data above threshold in peak channel
+  peak.channel <- flow.channel[ fluor ]
+  pos.idx <- which( pos.spectral[ , peak.channel ] > raw.thresholds[ peak.channel ] )
+  neg.idx <- setdiff( seq_len( nrow( pos.spectral ) ), pos.idx )
+
+  # restrict to top n events
+  if ( length( pos.idx ) > n.cells * 2 ) {
+    sorted.idx <- order(
+      pos.spectral[ pos.idx, peak.channel ],
+      decreasing = TRUE )[ 1:( n.cells * 2 ) ]
+    pos.idx <- pos.idx[ sorted.idx ]
+  }
+
+  if ( length( pos.idx ) < 20 ) {
+    warning(
+      paste0( "Insufficient positive events found for ",
+              fluor, ". Skipping spectral variation." )
+    )
+    return( NULL )
+  }
+
+  # if we have an unstained negative, use that for the negative events
+  # check for universal negative, if none, use internal negative
+  is.valid.file <- !is.na( universal.negative[ fluor ] ) &&
+    universal.negative[ fluor ] != "FALSE" &&
+    grepl( "\\.fcs$", universal.negative[ fluor ], ignore.case = TRUE )
+
+  if ( is.valid.file ) {
+    neg.file <- universal.negative[ fluor ]
+
+    if ( !is.null( neg.cache ) && neg.file %in% names( neg.cache ) ) {
+      neg.data <- cbind( neg.cache[[ neg.file ]]$spectral, neg.cache[[ neg.file ]]$scatter )
+    } else {
+      neg.path <- file.path( control.dir, neg.file )
+      neg.data <- .read.gated.events( neg.path, union( spectral.channel, scatter.channel ), gating, asp )
+    }
+
+    # remove saturated events
+    keep <- rowSums( neg.data[ , spectral.channel ] >= asp$expr.data.max ) == 0
+    neg.spectral <- neg.data[ keep, spectral.channel ]
+    neg.scatter <- neg.data[ keep, scatter.channel ]
+
+    # use kNN to scatter-match, subtract background per-event
+    knn.idx <- FNN::knnx.index(
+      data  = neg.scatter,
+      query = pos.scatter[ pos.idx, , drop = FALSE ],
+      k     = k.neighbors
+    )
+
+    # average spectral values of the k nearest unstained neighbours per event
+    n.ev       <- nrow( knn.idx )
+    bg.matched <- matrix( 0, n.ev, length( spectral.channel ) )
+    colnames( bg.matched ) <- spectral.channel
+
+    for ( ki in seq_len( k.neighbors ) ) {
+      bg.matched <- bg.matched + neg.spectral[ knn.idx[ , ki ], , drop = FALSE ]
+    }
+    bg.matched    <- bg.matched / k.neighbors
+    pos.corrected <- pos.spectral[ pos.idx, , drop = FALSE ] - bg.matched
+  } else {
+    # check that we have some internal negative events
+    if ( length( neg.idx ) > 50 ) {
+      # define mean background from negative fraction
+      background <- colMeans( pos.spectral[ neg.idx, , drop = FALSE ] )
+      # subtract the global background
+      pos.corrected <- pos.spectral - background
+    } else {
+      pos.corrected <- pos.spectral
+    }
+  }
+
+  # ---------------------------------------------------------------------------
+  # Low-rank AF + fluorophore fit (Residual Model input)
+  # ---------------------------------------------------------------------------
+  # This control's own recovered abundance (b.h) and the residual of a
+  # well-conditioned, low-rank fit: AF PCs plus this fluorophore's own
+  # reference row for cells where AF projection is safe, this fluorophore
+  # alone otherwise (beads, or a cell control too collinear with AF to
+  # separate). The residual is, by construction, orthogonal to every column
+  # of this small design -- unlike a full-panel OLS solve of the raw
+  # positive population, its magnitude is not amplified by collinearity
+  # elsewhere in the panel. Both are reused below to predict spillover
+  # spread, instead of re-unmixing this control's events against the full
+  # panel and taking an empirical MAD.
+
+  low.rank.fit.done <- FALSE
+
+  # project out any remaining AF (cells only) using AF components
+  if ( control.type[ fluor ] == "cells" ) {
+    # select the AF PCs derived from this control's paired unstained file;
+    # fall back to the first entry if the filename is not found
+    neg.fn <- universal.negative[ fluor ]
+    if ( is.list( af.pcs ) ) {
+      af.pcs.mat <- if ( !is.na( neg.fn ) && neg.fn %in% names( af.pcs ) )
+        af.pcs[[ neg.fn ]] else af.pcs[[ 1L ]]
+    } else {
+      af.pcs.mat <- af.pcs
+    }
+
+    # a fluorophore whose reference spectrum is nearly collinear with one of
+    # the AF principal directions cannot have AF safely partitioned out by a
+    # joint OLS fit against both: the fit is free to push real fluorophore
+    # signal into the AF term and vice versa, and the more collinear the two
+    # are the more of the fluorophore's own on-peak signal gets absorbed by
+    # the AF term instead. Detect that case up front and skip the
+    # projection rather than risk silently distorting the reference shape.
+    af.pc.cosine <- max( abs( .cosine.sim.rows( af.pcs.mat, orig.vec ) ) )
+    af.collinear <- af.pc.cosine >= af.collinear.threshold
+
+    if ( af.collinear ) {
+
+      if ( verbose )
+        message( "\033[33m", paste0(
+          "  ", fluor, " is highly collinear with autofluorescence (cosine = ",
+          round( af.pc.cosine, 3 ), " >= af.collinear.threshold = ",
+          af.collinear.threshold, "). Skipping AF-component projection; ",
+          "relying on scatter-matched background subtraction only."
+        ), "\033[0m" )
+
+    } else {
+
+      # unmix with this fluor + AF components -- the low-rank design the
+      # Residual Model needs. Kept (b.h, resid.lr) before AF is subtracted
+      # out of pos.corrected for the SOM/cosine-QC steps that follow.
+      low.rank.design <- rbind( af.pcs.mat, original.spectrum )
+      pos.unmixed.lr  <- unmix.ols( pos.corrected, low.rank.design )
+      b.h             <- as.numeric( pos.unmixed.lr[ , ncol( pos.unmixed.lr ) ] )
+      resid.lr        <- pos.corrected - pos.unmixed.lr %*% low.rank.design
+      low.rank.fit.done <- TRUE
+
+      # back-project the AF components into raw space
+      af.pc.n <- nrow( af.pcs.mat )
+      af.projection <- pos.unmixed.lr[ , 1:af.pc.n, drop = FALSE ] %*% af.pcs.mat
+      # subtract the projected AF
+      pos.corrected <- pos.corrected - af.projection
+
+    }
+  }
+
+  # rank-1 fallback (fluorophore alone): beads, or a cell control too
+  # collinear with AF for the joint fit above to run.
+  if ( !low.rank.fit.done ) {
+    pos.unmixed.lr <- unmix.ols( pos.corrected, original.spectrum )
+    b.h            <- as.numeric( pos.unmixed.lr[ , 1 ] )
+    resid.lr       <- pos.corrected - pos.unmixed.lr %*% original.spectrum
+  }
+
+  list( orig.vec = orig.vec, pos.corrected = pos.corrected, b.h = b.h,
+        resid.lr = resid.lr, af.collinear = af.collinear )
+}
+
+
+#' Residual Model spread of one control.
+#'
+#' The spillover spread line of every target (`.residual.model.line()`) from
+#' the control's own abundance `b.h` and low-rank residual `resid.lr`, with
+#' what it was fitted from. Shared by `get.fluor.variants()` and
+#' `get.spillover.spread()`.
+#'
+#' @return A list: `slope` and `intercept` (named per target, `NULL` with
+#'   fewer than 20 events or `use.unmixed = FALSE`), `on.channel.mfi`, `n`,
+#'   `range` and `source` (`"residual"` when fitted, `NA` otherwise).
+#'
+#' @noRd
+.control.spread.line <- function( b.h, resid.lr, spectra, use.unmixed,
+                                  spread.estimator, spread.n.bins,
+                                  spread.min.bin.events, huber.k,
+                                  huber.max.iter ) {
+
+  spread.mad       <- NULL
+  spread.intercept <- NULL
+  on.channel.mfi   <- NA_real_
+  spread.n         <- NA_integer_
+  spread.range     <- NA_real_
+  spread.source    <- NA_character_
+
+  if ( use.unmixed && length( b.h ) >= 20 ) {
+
+    spread.coef <- .residual.model.line(
+      b.h, resid.lr, spectra,
+      spread.estimator = spread.estimator,
+      n.bins = spread.n.bins, min.bin.events = spread.min.bin.events,
+      huber.k = huber.k, huber.max.iter = huber.max.iter
+    )
+
+    spread.intercept <- spread.coef[ 1, ]
+    spread.mad       <- spread.coef[ 2, ]
+    on.channel.mfi    <- stats::median( b.h )
+    spread.n          <- length( b.h )
+    spread.range      <- diff( range( b.h ) )
+    spread.source     <- "residual"
+  }
+
+  list( slope = spread.mad, intercept = spread.intercept,
+        on.channel.mfi = on.channel.mfi, n = spread.n, range = spread.range,
+        source = spread.source )
 }

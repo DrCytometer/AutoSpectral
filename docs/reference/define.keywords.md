@@ -29,7 +29,11 @@ define.keywords(
   file.name,
   weights = NULL,
   spectral.channel = NULL,
-  include.imaging = FALSE
+  include.imaging = FALSE,
+  pipeline = NULL,
+  settings = NULL,
+  af.index = NULL,
+  n.af.index = NULL
 )
 ```
 
@@ -83,6 +87,34 @@ define.keywords(
   A logical value indicating whether to include imaging parameters in
   the written FCS file. Default is `FALSE` to provide smaller output
   files.
+
+- pipeline:
+
+  Optional character, the AutoSpectral pipeline (`"joint"`, `"legacy"`
+  or `"noise"`), written as `AUTOSPECTRALPIPELINE`. Default `NULL` (not
+  written).
+
+- settings:
+
+  Optional character, what decided the unmixed values (for the noise
+  pipeline: particle class, AF profile and prior, weights, settled
+  spread, AF shape bend, variant terms, spectra fingerprint), written as
+  `UNMIXINGSETTINGS`. Default `NULL` (not written).
+
+- af.index:
+
+  Optional integer vector, the AF Index the `AF Index` channel holds for
+  each row of `af.spectra` (the noise pipeline numbers AF spectra across
+  the experiment, as Honeychrome does). The rows of the
+  `AUTOFLUORESCENCE` keyword are then named `AF<index>` and written in
+  AF Index order. Default `NULL`: rows numbered 1 to n in stored order.
+
+- n.af.index:
+
+  Optional integer, the largest AF Index (the number of AF spectra in
+  the experiment); the `AF Index` channel's range is then
+  `n.af.index + 1`, as Honeychrome writes it. Default `NULL`: the number
+  of rows of `af.spectra`.
 
 ## Value
 

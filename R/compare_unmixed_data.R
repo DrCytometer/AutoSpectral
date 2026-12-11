@@ -75,6 +75,10 @@
 #' `"unmix_comparison"`.
 #' @param output.dir Optional output directory. Default `NULL`, in which
 #' case the current working directory is used.
+#' @param markers Optional named character vector, the marker of each
+#' fluorophore (names), such as a model's `markers`. When given, every
+#' axis is labelled with its marker and channel, as
+#' "CD4 BV421-A". Default `NULL`.
 #'
 #' @return Invisibly, the combined `cowplot` object.
 #'
@@ -112,7 +116,8 @@ compare.unmixed.data <- function(
     label.angle     = -90,
     save            = TRUE,
     title           = "unmix_comparison",
-    output.dir      = NULL
+    output.dir      = NULL,
+    markers         = NULL
 ) {
 
   # capture the call expression for data.list before any modification, so we
@@ -241,7 +246,8 @@ compare.unmixed.data <- function(
         y.width.basis = y.width.basis,
         max.points    = max.points,
         color.palette = color.palette,
-        save          = FALSE
+        save          = FALSE,
+        markers       = markers
       )
     }
   }

@@ -9,7 +9,9 @@ readFCS(
   return.keywords = FALSE,
   start.row = NULL,
   end.row = NULL,
-  columns = NULL
+  columns = NULL,
+  rows = NULL,
+  block.rows = 100000L
 )
 }
 \arguments{
@@ -33,6 +35,15 @@ behaviour). Supplying a subset avoids decoding and materializing columns
 that will be discarded immediately afterward -- useful for wide panels
 (e.g. ID7000, Xenith) where only spectral + a few passthrough channels
 are actually needed.}
+
+\item{rows}{Optional integer vector of event (row) indices to read, in any
+order, for example a seeded random subsample of the file. Default
+\code{NULL}. The file is read in blocks of \code{block.rows} events around the
+requested rows, so memory stays bounded however large the file is, and
+the rows are returned in the order given. Cannot be combined with
+\code{start.row} or \code{end.row}.}
+
+\item{block.rows}{Integer, events per block for \code{rows}. Default \code{100000}.}
 }
 \value{
 If \code{return.keywords = TRUE}, a list containing two elements:
@@ -54,5 +65,5 @@ Finak G (2025). \emph{flowCore: Basic structures for flow cytometry data}.
 \doi{10.18129/B9.bioc.flowCore}
 }
 \seealso{
-\code{\link[flowCore:read.FCS]{read.FCS}}
+\code{flowCore::read.FCS()}
 }

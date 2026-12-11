@@ -53,7 +53,8 @@ compare.unmixed.data(
   label.angle = -90,
   save = TRUE,
   title = "unmix_comparison",
-  output.dir = NULL
+  output.dir = NULL,
+  markers = NULL
 )
 ```
 
@@ -178,6 +179,13 @@ compare.unmixed.data(
 
   Optional output directory. Default `NULL`, in which case the current
   working directory is used.
+
+- markers:
+
+  Optional named character vector, the marker of each fluorophore
+  (names), such as a model's `markers`. When given, every axis is
+  labelled with its marker and channel, as "CD4 BV421-A". Default
+  `NULL`.
 
 ## Value
 

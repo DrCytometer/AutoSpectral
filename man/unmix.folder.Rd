@@ -6,9 +6,9 @@
 \usage{
 unmix.folder(
   fcs.dir,
-  spectra,
+  spectra = NULL,
   asp,
-  flow.control,
+  flow.control = NULL,
   method = c("AutoSpectral", "OLS", "WLS", "Poisson", "FastPoisson"),
   weighted = FALSE,
   weights = NULL,
@@ -27,8 +27,8 @@ unmix.folder(
   threads = NULL,
   verbose = TRUE,
   n.variants = NULL,
-  chunk.size = 2e+06,
-  pipeline = c("joint", "legacy"),
+  chunk.size = NULL,
+  pipeline = c("noise", "joint", "legacy"),
   n.passes = 1L,
   n.af.passes = 1L,
   cell.weight = if (asp$cytometer == "ID7000") TRUE else FALSE,
@@ -39,6 +39,13 @@ unmix.folder(
   refine.af.quantile = 0.5,
   estimate.time = FALSE,
   estimate.sample.events = 5000,
+  model = NULL,
+  af.assignment = NULL,
+  prior.lambda = 1,
+  af.shape.bend = TRUE,
+  use.variants = FALSE,
+  noise.weights = c("auto", "noise.model", "clamped"),
+  use.corrections = TRUE,
   ...
 )
 }
@@ -46,12 +53,15 @@ unmix.folder(
 \item{fcs.dir}{Directory (file path) containing FCS files to be unmixed.}
 
 \item{spectra}{A matrix containing the spectral data. Fluorophores in rows,
-detectors in columns.}
+detectors in columns. Optional with \code{pipeline = "noise"}, which takes the
+model's spectra; when given, it must be the model's.}
 
 \item{asp}{The AutoSpectral parameter list. Prepare using
 \code{get.autospectral.param}.}
 
-\item{flow.control}{A list containing flow cytometry control parameters.}
+\item{flow.control}{A list containing flow cytometry control parameters,
+used to check voltages and to name the markers in the written files.
+Optional; default \code{NULL} skips both.}
 
 \item{method}{A character string specifying the unmixing method to use. The
 default as of version 1.0.0 is now \code{AutoSpectral} to avoid confusion. To use
@@ -140,15 +150,13 @@ Providing a numeric value to \code{n.variants} will override \code{speed}, allow
 up to \code{n.variants} (or the max available) variants to be tested. The default
 is \code{NULL}, in which case \code{n.variants} will be ignored.}
 
-\item{chunk.size}{Numeric, number of events to use per chunk of unmixing. Used
-to manage memory when processing large FCS files. As a rough guide, you will
-need approximately 10x the size of the raw FCS file on disk as available
-memory. Default is set at \code{2e6} events, assuming ~20GB memory available.}
+\item{chunk.size}{Numeric, number of events to use per chunk of unmixing,
+see \code{unmix.fcs()}. Default \code{NULL}: 250,000 events for \code{pipeline = "noise"},
+otherwise \code{2e6}.}
 
-\item{pipeline}{Character, one of \code{"joint"} (default) or \code{"legacy"}. Passed
-to \code{unmix.autospectral.rcpp()}. \code{"joint"} uses the new covariance-weighted
-joint per-cell pipeline; \code{"legacy"} reproduces the behaviour of
-AutoSpectral prior to version 1.6.0.}
+\item{pipeline}{Character, one of \code{"noise"} (default), \code{"joint"} or
+\code{"legacy"}; see \code{unmix.fcs()}. \code{"noise"} needs \code{model}; without one, a
+call left on the default falls back to \code{"joint"} with a warning.}
 
 \item{n.passes}{Integer, default \code{1L}. Number of joint optimisation passes
 per cell. Only used when \code{pipeline = "joint"}. Set higher for some
@@ -190,14 +198,38 @@ files the per-file probe overhead adds up, and it is usually more
 useful to call \code{estimate.unmix.time()} once against a representative
 file before starting the batch than to re-probe every file in it.}
 
+\item{model}{An \code{autospectral.model}, required by \code{pipeline = "noise"};
+see \code{unmix.fcs()}.}
+
+\item{af.assignment}{Optional, \code{pipeline = "noise"} only: the AF profile of
+each file, as a character vector named by file name (\code{NA} for no AF), or
+one unnamed profile for every cell file. Overrides the model's sample
+table for those files. Default \code{NULL}.}
+
+\item{prior.lambda, af.shape.bend, use.variants, noise.weights, use.corrections}{\code{pipeline = "noise"} only; see \code{unmix.fcs()}.}
+
 \item{...}{Ignored. Previously used for deprecated arguments such as
 \code{calculate.error}.}
 }
 \value{
-None. Saves the unmixed FCS files to the specified output directory.
+Invisibly: with \code{pipeline = "noise"}, the model with the folder's
+files in its sample table and their AF priors (save it with \code{saveRDS()}
+to reuse the priors); otherwise \code{TRUE}. Saves the unmixed FCS files to
+the specified output directory.
 }
 \description{
 This function unmixes all FCS files in a specified directory using the
 provided spectra and method, and saves the unmixed FCS files to an output
 directory of the user's choice.
+
+With \code{pipeline = "noise"} (see \code{unmix.fcs()}), the folder's files are
+first entered in the model's sample table: files the table already lists
+keep their row, others get \code{define.sample.table()}'s defaults, and
+\code{af.assignment} sets AF profiles. If a cell file is still left with AF
+profile \code{"auto"} (several profiles in the model and none named), the
+call stops before any file is unmixed, naming the files: the profile is
+not chosen automatically. The AF priors of the cell files with AF are
+then fitted (or reused when current, see \code{set.model.af.priors()}), and
+every file is unmixed with the model. The model, with its updated sample
+table and priors, is returned so it can be saved for the next run.
 }

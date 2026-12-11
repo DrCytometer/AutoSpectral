@@ -155,10 +155,10 @@ define.gate.landmarks <- function(
 
     if ( verbose ) {
       message(
-        paste(
+        "\033[32m", paste(
           "Unstained samples were included in the files to be used for gating.",
           "These have been removed:", formatted.list
-        )
+        ), "\033[0m"
       )
     }
   }
@@ -205,7 +205,7 @@ define.gate.landmarks <- function(
   percentile <- percentile * 0.01 # convert to percentage (quantile)
 
   if ( verbose )
-    message( paste( "Defining", gate.name, "gate using", length( file.idx ), "FCS files." ) )
+    message( "\033[32m", paste( "Defining", gate.name, "gate using", length( file.idx ), "FCS files." ), "\033[0m" )
 
   files.channels <- control.table$channel[ file.idx ]
   names( files.channels ) <- control.table$filename[ file.idx ]
@@ -226,7 +226,7 @@ define.gate.landmarks <- function(
   # check that we actually have data here
   if ( is.null( pooled.scatter.data ) || nrow( pooled.scatter.data ) == 0 ) {
     message( "\n\033[31mError: No data found for gate: ", gate.name, "\033[0m" )
-    message( "Files checked: ", paste( names( files.channels ), collapse = ", " ) )
+    message( "\033[32m", "Files checked: ", paste( names( files.channels ), collapse = ", " ), "\033[0m" )
     stop( "Execution halted: no data in FCS files. Check if FCS files are empty or paths are correct." )
   }
 
@@ -343,7 +343,7 @@ define.gate.landmarks <- function(
     file = file.path( output.dir, paste0( filename, "params_", gate.name, "_", ts, ".rds" ) )
   )
 
-  if ( verbose ) message( paste( "Files saved with timestamp suffix:", ts ) )
+  if ( verbose ) message( "\033[32m", paste( "Files saved with timestamp suffix:", ts ), "\033[0m" )
 
   return( gate.boundary )
 

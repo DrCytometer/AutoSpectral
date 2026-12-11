@@ -1,203 +1,528 @@
-# 19 Correcting Unmixing Errors
+# 19 Spectral Correction (Fix My Unmix)
 
-## Predicting and correcting unmixing errors
+Spectral Correction repairs small errors in the reference spectra using
+the fully stained sample itself, on the principle that cells negative
+for a marker must read zero for it. It is the same method as
+Honeychrome’s Spectral Correction, ported to R: on the same events it
+gives Honeychrome’s spillover matrix to within rounding, and the same
+accepted rows and gate decisions.
 
-One key problem in spectral cytometry is what to do when the unmixing
-isn’t correct. Oftentimes this means that the controls weren’t a good
-match for the sample, and better controls a probably the best solution.
-See BioLegend beads, Slingshot aka Spectracomp beads, CD45 bispecific
-binding (CaptureBody; Zambidis et al., 2026) or just good old cells for
-options. Mathematically, however, it should be possible to account for
-low levels of mismatch between the control and the sample, adapting the
-unmixing to adjust for this.
+## The problem it solves
 
-The current implementation of AutoSpectral does not provide “adaptive”
-unmixing. It only uses variation found in the single-stained controls to
-reduce how that variation propagates through the unmixing matrix.
-Ozette’s Resolve approach is meant to adapt to the sample, as I
-understand it, correcting unmixing errors even if that error cannot be
-captured exactly by the distribution of information in the controls. (At
-the time of writing this, I have not viewed their webinars or used
-Ozette Resolve, so this may not be correct. I may update this later, but
-wanted to write this beforehand so I make clear I’m not just learning it
-from Ozette.)
+Unmixing splits each cell’s light into one value per dye, using a
+reference spectrum for every dye. Those references usually come from
+single-stained controls, often beads. If a reference is slightly wrong
+for the stained sample (a bead does not emit quite like a stained cell,
+a tandem has broken down more in the sample than in the control tube, a
+control was too dim), part of one dye’s light is credited to another.
 
-Why is adaptive unmixing useful? Let’s consider an example of tandem
-breakdown. We stain with something like PE-Cy7, we have a single-stained
-control and some multi-color samples. Let’s suppose we make our control
-quickly using beads, chucked it in the fridge, then spent an hour making
-our master mix for the samples on the bench in the light. We now have a
-big discrepancy in light exposure, which will result in differential
-tandem breakdown between the control and the samples. Specifically, we
-will get more breakdown on the samples, so more PE-like signal. If we
-have PE as well as PE-Cy7 in our panel, we will get unmixing error,
-skewing the PE-Cy7+ cells towards PE. (For tips on tandem handling, see
-this article.) Adaptive unmixing picks up on this, in theory, noting
-properties of the sample’s data that differ from the control with
-respect to PE-Cy7 and PE, adjusting the likely spectral profile(s) for
-PE-Cy7 to compensate. Working correctly, we would probably determine
-that many of the cells were more likely to be PE-Cy7+PE- than
-PE-Cy7+PE+, reversing the skew.
+On a plot of dye A against dye B, this shows as a skew: cells bright for
+A but truly negative for B drift up or down in B as A gets brighter. A
+drift below zero is hypernegative spread, and it has no biological
+explanation.
 
-Working out how to do this is a bit tricky because we don’t have a ton
-of information to go on. In this example, there is undeniably more PE
-signal because we have created more PE without the Cy7 attached. It’s
-just that some of the PE was originally PE-Cy7. Most experienced
-cytometrists could probably tell you from looking at a plot of this data
-that there’s tandem breakdown going on, though, so the information is
-there. Visually, we are relying on patterns in the data, correlations
-between the PE-Cy7 and PE levels. We are using the relationship between
-multiple points, not just individual points. And that is one approach
-that can be used to adapt. We can impose priors on the data, suggesting
-that features such as hypernegative events or correlations (those skews)
-are likely to be wrong. This allows us to identify what would be
-required to correct those events back to where the “should” be. My talk
-at 2025’s Babraham Spectral Symposium included an approach to this
-effect, so it is possible, just tricky.
+![A reference error in dye A skews A-positive cells below zero in dye
+B](figures/Correction/skew_from_reference_error.png)
 
-One of the difficult parts of determining a more accurate set of unmixed
-measurements for each cell is that there is quite a bit of noise in the
-raw data measurements. The instruments produce electronic noise, which
-we can think of as a ground level hum. Then we have autofluorescence,
-which adds a layer of background chatter, mostly fairly low, but varied.
-Finally, we have the signals from the fluorophores themselves, which go
-into multiple detectors at fairly high levels, but in relatively
-predictable patterns. All of these elements are variable, and that
-variation gets projected through the unmixing matrix, producing
-uncertainty and error in our unmixed data values. To get more accurate
-readings, we need to identify the sources of error, characterize them,
-and guess at how much each contributes to an individual cell’s raw
-measurements, disentangling that to all of the potential sources. Since
-an individual cell’s measurements are so noisy, we could, in theory, get
-more robust estimates of the noise using aggregate measurements, using
-tools such as k-nearest neighbors. At this point, though, the unmixing
-becomes non-deterministic and is more in the realm of dimensionality
-reduction.
+A reference error in dye A skews A-positive cells below zero in dye B
 
-At present, there are a couple of ways this noise is dealt with in
-certain unmixing approaches already available. Weighted least squares
-(Futamura et al., 2015; Nolan et al., 2013) allows you to take
-individual detector noise levels into account, effectively saying that
-some of the raw measurements are more reliable than others. Poisson
-unmixing (Novo et al., 2013) takes this a step further: it adapts to
-each cell, determining a unique set of weights for each cell based on
-the magnitude of signals in that cell (more signal = more noise from
-spillover). Multiple autofluorescence extraction can be considered as a
-type of noise reduction—we allow the autofluorescence signals to spread
-out over multiple unmixed parameters, aiming to capture variability in
-those allocated channels rather than in the fluorophore channels.
-AutoSpectral measures the variability in both autofluorescence and
-fluorophore output, and it aims to pin down some of that variability on
-a per-cell basis.
+Single-stained controls cannot reveal every such error. A control is
+only compared with itself, and an error that is itself a blend of the
+other dyes’ spectra (“in the span” of the panel) leaves no trace in the
+control’s residual. It still skews the populations of a fully stained
+sample. In large panels, most of any reference error lies in that span.
 
-Circling back to our question of adaptive unmixing, what can we do
-without imposing prior assumptions on the data or turning the unmixing
-into a dimensionality reduction? Well, we actually do have some
-important clues as to what can cause a sample not to match the controls.
-The locations of the errors are quite predictable from the data we can
-get from the single-stained controls. Our PE-Cy7 can produce an error
-against PE, but it should never produce one directly against BUV395,
-with which it shares no overlap in detector signal. So, collinearity
-(e.g., cosine similarity) is involved (Mage et al., 2026; Kmet & Novo,
-2025). I am going to suggest, however, that the key is to consider the
-similarity between the variability in Fluorophore A versus the profile
-of Fluorophore B. Where do we get variability in our PE-tandems? In the
-PE region (from tandem breakdown), in the direct laser excitation of the
-tandem element (say red laser exciting Cy7 weakly), and in the echoes of
-that across other laser excitation lines. The variance (or standard
-deviation, or covariance if you want to be fancy) of the fluorophore
-(and autofluorescence) emissions propagates as error through the
-unmixing matrix. We can take the variation in spectral signature, as
-produced by AutoSpectral here, and consider this a map of where we will
-have problems for a given fluorophore. Compiling all the similarity
-values for fluorophore variability versus other fluorophore signatures
-allows us to make a heatmap for a panel like this:
+![The panel's span: the part of an error in dye A that dye B can absorb
+leaves no residual](figures/Correction/in_span_geometry.png)
 
-![Covariance Matrix](figures/19_Predicting/error_propagation.jpg)
+The panel’s span: the part of an error in dye A that dye B can absorb
+leaves no residual
 
-Covariance Matrix
+That skew in the stained sample is where Spectral Correction starts.
+Each candidate correction is then tested against further evidence: a
+joint fit across all dyes, the share of the dye’s cells that actually
+lie on the skew, whether cells would be pushed below zero, how large a
+change the control’s own variation makes plausible, and a fresh
+measurement of the dye’s spectrum from the raw detector values.
 
-Notice how we get a hotspot for BUV661 versus APC (hotspot matrix as in
-Mage et al., 2026). In this panel, there is a lot of spillover spread
-(uncertainty) from BUV661 into APC (but not the other way around). We
-also get a peak for PE-Vio770 into RB780—that’s the blue laser
-excitation of PE-Vio770 (like PE-Cy7) interfering with RB780
-measurements. A very good reason to use the new dyes. There is generally
-a lot of uncertainty around 500nm in the violet, where I have
-intentionally overloaded the panel to trigger unmixing errors with
-respect to autofluorescence.
+Skew is not the same as the tilt of a negative population. Between two
+dyes with similar spectra, the negatives of one spread diagonally around
+zero as the other gets brighter. That is unmixing noise, not reference
+error, and the method is built not to mistake one for the other.
 
-This error propagation matrix isn’t a new concept, as far as I can work
-out. It appears to be well known in statistics. I’m also blundering
-around in the dark here on my own, so I may be wrong.
+## How it works, in outline
 
-Now, if we know where we’re going to get errors based on our existing
-controls, we also know where we’re probably going to get errors if those
-controls aren’t a good match for our samples. Same spots. Once we can
-predict, we can correct. One quite simple way of doing this starts by
-extracting the main components of variation from the measurements of
-variability for a given fluorophore (e.g., using PCA or SVD). This will
-tell us how the fluorophore wants to vary. We can use those
-error/variation components in an unmixing matrix to pull out information
-on a per-cell basis telling us which direction each cell wants to move
-along those problematic vectors. That tells us how much correction
-should be applied to each cell. The problem with doing this naively, of
-course, is that the error components are definitely going to be
-collinear with the other fluorophores (because that’s the variation we
-care about), so we immediately hit unmixing spread due to a poorly
-conditioned matrix. So, we can’t use the information directly to correct
-our unmixing because it amplifies other sources of noise. We can,
-however, use it to calculate adjustments to the original input variation
-measurements for the fluorophore output. That gets around the spreading
-noise. We effectively learn the adjustments to the distribution from the
-sample(s).
+The method works in two phases. Phase one measures the skew between
+every pair of dyes and turns it into a correction, as far as the
+evidence supports it. Phase two re-measures the spectrum of each dye
+phase one changed, from the raw detector values of the cells it
+dominates, and adopts it only if it passes a set of gates. The whole run
+is repeated in rounds on fresh halves of the cells, and the spectra move
+part of the way toward each round’s result.
 
-As an example of that process, I have applied it to adjust one original
-distribution of autofluorescence profiles (from mouse lung) to something
-closer to what we’d actually get from mouse spleen. What I’ve done is
-cluster the unstained lung sample to get autofluorescence profiles using
-AutoSpectral’s get.af.spectra() function. I’ve then adapted those lung
-AF profiles to a spleen sample using PCA components of the original lung
-AF in the unmixing alongside the fluorophore signatures. Alongside this,
-we determine which is the best single AF spectrum for each cell, using
-AutoSpectral’s per-cell AF fitting. We then have two pieces of
-information about the AF per cell: 1) The projected component signals
-(noisy, but containing information from multiple signatures together)
-and 2) the “best fit” single profile. We can gather all cells with the
-same “best fit” profile, average their projected component signals
-(averaging out most noise), and update the current best fit with the
-mean projection. That shifts the distribution while retaining the
-discrete profiles that are useful for unmixing without introducing
-spread from collinearity.
+1.  **Remove autofluorescence.** Every cell is unmixed with its own AF
+    spectrum from its sample’s AF profile (see [Per-Cell
+    Autofluorescence](https://drcytometer.github.io/AutoSpectral/articles/10_Single_Cell_AutoFluorescence.md)),
+    so cell-to-cell AF is not mistaken for dye error. Any remaining
+    trend of each dye with the cells’ AF amount, measured on the
+    unstained sample, is taken out too.
 
-Anyway, this is fairly speculative still.
+![Synthetic sample: one average AF spectrum against each cell's best AF
+spectrum from the
+library](figures/Correction/per_cell_af_background.png)
 
-## References
+Synthetic sample: one average AF spectrum against each cell’s best AF
+spectrum from the library
 
-- Futamura K, Sekino M, Hata A, Ikebuchi R, Nakanishi Y, Egawa G,
-  Kabashima K, Watanabe T, Furuki M, Tomura M (2015). Novel
-  full-spectral flow cytometry with multiple spectrally-adjacent
-  fluorescent proteins and fluorochromes and visualization of in vivo
-  cellular movement. *Cytometry A* 87(9):830-842.
-  [doi:10.1002/cyto.a.22725](https://doi.org/10.1002/cyto.a.22725)
-- Kmet R, Novo D (2025). Reducing spreading: removing the impact of
-  irrelevant dyes improves unmixed flow cytometry data. *Cytometry A*.
-  [doi:10.1002/cyto.a.24957](https://doi.org/10.1002/cyto.a.24957)
+2.  **Phase one: measure the pairwise skews.** For each dye (the
+    source), take the cells clearly positive for it. For every other dye
+    (the target), fit a robust line through those of them that are
+    negative for the target. The slope of that line is the leftover
+    spillover from source into target.
+3.  **Weigh each slope.** Each slope earns a trust between 0 and 1 from
+    how precise it is, how plausible it is given the controls, how many
+    cells carry it, whether a joint fit over all dyes agrees, what share
+    of the source’s cells actually lie on it, and whether the correction
+    would push cells below zero.
+4.  **Take a cautious step and repeat.** The correction applied is slope
+    × trust, so doubtful slopes barely move anything, and any change
+    larger than the plausibility box allows is held back. Phase one
+    repeats, up to 20 times, until the trusted slopes have settled.
+5.  **Phase two: re-measure the spectrum.** For each dye phase one
+    changed, the spectrum is measured afresh from the raw detector
+    values of the cells that dye dominates, fitted jointly with the
+    other dyes present on those cells. The new spectrum is adopted only
+    if it passes every gate.
+6.  **Average over rounds.** The whole run is repeated in 10 rounds,
+    each on a fresh random half of the cells. Each corrected row moves
+    part of the way toward each round’s answer, so the noise of one draw
+    averages out. From round 6, once the rows the gates accepted have
+    settled, phase two’s gates are lifted so that corrections the gates
+    held back early can be taken.
+
+![Phase two: the dye's spectrum re-measured from the cells it dominates
+(synthetic)](figures/Correction/phase_two_remeasure.png)
+
+Phase two: the dye’s spectrum re-measured from the cells it dominates
+(synthetic)
+
+The figures on this page use synthetic data (a 40-detector instrument
+with Gaussian dye spectra, two AF types and photon noise) unless their
+caption says otherwise; they were made with Honeychrome’s implementation
+of the same method.
+
+## Measuring each skew
+
+Each skew is measured as the slope of a robust straight line, fitted
+only to the cells that carry the evidence and pinned to the centre of
+the cells negative for the source.
+
+**Only clearly positive cells set the slope.** A cell counts as clearly
+positive for the source dye when it is:
+
+- above the unstained sample’s 95th percentile × 1.3, widened by 3 times
+  the noise expected in that cell from the other dyes it carries (from
+  each control’s spread, measured both per unit of brightness and per
+  unit of brightness squared);
+- above the upper edge of the stained sample’s own negative population
+  for that dye, so that the tilted negatives of a similar dye cannot
+  pose as positives;
+- dominated by the source: the source is its brightest dye relative to
+  each dye’s range, so a cell that only looks positive through another
+  dye’s error is not used.
+
+![Clearly positive cells: above both cut-offs and dominated by the
+source (synthetic)](figures/Correction/clearly_positive.png)
+
+Clearly positive cells: above both cut-offs and dominated by the source
+(synthetic)
+
+**The negatives fix the starting point, not the angle.** The line is
+forced through the centre of the cells negative for the source. Those
+cells are far more numerous, but their scatter comes from other dyes and
+AF, not from this pair, so letting them into the fit would swamp a small
+positive population.
+
+![The bulk fixes the starting point; the positives set the slope
+(synthetic)](figures/Correction/anchor_and_positives.png)
+
+The bulk fixes the starting point; the positives set the slope
+(synthetic)
+
+**A Huber fit ignores stragglers.** Ordinary least squares lets a
+handful of odd cells pull the line. A Huber fit treats cells within
+1.345 robust standard deviations of the line normally and gives cells
+further out a weight that shrinks with their distance.
+
+![Huber regression down-weights stragglers
+(synthetic)](figures/Correction/huber.png)
+
+Huber regression down-weights stragglers (synthetic)
+
+**Target-negative cells are chosen in a band around the current line.**
+The first pass uses an upper cut-off only, so a large negative skew can
+be found. Later passes keep cells inside a band around the current line,
+so the dye’s own cell-to-cell variation is trimmed equally on both
+sides. Membership is re-decided up to 3 times. At most 20,000 events are
+used per fit.
+
+![An upper cut-off alone steepens the slope; a band around the line does
+not (synthetic)](figures/Correction/band_around_line.png)
+
+An upper cut-off alone steepens the slope; a band around the line does
+not (synthetic)
+
+**Refused pairs get a second look.** A pair whose slope cannot be
+measured, or where fewer than 10% of the source’s bright cells are
+negative for the target, would normally be left alone. But a large skew
+can itself lift the source’s cells above the target’s cut-off and hide
+the evidence. For such a pair, if at least 40% of the source’s cells lie
+within 2 noise SDs of one line through zero (with a slope between 0.02
+and 0.5), the fit is started from that line.
+
+**A second, binned measurement checks the first.** The positive cells
+are split into 10 brightness bins. A line through the 5th percentile of
+target-negative cells in each bin (the lower envelope, moved back to the
+bin’s centre by its own spread) is compared with a line through each
+bin’s median. Co-expression of the target lifts the median but not the
+envelope, so a large gap between the two flags biology rather than
+spectral error.
+
+![Co-expression lifts the median, not the corrected lower envelope
+(synthetic)](figures/Correction/envelope_vs_median.png)
+
+Co-expression lifts the median, not the corrected lower envelope
+(synthetic)
+
+## The lasso: a second opinion from all dyes at once
+
+A pairwise slope looks at two dyes at a time. If dye C truly spills into
+the target and C is often on the same cells as the source, the
+source-to-target slope can borrow C’s spillover. The lasso fits each
+target channel against every other dye at once, so each dye is credited
+only with what it explains that no other dye does.
+
+40 penalty strengths are tried; the cells are split in two, the model
+fitted on one half and scored on the other and vice versa, and the
+sparsest model that gives up no more than 5% of the best achievable
+improvement is chosen. The dyes it selects are refitted without the
+penalty, to remove its shrinkage. The lasso never corrects anything
+itself: it cuts the trust of any pairwise slope it does not confirm.
+
+## Trust
+
+Trust starts at 1 and is multiplied by each factor below. A slope that
+fails any of the basic requirements (enough cells, a fit possible, at
+least 10% of the brightest third of source cells negative for the
+target, slope no larger than 0.5, a visible rise, a wide enough
+brightness range) gets trust 0.
+
+| Factor | Rule | Guards against |
+|----|----|----|
+| Precision against expectation | prior ÷ (prior + standard error²); the prior is how much spillover the controls’ own variation could produce in this pair | Noisy slopes in unexpected directions |
+| Source evidence | Clearly positive cells beyond the unstained sample’s rate: weight 0 below 200, rising smoothly to 1 at 400 | Rare populations and noise tails posing as a population |
+| Envelope against median | If the two binned slopes disagree by more than 0.5, trust × 0.5 ÷ disagreement | Co-expression |
+| Lasso agreement | 1 − \|pairwise − lasso\| ÷ (\|pairwise\| + \|lasso\|) | A slope borrowed from a third dye |
+| Proportion check | The share of the source’s dominated cells within 2 noise SDs of the skew: trust 0 below 20%, rising to full at 40% | A skew carried by a sub-population (co-expression of the target on some of the source’s cells) rather than by every cell |
+| Hypernegative weight | How much the correction would increase the share of the source’s cells more than 2 noise SDs below zero in the target, judged on each cell’s own noise | Corrections that create below-zero cells |
+
+![Spectral error puts every cell on the line; co-expression puts only
+some of them there](figures/Correction/line_test.png)
+
+Spectral error puts every cell on the line; co-expression puts only some
+of them there
+
+![The hypernegative weight, and the majority line a tandem's cells lie
+on in its parent's channel](figures/Correction/hypernegative_weight.png)
+
+The hypernegative weight, and the majority line a tandem’s cells lie on
+in its parent’s channel
+
+**The plausibility box.** After every step, any part of a dye’s implied
+spectrum change that is larger than the controls make plausible is taken
+back out: each detector may change by its own value or 0.3% of the peak,
+whichever is larger (a detector may at most double). If more than half
+of a change lies outside the box, the dye is not changed. For a tandem,
+the coefficient into its parent dye (PE-Cy7 into PE, say) is left free,
+since tandem breakdown can genuinely move a lot of signal there.
+
+![The plausibility box around a reference
+spectrum](figures/Correction/plausibility_box.png)
+
+The plausibility box around a reference spectrum
+
+Phase one stops when every slope trusted at 0.05 or more has changed by
+less than 0.003 twice in a row, when progress stalls, or after 20
+iterations.
+
+## Phase two: is the re-measured spectrum accepted?
+
+Only dyes whose phase-one change was meaningful are re-measured; fixed
+dyes (for example FlowCode tags) are never changed. The new spectrum is
+fitted from the raw detector values of the cells the dye dominates,
+binned by abundance, jointly with the other dyes present on those cells
+(any dye positive on at least 2% of them). It is adopted only if it
+passes every gate:
+
+| Gate | Pass rule | Guards against |
+|----|----|----|
+| Explained | At the brightest bin, the fit reproduces 80 to 120% of the measured signal | A fit that misses or invents signal |
+| Fit | Leftover error at most 3% of the signal | Poor fit or curvature |
+| Offset | Fitted baseline at most 3% of the brightest signal, and not pointing opposite the new spectrum | Uncorrected or over-subtracted background |
+| Clipping | At most 15% of the fitted spectrum negative and clipped | An unstable fit |
+| Angle | New spectrum within 30° of the current one | Wholesale replacement rather than repair |
+| Background | Cells with no dominant dye average at most 10% of the brightest signal | Unreliable background subtraction |
+| Collinearity | Variance inflation factor at most 500 | A dye other dyes almost duplicate on these cells |
+| Peak shift | If the peak detector moves, the new peak has at least 70% of the old peak’s value | A spectrum jumping to another detector |
+| Plausibility | The change stays in the plausibility box | A dye taking up AF or a co-expressed dim marker |
+| Conditioning | The panel’s condition number rises by no more than 5% | Making the dyes harder to separate |
+| Leakage | In the dye’s own cells, the signal in channels they are negative for must fall | Pushing the dye’s light into other dyes |
+| Co-expression | Any part of the change that looks like another dye present on these cells (0.3% of the peak or more) is taken out, unless at least 40% of the dye’s cells lie on that dye’s line | A second marker taken into the dye’s spectrum |
+| Restricted residual | On the dye’s own cells held out from the fit (5 folds), the residual must fall, judged at 3 standard errors | A change that fits the training cells but not the dye |
+
+![The restricted residual gate on held-out
+cells](figures/Correction/restricted_residual_gate.png)
+
+The restricted residual gate on held-out cells
+
+When the re-measured spectrum fails a gate that says nothing against
+phase one’s own result (leakage, conditioning, no fit, a fit that was
+not joint), phase one’s row is tried instead; for a tandem, its row with
+only the parent fraction changed is tried too.
+
+## Running it
+
+### With the app or run.autospectral()
+
+Spectral Correction is a stage of the run, between the preparation and
+the unmixing. It works on **correction groups**: sets of fully stained
+files corrected together, each then unmixed with its group’s corrected
+spectra. Bead files and the unstained samples are never in a group.
+
+- **In the app**, on the Run page, choose the **Correction groups**: as
+  set on the Samples page (each file’s correction group column), one
+  group of all cell samples, one group per sample folder, or none.
+  **Correction settings** offers the settings worth changing (below).
+  The Review page shows each group’s corrected rows, with what phase two
+  decided for every row phase one changed, the spectra before and after,
+  and a tick per row: unticked rows keep their base spectrum. **Save the
+  ticks**, then Start on the same run folder to unmix again with them.
+- **In R**, `run.autospectral( correction = )` takes `"table"` (the
+  default: the sample table’s `correction.group` column; nothing is
+  corrected if none is set), `"all"`, `"folder"` or `"none"`, with
+  `correction.args` for the settings. The ticks are kept in
+  `corrections_active.csv` in the run folder.
+
+``` r
+
+run.autospectral(
+  control.dir       = control.dir,
+  control.def.file  = control.file,
+  fcs.dir           = "./Raw/Samples",
+  asp               = asp,
+  output.dir        = "AutoSpectral_run",
+  unstained.samples = unstained.samples,
+  af.assignment     = af.assignment,
+  correction        = "all"
+)
+```
+
+### Step by step
+
+With a prepared model (see the [Scripted
+Workflow](https://drcytometer.github.io/AutoSpectral/articles/01_Automated_Spectral_Workflow.md)):
+
+``` r
+
+# correct each correction group of the model's sample table and store it
+model <- set.model.corrections( model, asp, control.dir = control.dir,
+                                control.def.file = control.file,
+                                groups = list( Lung = c( "./Raw/Samples/A2 Lung_Slow.fcs" ) ) )
+
+# leave one corrected row at its base spectrum
+model <- set.correction.active( model, group = "Lung", fluorophore = "PE-Cy7", active = FALSE )
+
+# unmix the group's files with its active corrected rows
+unmix.folder( fcs.dir = "./Raw/Samples", asp = asp, model = model, use.corrections = TRUE )
+```
+
+[`unmix.corrected()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.corrected.md)
+does both in one call: it puts the folder’s files in correction groups,
+corrects them and unmixes them.
+[`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md)
+runs the correction itself on given files and returns the corrected
+spectra and every log, without storing anything in the model.
+
+The base spectra are never overwritten. The corrections are kept in the
+model’s `corrections` part, per group, with an active flag per row and
+the spillover spread measured again on the controls under the group’s
+corrected spectra. Unmixed files record the group they were corrected
+with in their keywords (`UNMIXINGSETTINGS`: `corrections=<group>`).
+
+### Settings worth changing
+
+| Setting | Default | Effect |
+|----|----|----|
+| `spread.kappa` | 3 | How many noise SDs a cell must clear to count as clearly positive (2 to 4). |
+| `unstained.threshold` | 0.95 | The unstained sample’s quantile for the positivity threshold (0.95 to 0.99). |
+| `unstained.margin` | 1.3 | Factor on that threshold (1.3 to 2). |
+| `plausibility.floor` | 0.003 | Smallest change of a detector always allowed, as a fraction of the peak (0.003 to 0.01). |
+| `shared.direction` | `FALSE` | Shrink coefficients that unrelated dyes share (a sign of co-expression). |
+| `smooth.rounds`, `smooth.mode` | 10, `"damped"` | Rounds, and `"consensus"` to keep only the corrections the rounds agree on. |
+| `max.events` | 400,000 | Events per group, an equal share from each file. |
+| `fixed.fluorophores` | none | Dyes never corrected (they still count as targets). |
+
+Pass them as `settings = list( spread.kappa = 4 )` (with
+`correction.args = list( settings = ... )` in
+[`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)),
+or set them on the app’s Run page. Every setting of Honeychrome’s
+Spectral Correction is available under its name with dots; see
+[`?fix.my.unmix`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md).
+
+### What it will not fix
+
+- Dyes with fewer than 200 clearly positive cells beyond the unstained
+  sample’s rate are left alone.
+- A target expressed on most of a source’s bright cells is
+  indistinguishable from spillover, so that pair is not corrected.
+- Changes larger than the plausibility box allows are never made, even
+  if real.
+- Pairs with very similar spectra can turn a small slope into a large
+  spectrum change; the gates limit this but do not remove it.
+- Better controls remain the most reliable fix: cells rather than beads
+  where possible, beads designed to match cell spectra, or CD45
+  bispecific capture (Zambidis et al., 2026), and careful handling of
+  tandems so that the controls and the samples see the same light and
+  time.
+
+![OMIP-102 (Konecny et al., 2024) on a FACSDiscover S8: dye pairs before
+and after Spectral Correction, with the spectra before and after
+(Honeychrome, which shares this
+method)](figures/Correction/before_after_OMIP102.png)
+
+OMIP-102 (Konecny et al., 2024) on a FACSDiscover S8: dye pairs before
+and after Spectral Correction, with the spectra before and after
+(Honeychrome, which shares this method)
+
+### Limits of this version
+
+- Files are read whole for their share of events, without a scatter
+  gate.
+- A group’s unstained sample follows the group’s AF profiles; it is not
+  matched by scatter.
+- With corrected spectra, the noise model, settled spread, AF shape
+  bends and variant terms are used as they were learnt on the base
+  spectra; the AF envelopes and AF priors are measured again.
+
+## Mathematical formulation
+
+### Notation
+
+| Symbol | Meaning |
+|----|----|
+| \mathbf{a} | An event’s unmixed abundances under the current spectra (per-cell AF removed) |
+| \mathbf{M} | Spillover matrix, unit diagonal; \mathbf{u} = \mathbf{a}\mathbf{M}^{-1} the compensated abundances |
+| s,\\ t | Source and target dyes |
+| \theta_t | Flat positivity threshold of t from the unstained sample |
+| \ell\_{st},\\ q\_{st} | Spread of s into t per unit of brightness and per unit squared, from the controls |
+| \tau^2_t | Variance of t in the unstained sample |
+
+### Boundaries and noise
+
+The per-event upper boundary for dye t is
+
+T_t = 1.3\\\theta_t + \kappa \sqrt{\sum_s \ell\_{st}\\u_s^+ + \sum_s
+q\_{st}\\(u_s^+)^2}, \qquad \kappa = 3,
+
+and the noise SD of an event of source s at brightness x in target t is
+
+\sigma\_{st}(x) = \sqrt{\tau^2_t + \ell\_{st}\\x + q\_{st}\\x^2}.
+
+Before the boundaries are set, each dye’s trend with the events’ AF
+amount k, measured on the unstained events, is removed: u_t \leftarrow
+u_t - \beta_t\\(k - \tilde{k}).
+
+### Pair slopes
+
+For source s and target t, with P the source’s clearly positive,
+dominated events negative for t and c the robust centre of the
+source-negative bulk, the slope is the Huber M-estimate
+
+\hat{m}\_{st} = \arg\min_m \sum\_{i \in P}
+\rho\_{1.345}\\\left(\frac{(u\_{it} - c_t) - m\\(u\_{is} -
+c_s)}{\hat{\sigma}}\right),
+
+with P re-decided as the events within a band around the current line,
+up to 3 times. The binned check fits e_b = \tilde{q}\_{0.05}(u_t \mid
+\text{bin } b) + \Delta_b, the 5th percentile moved back by the bin’s
+spread, and a median line; their disagreement \delta =
+\|\hat{m}\_{\mathrm{env}} - \hat{m}\_{\mathrm{med}}\| /
+\max(\|\hat{m}\_{\mathrm{env}}\|, \|\hat{m}\_{\mathrm{med}}\|).
+
+### Trust and the step
+
+w\_{st} = \underbrace{\frac{\pi^2\_{st}}{\pi^2\_{st} +
+\mathrm{se}^2\_{st}}}\_{\text{precision}} \cdot \underbrace{r(n_s; 200,
+400)}\_{\text{evidence}} \cdot \min\\\left(1, \frac{0.5}{\delta}\right)
+\cdot \left(1 - \frac{\|\hat{m} -
+\hat{m}^{\mathrm{lasso}}\|}{\|\hat{m}\| +
+\|\hat{m}^{\mathrm{lasso}}\|}\right) \cdot r(p\_{st}; 0.2, 0.4) \cdot
+h\_{st},
+
+with \pi^2\_{st} the spillover the controls’ spectral variation could
+produce in the pair, r(\cdot; a, b) a smooth step from 0 at a to 1 at b,
+p\_{st} the share of the source’s cells within 2\sigma\_{st} of the line
+u_t = \hat{m}\\u_s, and h\_{st} the hypernegative weight: the increase,
+in binomial standard errors, of the share of the source’s cells with u_t
+/ \sigma\_{st}(u_s) \< -2 after the correction over before, mapped to 1
+below 2 and 0 above 5. The step is
+
+\mathbf{M} \leftarrow \mathbf{M} + (\mathbf{W} \circ
+\hat{\mathbf{E}})\\\mathbf{M},
+
+rows rescaled to a unit diagonal, and each implied spectrum change
+\Delta\mathbf{s}\_f held in the plausibility box \|\Delta s\_{fd}\| \le
+\max(s\_{fd}, 0.003).
+
+### Phase two
+
+For dye f, the events it dominates are binned by abundance, and the
+background-subtracted raw signal is regressed jointly on the abundances
+of the dyes present,
+
+\bar{\mathbf{y}}\_b = \beta_0 + \sum\_{g \in \mathcal{G}}
+\bar{x}\_{bg}\\\mathbf{s}\_g + \varepsilon_b,
+
+with \mathbf{s}\_f the re-measured spectrum, peak-normalised. The
+restricted residual gate compares, on held-out events of f (5 folds),
+the residual of the joint fit with the new and the current
+\mathbf{s}\_f, accepting when the decrease is at least 3 standard
+errors.
+
+### Rounds
+
+Round r draws a fresh half of the events, unmixes them with the current
+spectra and runs both phases. An accepted row moves
+
+\mathbf{s}\_f \leftarrow \mathbf{s}\_f + \frac{1}{n_f +
+1}\left(\mathbf{s}\_f^{(r)} - \mathbf{s}\_f\right),
+
+n_f the steps the row has already taken, so each row is the running mean
+of the rounds that accepted it. From round 6 phase two’s gates are
+lifted.
+
+### References
+
+- Konecny AJ, Mage PL, Tyznik AJ, Prlic M, Mair F (2024). OMIP-102:
+  50-color phenotyping of the human immune system with in-depth
+  assessment of T cells and dendritic cells. *Cytometry A*
+  105(6):430-436.
+  [doi:10.1002/cyto.a.24841](https://doi.org/10.1002/cyto.a.24841)
 - Mage PL, Konecny AJ, Mair F (2026). Measurement and prediction of
   unmixing-dependent spreading due to collinearity in spectral flow
   cytometry. *Cytometry A* 109(6):436-455.
   [doi:10.1002/cyto.a.70044](https://doi.org/10.1002/cyto.a.70044)
-- Nolan JP, Condello D, Duggan E, Naivar M, Novo D (2013). Visible and
-  near infrared fluorescence spectral flow cytometry. *Cytometry A*
-  83(3):253-264.
-  [doi:10.1002/cyto.a.22241](https://doi.org/10.1002/cyto.a.22241)
-- Novo D, Gregori G, Rajwa B (2013). Generalized unmixing model for
-  multispectral flow cytometry utilizing nonsquare compensation
-  matrices. *Cytometry A* 83(5):508-520.
-  [doi:10.1002/cyto.a.22272](https://doi.org/10.1002/cyto.a.22272)
 - Zambidis AE, Siddaramaiah LK, Gray M, Konecny AJ, Prlic M (2026).
   CaptureBody enables accurate unmixing for spectral flow cytometry.
   *Cell Rep Methods* 101571.
   [doi:10.1016/j.crmeth.2026.101571](https://doi.org/10.1016/j.crmeth.2026.101571)
-  [full
-  text](https://www.cell.com/cell-reports-methods/fulltext/S2667-2375%2826%2900272-9)

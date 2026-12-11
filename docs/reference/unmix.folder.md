@@ -4,14 +4,29 @@ This function unmixes all FCS files in a specified directory using the
 provided spectra and method, and saves the unmixed FCS files to an
 output directory of the user's choice.
 
+With `pipeline = "noise"` (see
+[`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md)),
+the folder's files are first entered in the model's sample table: files
+the table already lists keep their row, others get
+[`define.sample.table()`](https://drcytometer.github.io/AutoSpectral/reference/define.sample.table.md)'s
+defaults, and `af.assignment` sets AF profiles. If a cell file is still
+left with AF profile `"auto"` (several profiles in the model and none
+named), the call stops before any file is unmixed, naming the files: the
+profile is not chosen automatically. The AF priors of the cell files
+with AF are then fitted (or reused when current, see
+[`set.model.af.priors()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.af.priors.md)),
+and every file is unmixed with the model. The model, with its updated
+sample table and priors, is returned so it can be saved for the next
+run.
+
 ## Usage
 
 ``` r
 unmix.folder(
   fcs.dir,
-  spectra,
+  spectra = NULL,
   asp,
-  flow.control,
+  flow.control = NULL,
   method = c("AutoSpectral", "OLS", "WLS", "Poisson", "FastPoisson"),
   weighted = FALSE,
   weights = NULL,
@@ -30,8 +45,8 @@ unmix.folder(
   threads = NULL,
   verbose = TRUE,
   n.variants = NULL,
-  chunk.size = 2e+06,
-  pipeline = c("joint", "legacy"),
+  chunk.size = NULL,
+  pipeline = c("noise", "joint", "legacy"),
   n.passes = 1L,
   n.af.passes = 1L,
   cell.weight = if (asp$cytometer == "ID7000") TRUE else FALSE,
@@ -42,6 +57,13 @@ unmix.folder(
   refine.af.quantile = 0.5,
   estimate.time = FALSE,
   estimate.sample.events = 5000,
+  model = NULL,
+  af.assignment = NULL,
+  prior.lambda = 1,
+  af.shape.bend = TRUE,
+  use.variants = FALSE,
+  noise.weights = c("auto", "noise.model", "clamped"),
+  use.corrections = TRUE,
   ...
 )
 ```
@@ -55,7 +77,8 @@ unmix.folder(
 - spectra:
 
   A matrix containing the spectral data. Fluorophores in rows, detectors
-  in columns.
+  in columns. Optional with `pipeline = "noise"`, which takes the
+  model's spectra; when given, it must be the model's.
 
 - asp:
 
@@ -64,7 +87,9 @@ unmix.folder(
 
 - flow.control:
 
-  A list containing flow cytometry control parameters.
+  A list containing flow cytometry control parameters, used to check
+  voltages and to name the markers in the written files. Optional;
+  default `NULL` skips both.
 
 - method:
 
@@ -194,18 +219,17 @@ unmix.folder(
 
 - chunk.size:
 
-  Numeric, number of events to use per chunk of unmixing. Used to manage
-  memory when processing large FCS files. As a rough guide, you will
-  need approximately 10x the size of the raw FCS file on disk as
-  available memory. Default is set at `2e6` events, assuming ~20GB
-  memory available.
+  Numeric, number of events to use per chunk of unmixing, see
+  [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md).
+  Default `NULL`: 250,000 events for `pipeline = "noise"`, otherwise
+  `2e6`.
 
 - pipeline:
 
-  Character, one of `"legacy"` (default) or `"joint"`. Passed to
-  `unmix.autospectral.rcpp()`. `"joint"` uses the new
-  covariance-weighted joint per-cell pipeline; `"legacy"` reproduces the
-  behaviour of AutoSpectral prior to version 1.6.0.
+  Character, one of `"noise"` (default), `"joint"` or `"legacy"`; see
+  [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md).
+  `"noise"` needs `model`; without one, a call left on the default falls
+  back to `"joint"` with a warning.
 
 - n.passes:
 
@@ -269,6 +293,24 @@ unmix.folder(
   once against a representative file before starting the batch than to
   re-probe every file in it.
 
+- model:
+
+  An `autospectral.model`, required by `pipeline = "noise"`; see
+  [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md).
+
+- af.assignment:
+
+  Optional, `pipeline = "noise"` only: the AF profile of each file, as a
+  character vector named by file name (`NA` for no AF), or one unnamed
+  profile for every cell file. Overrides the model's sample table for
+  those files. Default `NULL`.
+
+- prior.lambda, af.shape.bend, use.variants, noise.weights,
+  use.corrections:
+
+  `pipeline = "noise"` only; see
+  [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md).
+
 - ...:
 
   Ignored. Previously used for deprecated arguments such as
@@ -276,4 +318,8 @@ unmix.folder(
 
 ## Value
 
-None. Saves the unmixed FCS files to the specified output directory.
+Invisibly: with `pipeline = "noise"`, the model with the folder's files
+in its sample table and their AF priors (save it with
+[`saveRDS()`](https://rdrr.io/r/base/readRDS.html) to reuse the priors);
+otherwise `TRUE`. Saves the unmixed FCS files to the specified output
+directory.

@@ -1,5 +1,9 @@
 # Unmix Autofluorescence by GLS with Per-Node Covariance
 
+Deprecated in AutoSpectral 2.0.0: use
+[`unmix.per.cell.af()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.per.cell.af.md)
+(the per-cell AF of the `"noise"` pipeline) instead.
+
 Selects an autofluorescence dictionary entry and abundance per cell by
 maximising a Gaussian log-likelihood in which the AF spectrum itself is
 uncertain: \$\$\Sigma_i = diag(read.var) + diag(\mu_i)/\kappa +

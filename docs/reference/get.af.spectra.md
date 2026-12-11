@@ -54,7 +54,8 @@ get.af.spectra(
   heatmap.color.palette = "viridis",
   spectral.trace.color.palette = NULL,
   af.fill.color = "red",
-  af.line.color = "black"
+  af.line.color = "black",
+  envelope = TRUE
 )
 ```
 
@@ -102,13 +103,16 @@ get.af.spectra(
 
 - plot.dir:
 
-  Directory (folder) where the plots will be saved. Default is `NULL`,
-  which inherits from `asp$figure.af.dir`.
+  Directory (folder) where the plots and the contamination QC report
+  will be saved. Default is `NULL`, which inherits from
+  `asp$figure.af.dir`, or `"figure_autofluorescence"` when that is
+  `NULL`.
 
 - table.dir:
 
   Directory (folder) where the spectra csv file will be saved. Default
-  is `NULL`, which inherits from `asp$table.af.dir`.
+  is `NULL`, which inherits from `asp$table.spectra.dir`, or
+  `"table_spectra"` when that is `NULL`.
 
 - title:
 
@@ -350,6 +354,19 @@ get.af.spectra(
   Color for the median autofluorescence line in the variant plot.
   Default is `"black"`.
 
+- envelope:
+
+  Logical, default `TRUE`. Whether to attach the negative envelope used
+  by the `"noise"` pipeline's per-cell AF choice
+  ([`unmix.per.cell.af()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.per.cell.af.md)).
+  In plain terms: how wide each fluorophore's negative is on these
+  unstained cells once the mean AF is taken out, as a function of how
+  much AF a cell has, so a channel that is only off zero because of AF
+  and noise is not taken for staining. It is measured on a seeded
+  5,000-event subsample of the unstained events (after the contaminant
+  filter), stored with it so it can be measured again under other
+  spectra. Ignored by the `joint` and `legacy` pipelines.
+
 ## Value
 
 A matrix of autofluorescence spectra (spectra in rows, detectors in
@@ -363,6 +380,12 @@ mean. This makes the AF index roughly continuous, so it can be used
 directly for plotting and summary statistics. The ranking is a
 one-dimensional projection: two spectra that are equally far from the
 mean, but in different directions, receive adjacent ranks.
+
+With `envelope = TRUE` the matrix carries an `"af.envelope"` attribute
+(the variance coefficients `null.var`, the spectra they were measured
+with, the unstained subsample and the file name) and a `"built.from"`
+record. With `save = TRUE` an `.rds` file beside the CSV keeps both; the
+CSV holds the spectra only.
 
 ## References
 

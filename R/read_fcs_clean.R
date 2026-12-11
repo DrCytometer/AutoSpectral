@@ -44,11 +44,6 @@ read.fcs.clean <- function(
     asp,
     verbose = TRUE
 ) {
-  fsc.a <- asp$default.scatter.parameter[ 1L ]
-  ssc.a <- asp$default.scatter.parameter[ 2L ]
-  fsc.h <- sub( "-A$", "-H", fsc.a )
-  ssc.h <- sub( "-A$", "-H", ssc.a )
-
   height.channels <- sub( "-A$", "-H", scatter.channels )
   cols.keep       <- c( scatter.channels, height.channels, spectral.channels )
 
@@ -56,6 +51,28 @@ read.fcs.clean <- function(
   present    <- intersect( cols.keep, probe.cols )
   mat        <- readFCS( path, columns = present )
 
+  mat <- .clean.events( mat, spectral.channels, sat.value, singlet.quantiles, remove.doublets, asp )
+
+  # drop height channels -- not needed downstream
+  mat <- mat[ , intersect( c( scatter.channels, spectral.channels ), colnames( mat ) ),
+              drop = FALSE ]
+
+  if ( verbose )
+    message( sprintf( "\033[32m  %-40s  %d events\033[0m", label, nrow( mat ) ) )
+  mat
+}
+
+
+# The cleaning of read.fcs.clean() on events already read: events saturating
+# any spectral channel (at or above `sat.value`) removed, then events at the
+# scatter maxima, then, with `remove.doublets` and the Height channels
+# present, the two-pass Area/Height singlet gate at `singlet.quantiles`.
+# Columns are kept as given.
+.clean.events <- function( mat, spectral.channels, sat.value, singlet.quantiles, remove.doublets, asp ) {
+  fsc.a <- asp$default.scatter.parameter[ 1L ]
+  ssc.a <- asp$default.scatter.parameter[ 2L ]
+  fsc.h <- sub( "-A$", "-H", fsc.a )
+  ssc.h <- sub( "-A$", "-H", ssc.a )
   # -- remove spectral-saturating events
   spec.present <- intersect( spectral.channels, colnames( mat ) )
   if ( length( spec.present ) > 0 ) {
@@ -81,12 +98,5 @@ read.fcs.clean <- function(
                         drop = FALSE ]
     }
   }
-
-  # drop height channels -- not needed downstream
-  mat <- mat[ , intersect( c( scatter.channels, spectral.channels ), colnames( mat ) ),
-              drop = FALSE ]
-
-  if ( verbose )
-    message( sprintf( "\033[32m  %-40s  %d events\033[0m", label, nrow( mat ) ) )
   mat
 }

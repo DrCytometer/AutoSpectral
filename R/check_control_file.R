@@ -28,8 +28,10 @@
 #' @param verbose Logical. Whether to print progress messages. Default
 #'   \code{TRUE}.
 #'
-#' @return A dataframe of errors and warnings intended to help the user fix
-#' problems with the `control.def.file`.
+#' @return A data frame of errors and warnings intended to help the user fix
+#' problems with the `control.def.file` (columns `severity`, `rule`,
+#' `filename`, `column`, `message`); with no rows when there are none. With
+#' `strict = TRUE`, errors stop instead.
 #'
 #' @export
 
@@ -62,11 +64,9 @@ check.control.file <- function(
     issues$severity[ issues$rule == "missing_channel" ] <- "error"
   }
 
-  if ( nrow( issues ) == 0 & strict ) {
-    return( invisible( TRUE ) )
-  } else if ( nrow( issues ) == 0 & ! strict ) {
-    message( "\033[32m  No critical errors found in control file.\033[0m" )
-    return( invisible( TRUE ) )
+  if ( nrow( issues ) == 0 ) {
+    if ( !strict ) message( "\033[32m  No critical errors found in control file.\033[0m" )
+    return( invisible( .new_issue( "error", "none", message = "" )[ 0, ] ) )
   }
 
   ## ---- group and summarize ----

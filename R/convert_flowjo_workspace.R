@@ -113,8 +113,8 @@ convert.flowjo.workspace <- function( workspace.file, fcs.file,
       doc, "//*[local-name()='Matrices']/*[@matrixType='acquisitionDefined']"
     ) )
     if ( verbose )
-      message( sprintf( "Removed %d sample(s) referring to the original FCS files.",
-                        length( sample.nodes ) ) )
+      message( "\033[32m", sprintf( "Removed %d sample(s) referring to the original FCS files.",
+                        length( sample.nodes ) ), "\033[0m" )
   }
 
   # attributes holding parameter references
@@ -238,9 +238,9 @@ convert.flowjo.workspace <- function( workspace.file, fcs.file,
   xml2::write_xml( doc, output.file )
 
   if ( verbose ) {
-    message( sprintf( "Matched %d of %d workspace parameters; updated %d references.",
-                      sum( !is.na( mapping$fcs.name ) ), nrow( mapping ), n.changed ) )
-    message( "Writing: ", output.file )
+    message( "\033[32m", sprintf( "Matched %d of %d workspace parameters; updated %d references.",
+                      sum( !is.na( mapping$fcs.name ) ), nrow( mapping ), n.changed ), "\033[0m" )
+    message( "\033[32m", "Writing: ", output.file, "\033[0m" )
   }
 
   invisible( mapping )
