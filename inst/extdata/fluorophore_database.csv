@@ -421,6 +421,7 @@ V450,,,,,,,,,V3-A,V3-A,405CH2-A,V2 (440)-A,V455-A,V2-A,FL15-A,V450-A,V2,FL31-A,V
 V500,,,,,,,,,V7-A,V7-A,405CH4-A,V5 (500)-A,V508-A,V5-A,FL13-A,V510-A,V5,FL30-A,Violet,500,NA,Small molecule,
 V547,cFluor V547,cFluorV547,cfluor V 547,,,,,,V8-A,V8-A,405CH8-A,V8 (545)-A,V543-A,V7-A,FL14-A,V540-A,V8,FL20-A,Violet,547,NA,Small molecule,
 Venus,,,,,,,,,B3-A,B3-A,488CH8-A,B4 (545)-A,B543-A,B3-A,FL36-A,B537-A,B4,FL51-A,Blue,528,NA,Fluorescent Protein,
+ViaDye Red,ViaDye Red Fixable Viability Dye,ViaDyeRed,Live-or-Dye 615/740,LiveOrDye 615/740,,,,,R7-A,R7-A,637CH26-A,R5 (750)-A,R784-A,R5-A,FL45-A,R780-A,R5,FL46-A,Red,744,TRUE,Small molecule,
 ViaKrome 808,ViaKrome808,viakrome 808,,,,,,,R6-A,R6-A,637CH25-A,R5 (750)-A,R757-A,R5-A,FL45-A,R730-A,R5,FL46-A,Red,740,TRUE,Small molecule,
 Vio 667,Vio667,,,,,,,,R1-A,R1-A,637CH18-A,R1 (655)-A,R661-A,R1-A,FL46-A,R660-A,R1,FL49-A,Red,667,NA,Small molecule,
 Vio515,,,,,,,,,B1-A,B1-A,488CH5-A,B2 (515)-A,B508-A,B1-A,FL37-A,B510-A,B2,FL55-A,Blue,514,NA,Small molecule,
