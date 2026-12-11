@@ -34,10 +34,10 @@ test_that( "the app's files are installed and its modules load", {
     expect_true( is.function( env[[ paste0( page, ".server" ) ]] ), info = page )
 } )
 
-test_that( "the variant terms are used by default", {
-  expect_true( eval( formals( unmix.fcs )$use.variants ) )
-  expect_true( eval( formals( unmix.folder )$use.variants ) )
-  expect_true( eval( formals( run.autospectral )$use.variants ) )
+test_that( "the variant terms are not used by default", {
+  expect_false( eval( formals( unmix.fcs )$use.variants ) )
+  expect_false( eval( formals( unmix.folder )$use.variants ) )
+  expect_false( eval( formals( run.autospectral )$use.variants ) )
 } )
 
 test_that( "the Bigfoot has a parameter set, detectors and peak channels", {
