@@ -3,6 +3,8 @@
 #' @title Unmix Autofluorescence by GLS with Per-Node Covariance
 #'
 #' @description
+#' Deprecated in AutoSpectral 2.0.0: use `unmix.per.cell.af()` (the per-cell AF of the `"noise"` pipeline) instead.
+#'
 #' Selects an autofluorescence dictionary entry and abundance per cell by
 #' maximising a Gaussian log-likelihood in which the AF spectrum itself is
 #' uncertain:
@@ -129,6 +131,8 @@ unmix.af.gls <- function(
     bend.max.p          = 1e-6,
     verbose             = TRUE
 ) {
+
+  lifecycle::deprecate_warn( "2.0.0", "unmix.af.gls()", "unmix.per.cell.af()" )
 
   if ( is.null( af.model ) &&
        ( use.af.covariance || use.node.prior || use.abundance.prior ) )

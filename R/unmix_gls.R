@@ -3,6 +3,8 @@
 #' @title Build Variant Covariance Basis
 #'
 #' @description
+#' Deprecated in AutoSpectral 2.0.0: use the noise-aware per-cell AF and M2pg unmixing of `unmix.fcs( pipeline = "noise" )` instead.
+#'
 #' Converts the per-fluorophore variant deltas from `get.spectral.variants()`
 #' into a low-rank covariance basis for `unmix.gls()`. Each fluorophore's
 #' contribution to the detector-space covariance is
@@ -376,6 +378,9 @@ unmix.gls <- function(
     return.fit.stats  = FALSE,
     verbose           = TRUE
 ) {
+
+  lifecycle::deprecate_warn( "2.0.0", "unmix.gls()", "unmix.fcs()",
+                             details = "Use pipeline = \"noise\" (the default) with a model from prepare.unmixing()." )
 
   method    <- match.arg( method )
   raw.data  <- as.matrix( raw.data )

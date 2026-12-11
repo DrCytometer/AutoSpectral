@@ -3,6 +3,8 @@
 #' @title Correct Spectra by Graphical Lasso
 #'
 #' @description
+#' Deprecated in AutoSpectral 2.0.0: use `fix.my.unmix()` (Spectral Correction) instead.
+#'
 #' Estimates the residual spillover matrix and re-measures fluorophore
 #' signatures from a fully stained sample, the same task `fix.my.unmix()`
 #' performs, but replaces its pair-at-a-time negative-envelope estimator with
@@ -399,6 +401,8 @@ correct.spectra.glasso <- function(
     min.deg.start                   = 0.1,
     verbose                        = TRUE
 ) {
+
+  lifecycle::deprecate_warn( "2.0.0", "correct.spectra.glasso()", "fix.my.unmix()" )
 
   bg.mode      <- match.arg( bg.mode )
   nuisance.set <- match.arg( nuisance.set )
