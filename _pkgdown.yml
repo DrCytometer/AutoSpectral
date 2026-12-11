@@ -13,6 +13,7 @@ articles:
 - title: Getting started
   navbar: Getting started
   contents:
+  - articles/Whats_New_2_0
   - articles/AutoSpectral_App
   - articles/01_Automated_Spectral_Workflow
   - articles/02_Control_File_example
@@ -43,6 +44,7 @@ articles:
 - title: Legacy
   navbar: Legacy
   contents:
+  - articles/Legacy_Pipelines
   - articles/01_Full_AutoSpectral_Workflow
 - title: About
   navbar: About

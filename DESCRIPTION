@@ -47,6 +47,7 @@ Imports:
     isoband
 Suggests: 
     AutoSpectralRcpp (>= 2.0.0),
+    testthat (>= 3.0.0),
     callr,
     DT,
     magick,
@@ -60,4 +61,5 @@ URL: https://github.com/DrCytometer/AutoSpectral,
      https://drcytometer.github.io/AutoSpectral/
 BugReports: https://github.com/DrCytometer/AutoSpectral/issues
 Config/Needs/website: rmarkdown
+Config/testthat/edition: 3
 Config/roxygen2/version: 8.1.1
