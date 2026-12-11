@@ -174,7 +174,7 @@ Run the same call again and every stage is `reused`: the second call on the demo
 |---|---|---|
 | `spectra` | `NULL` | Spectra to use (a matrix or a spectra CSV) instead of extracting them from the controls. |
 | `variants` | `TRUE` | Learn the spectral variant terms (see [Spectral Variation](11_Per_Cell_Optimization.html)). |
-| `use.variants` | `TRUE` | Use the variant terms when unmixing (where the model has them). |
+| `use.variants` | `FALSE` | Use the variant terms when unmixing (where the model has them). |
 | `af.shape.bend` | `TRUE` | Learn and use the AF shape bend (see [Per-Cell Autofluorescence](10_Single_Cell_AutoFluorescence.html)). |
 | `prior.lambda` | `1` | Strength of the positivity prior (see [Noise Modelling](18_Weighted_Least_Squares.html)). |
 | `samples` | `NULL` | A per-sample table (CSV or data frame: `file`, `particle`, `af.profile`), such as the app's `samples.csv`, instead of `af.assignment`. |
@@ -478,7 +478,7 @@ saveRDS( model, "AutoSpectral_model/autospectral_model.rds" )
 
 `unmix.folder()` returns the model with the folder's files entered in its per-sample table (`samples  3 files`) and each file's AF prior fitted (`af.priors  ok (3 files)`) (see [Per-Cell Autofluorescence](10_Single_Cell_AutoFluorescence.html)). Saving it means the next call on the same files reuses the priors.
 
-`pipeline = "noise"` is the default, so it need not be given. With the model, `spectra` and `flow.control` are not needed either: the model carries the spectra and the fluorophore and marker names. The variant terms are used when the model holds them; pass `use.variants = FALSE` to leave them out.
+`pipeline = "noise"` is the default, so it need not be given. With the model, `spectra` and `flow.control` are not needed either: the model carries the spectra and the fluorophore and marker names. The variant terms are not used unless you pass `use.variants = TRUE` (see [Spectral Variation](11_Per_Cell_Optimization.html)).
 
 A single file:
 

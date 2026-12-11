@@ -57,13 +57,13 @@ For every dye, whether or not it keeps a term, `var.angle` reports the size of i
 
 # Using the terms
 
-The terms are learnt and used by default: `variants = TRUE` in `prepare.unmixing()` and `run.autospectral()` learns them, and `use.variants = TRUE` in `unmix.fcs()`, `unmix.folder()` and `run.autospectral()` uses them. In the app, "Learn spectral variant terms" and "Use the variant terms when unmixing" are both ticked on the Run page. A file is unmixed with the terms when the model holds current terms and the file's AF is fixed before the fluorophores are fitted; otherwise (no terms learnt, or data clamped at zero, as on the Attune Xenith and Bigfoot) it is unmixed without them, without a warning. Pass `use.variants = FALSE` to leave them out.
+The terms are learnt by default but not used: `variants = TRUE` in `prepare.unmixing()` and `run.autospectral()` learns them, and `use.variants = TRUE` in `unmix.fcs()`, `unmix.folder()` and `run.autospectral()` uses them. In the app, "Learn spectral variant terms" is ticked on the Run page and "Use the variant terms when unmixing" is not. With `use.variants = TRUE`, a file is unmixed with the terms when the model holds current terms and the file's AF is fixed before the fluorophores are fitted; otherwise (no terms learnt, or data clamped at zero, as on the Attune Xenith and Bigfoot) it is unmixed without them, without a warning.
 
 When used, M2pg runs a second pass. Each event that is bright for a dye with a term (above the dye's positivity threshold) gets that term's allowance, scaled by the event's first-pass abundance of the dye. The allowance is brought in gradually: from nothing where the term would add a tenth of the negatives' variance, to its full size where it would add as much as the negatives' variance. Dim events are unmixed as without terms.
 
 The terms act only where each event's AF is fixed before the fluorophores are fitted, which is the case with the noise-aware AF amount (the default) and for samples without AF (beads).
 
-Using the terms narrows the negatives beside dyes with strong variation. Because the fit gives less weight to the directions a term describes, fluorophores whose spectra lie along those directions can lose a little precision in cells bright for the dye. Compare a run with `use.variants = FALSE` on your own panel if a pair of very similar dyes matters to you.
+Using the terms narrows the negatives beside some dyes with strong variation, but because the fit gives less weight to the directions a term describes, fluorophores whose spectra lie along those directions lose precision in cells bright for the dye, and their negatives widen. On a 40-colour ID7000 panel (a stained buffy coat), of the 260 dye pairs where one dye at least doubles the spread of another's negatives, the terms widened that spread in 206, by a median of 4%, and by more than 10% in 89; they narrowed it by more than 10% in 8. This is why they are off by default. Compare a run with `use.variants = TRUE` on your own panel before using them.
 
 <!-- FIGURE: a dye pair with terms off and on, once the trade-off wording is settled. -->
 

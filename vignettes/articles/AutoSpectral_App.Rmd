@@ -9,7 +9,7 @@ knitr::opts_chunk$set(
 )
 ```
 
-The AutoSpectral app is the easiest way to run AutoSpectral. It walks you through the three things you need to set up (the control file, the samples and the run), starts the run in the background, and lets you look at the results when it is done. Everything the app does is a call to the package's own functions, and every run writes the R script it ran, so you can move to scripts whenever you want (see the [Scripted Workflow](01_Automated_Spectral_Workflow.html)).
+The AutoSpectral app is the easiest way to run AutoSpectral. It walks you through the three things you need to set up (the control file, the samples and the run), starts the run in the background, can correct the spectra on the stained samples if they need it, and lets you look at the results when it is done. Everything the app does is a call to the package's own functions, and every run writes the R script it ran, so you can move to scripts whenever you want (see the [Scripted Workflow](01_Automated_Spectral_Workflow.html)).
 
 In this tutorial we unmix the AutoSpectral demo experiment: a 7-colour panel on a 5-laser Cytek Aurora, with stained and unstained samples from mouse spleen, lung and liver. Three tissues with very different autofluorescence (AF) make it a good first example, and it runs in a couple of minutes.
 
@@ -58,7 +58,7 @@ The app stops a few seconds after you close its last browser tab. Reloading the 
 
 **Choose the cytometer first**, at the top of the page. For the demo, that is the Aurora. Everything else depends on it: the detector names, the fluorophore and marker matching, the scatter channels.
 
-<!-- SCREENSHOT: figures/App/app_top.png, the header with the cytometer menu and the four tabs. -->
+![The app's header: the cytometer menu and the five tabs](figures/App/app_top.png)
 
 # 1. Control file
 
@@ -76,7 +76,13 @@ The control file tells AutoSpectral what each single-stained control is: which f
 
 For the demo, the app gets most of the table right on its own: the unstained cells (A1) become the `AF` row, every cell control gets A1 as its universal negative, and both bead files are recognised as beads. Two things are left for you. The BioLegend positive beads (A2) are the unstained beads for the APC bead control, but their name does not say so, so they come up as "No match": double-click the row's `fluorophore` cell, type `Negative`, and tick the row as unstained in the editor. Then give the APC bead control (B7) A2 as its universal negative, which **Fill universal.neg.** can do for you.
 
-<!-- SCREENSHOT: figures/App/control_file_loaded.png, the table as first loaded. figures/App/control_file_final.png, the table after editing, with the row editor visible. -->
+![The control table as first loaded](figures/App/control_file_loaded.png)
+
+![A2, the BioLegend beads, selected: "No match", with the row editor below the table](figures/App/control_file_edit_row.png)
+
+![A2 after editing: fluorophore `Negative`, ticked as unstained](figures/App/control_file_fix_negative_beads.png)
+
+![B7, the APC bead control, given A2 as its universal negative](figures/App/control_file_fix_apc.png)
 
 If you already have a control file, **Open a saved control file** instead: the app finds the folder holding its controls.
 
@@ -98,18 +104,54 @@ An **AF profile** is the library of AF spectra extracted from one unstained samp
 
 Bead samples need no profile; they are unmixed without AF. A cell file left without a profile stops the run at the start, before any heavy work, naming the file.
 
-<!-- SCREENSHOT: figures/App/samples.png, the sample table with the three profiles assigned and the row editor. -->
+![The Samples page with the control file chosen and no sample folders yet](figures/App/samples_pre_load.png)
 
-# 3. Run
+![The additional unstained samples D1 to D3, each giving an AF profile (the panel is on the Control file and Samples pages)](figures/App/load_unstained.png)
+
+![The six samples before their AF profiles are assigned](figures/App/samples_pre_af_assignment.png)
+
+![The profiles assigned (here suggested from scatter), and the check passed](figures/App/samples_setup.png)
+
+# 3. Spectral correction
+
+This page is optional, and most panels with good cell controls do not need it. A single-stained control does not always match the dye as it is in the stained samples: a tandem that has degraded differently, a control stained on beads, another lot. Cells positive for that dye then lean into another dye's channel, a skew that no amount of unmixing with the control's spectrum removes. The Spectral correction page measures the spectra again on the fully stained samples themselves, with Fix My Unmix (`fix.my.unmix()`); [Spectral Correction](19_Correcting_Unmixing_Errors.html) explains how. Nothing is corrected unless you tick **Correct the spectra in this run**.
+
+The correction is a stage of the run (`correction`, after the run's model is prepared and before unmixing), so this page sets it up and shows its results; Start on the Run page runs it. Set it up before you start the run:
+
+1. **Correct the spectra in this run.** Off by default. The box under it shows how the run's correction stage stands.
+2. **Fully stained samples.** The table lists the run's samples. Every cell sample that is not an unstained sample is ticked; **Include unstained samples** and **Include bead samples** add those, and **Default samples** goes back to the default. All the ticked samples are corrected together, as one group. Tick **Correct each sample folder on its own** when the folders hold different experiments: each folder is then its own group, and its samples are unmixed with its own corrected spectra.
+3. **Unstained sample of each group.** It sets the positivity thresholds the correction uses. Leave it on Auto to have it matched by scatter when you press Start on the Run page (or **Match Unstained** to see the match first), or choose one.
+4. **Settings.** The events used per group (400,000), the seed, and any fluorophores to keep fixed (never corrected), chosen from the control file's fluorophores. The advanced settings are those of Honeychrome's Spectral Correction page; **Restore Defaults** puts them back.
+5. **Unmixing.** "Use spectral corrections for the run's unmixing" (ticked) and the sample folders whose samples get the corrected spectra.
+
+![The Spectral correction page set up before the run: correction on, the three stained samples in one group, Auto unstained sample](figures/App/correction_setup.png)
+
+Then press **Start or resume the run** on the Run page. With the correction on, the run stops after its `correction` stage (untick "Stop after spectral correction to check it" there to go straight on), and this page shows:
+
+1. **Results.** For each group, the table of fluorophores whose spectra changed, the spectral change heatmap, and each fluorophore's base spectrum against its corrected one. Untick a fluorophore under **Active** to unmix the group's samples with its base spectrum.
+2. **Comparison.** One sample unmixed with the base spectra and with the corrected ones, side by side, on any two channels (**Update Plots**). The plots work as the Review page's biaxial plot (below): marker labels, click a label to switch its channel, drag an axis to rescale both plots; the **Gate** applies when you press Update Plots. This is the check that matters: the skew should be gone and nothing else should have moved.
+
+Press Start again to go on: the samples are unmixed with the corrected spectra. Unticking Active rows later does not stop the run again; Start unmixes the files whose corrections changed and keeps the others.
+
+The groups, unstained samples and settings go into the run's arguments, so the run's `run_autospectral.R` repeats the correction. The Active ticks are saved in the run folder as `corrections_active.csv`.
+
+![After the correction stage: the setup, the samples and their group](figures/App/correction_review.png)
+
+![Results: the corrected fluorophores, their Active ticks, and PE-Cy7's base and corrected spectra](figures/App/correction_spectral_profiles.png)
+
+![Comparison: the lung sample D5 unmixed with the base and with the corrected spectra](figures/App/correction_biaxial.png)
+
+# 4. Run
 
 The Run page starts the whole pipeline, `run.autospectral()`, from the control file and the sample list as they stand when you press Start.
 
 * **Run folder.** Each new run gets its own folder, `AutoSpectral_run_<date>_<time>`, made when you press Start. You can rename it and choose where new runs go. A folder that already holds something is not reused for a new run.
 * **Spectra.** Extract them from the controls (the default), or use a spectra CSV saved by AutoSpectral.
 * **Preparation.**
-  * *Learn spectral variant terms* and *Use the variant terms when unmixing*: how each dye's spectrum varies from cell to cell (see [Spectral Variation](11_Per_Cell_Optimization.html)). Both ticked by default; unticking Learn unticks and disables Use.
+  * *Learn spectral variant terms* and *Use the variant terms when unmixing*: how each dye's spectrum varies from cell to cell (see [Spectral Variation](11_Per_Cell_Optimization.html)). Learn is ticked by default and Use is not; unticking Learn unticks and disables Use.
   * *Learn AF shape bends*: lets the AF of high-AF cells change shape slightly (see [Per-Cell Autofluorescence](10_Single_Cell_AutoFluorescence.html)). Ticked by default.
 * **Advanced.** The strength of the positivity prior (1; see [Noise Modelling](18_Weighted_Least_Squares.html)), whether to draw the figures, the number of threads (empty: all but one core), and "Stop after", which ends the run after a chosen stage, for example to prepare the model without unmixing.
+* **Stop after spectral correction to check it.** When the correction is on (previous section), Start stops the run after its `correction` stage so you can check the results on the Spectral correction page; Start again goes on to unmix. Ticked by default. The run stops there again only when the correction's setup has changed since.
 
 "What Start will use" lists the control file, the samples and the settings, so check it before you press **Start or resume the run**.
 
@@ -130,11 +172,18 @@ The demo takes about a minute (59 seconds on a MacBook Air with AutoSpectralRcpp
 | `variant.terms` | Learns the spectral variant terms. |
 | `settled.spread` | Measures the spread again as the noise-model unmixing unmixes the controls. |
 | `af.bend` | Learns the AF shape bend of each profile. |
+| `correction` | Corrects the spectra on the fully stained samples, when the Spectral correction page has it on (above); otherwise skipped. |
 | `unmix` | Unmixes every sample file. |
 
-<!-- SCREENSHOT: figures/App/run_during.png, the Run page during a run (stages, files, log). figures/App/run_done.png, after it finishes. -->
+![The Run page before Start: what Start will use](figures/App/run_to_start.png)
 
-# 4. Review
+![The run just started](figures/App/run_started.png)
+
+![The run during the preparation](figures/App/run_during.png)
+
+![The run finished](figures/App/run_complete.png)
+
+# 5. Review
 
 The Review page shows any run folder: choose one, or pick it from "Recent runs".
 
@@ -143,13 +192,19 @@ The Review page shows any run folder: choose one, or pick it from "Recent runs".
 * **Spectral QC**: each fluorophore's spectrum against the cytometer's library spectrum for that dye, with its cosine similarity and a PASS, WARNING or FAIL as in `spectral.reference.plot()`, and its peak detector against the control file's channel. A FAIL usually means the wrong control file row, a contaminated control or a dye that differs from the library's version.
 * **Spillover spread**: the spread heatmap from the run's `spillover_spread.rds`.
 * **Variant terms**: a table per dye and, for each fluorophore, its spectrum with the detector noise and the learnt term's spread at the dye's brightness.
-* **Biaxial plot**: any unmixed file and any two channels. Each axis has its own logicle scale; drag an axis to change it (near zero, the width of the linear region; further out, the top of the scale).
+* **Biaxial plot**: any unmixed file and any two channels, labelled with their markers from the control file (`CD4 BV421-A`). Click an axis label to switch its channel. Each axis has its own logicle scale; drag an axis to change it (near zero, the width of the linear region; further out, the top of the scale), and double-click it to reset. **Gate** shows every event (Ungated, the default), the events off the scatter maxima (Scatter), or those also inside the Area/Height singlet gate (Singlets): the cleaning the controls get, with the singlet quantiles the run's spread was measured with.
 * **Figures**: every figure the run saved, by the step that saved it. PDFs open in a new tab.
 * **Model**: a summary of the run's model.
 
 For the demo, look at the lung sample, D5, in BUV395 (CD45) against BV421 (CD4): the lung AF that sits in both channels without per-cell AF is gone, and the CD4 T cells stand clear of the negatives.
 
-<!-- SCREENSHOT: figures/App/review_qc.png (Spectral QC), figures/App/review_terms.png (Variant terms), figures/App/review_biaxial.png (D5 Lung, BUV395 vs BV421). -->
+![Review: the stages and samples of a run](figures/App/review_tab.png)
+
+![Review: Spectral QC](figures/App/review_cosine_qc.png)
+
+![Review: Variant terms](figures/App/review_variant_terms.png)
+
+![Review: the biaxial plot, the spleen sample D4, BV421 against APC](figures/App/review_biaxials.png)
 
 # What a run leaves behind
 
@@ -184,7 +239,7 @@ run.autospectral(
   output.dir = "~/Documents/AutoSpectral demo/AutoSpectral_run_20261209_120847",
   variants = TRUE,
   af.shape.bend = TRUE,
-  use.variants = TRUE,
+  use.variants = FALSE,
   prior.lambda = 1,
   figures = TRUE,
   samples = "~/Documents/AutoSpectral demo/AutoSpectral_run_20261209_120847/run_inputs/samples.csv",
