@@ -229,18 +229,18 @@ estimate.unmix.time <- function(
   )
 
   if ( verbose ) {
-    message( sprintf(
+    message( "\033[32m", sprintf(
       "Probe: %d events in %.2fs unmix (%.0f events/sec), %.2fs read.",
       sample.n, probe$elapsed.seconds, events.per.second, read.elapsed
-    ) )
-    message( sprintf(
+    ), "\033[0m" )
+    message( "\033[32m", sprintf(
       "Estimated total: %s for %d events across %d chunk(s) (unmix ~%s, read ~%s). Treat as accurate to within roughly 2x.",
       .format.duration( estimated.total.seconds ),
       total.events,
       chunk.n,
       .format.duration( estimated.unmix.seconds ),
       .format.duration( estimated.read.seconds )
-    ) )
+    ), "\033[0m" )
   }
 
   invisible( result )

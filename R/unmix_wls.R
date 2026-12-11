@@ -37,7 +37,7 @@ unmix.wls <- function( raw.data, spectra, weights = NULL, noise.floor = 125 ) {
          length( spectra.cols ) == length( raw.data.cols ) ) {
       # reorder raw.data to match the order of spectra
       raw.data <- raw.data[, spectra.cols]
-      message( "Columns reordered to match spectra." )
+      message( "\033[32m", "Columns reordered to match spectra.", "\033[0m" )
     } else {
       stop( "Column names in spectra and raw.data do not match perfectly;
            cannot reorder by name alone." )

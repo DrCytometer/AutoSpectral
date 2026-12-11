@@ -104,7 +104,7 @@ spectral.variant.plot.dens <- function(
                      c( as.matrix( spectra.variants ), median.spectrum ) <= y.upper,
                    na.rm = TRUE )
   if ( isTRUE( color.by.laser ) && !in.range )
-    message( "Detector labels will be black: data extend beyond the y-axis limits." )
+    message( "\033[32m", "Detector labels will be black: data extend beyond the y-axis limits.", "\033[0m" )
   laser.labels <- .laser.axis.labels(
     x = detector.n, labels = detector.names, asp = asp,
     color.by.laser = color.by.laser && in.range, angle = 45, hjust = 1, vjust = 1

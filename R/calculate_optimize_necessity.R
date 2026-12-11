@@ -233,18 +233,18 @@ calculate.optimize.necessity <- function(
     score.df <- score.df[ order( score.df$Score, decreasing = TRUE ), ]
 
     message( paste0( "\033[34m", "Variant optimization necessity scores:", "\033[0m" ) )
-    message( paste0(
+    message( "\033[32m", paste0(
       sprintf( "  %-20s  %6s  %s", "Fluorophore", "Score", "Optimize" ),
       collapse = ""
-    ) )
+    ), "\033[0m" )
     for ( k in seq_len( nrow( score.df ) ) ) {
       flag <- if ( score.df$Optimize[ k ] ) "\033[32mYES\033[0m" else "\033[31mNO\033[0m"
-      message( sprintf(
+      message( "\033[32m", sprintf(
         "  %-20s  %6.4f  %s",
         score.df$Fluorophore[ k ],
         score.df$Score[ k ],
         flag
-      ) )
+      ), "\033[0m" )
     }
   }
 

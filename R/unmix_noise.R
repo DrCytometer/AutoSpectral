@@ -130,7 +130,7 @@
   if ( use.af ) {
     prior <- .model.af.prior( model, fcs.file, af.profile, asp, verbose = verbose )
     if ( is.null( prior ) && verbose )
-      message( basename( fcs.file ), ": no AF prior, so each event's AF is chosen and solved by M2pg." )
+      message( "\033[32m", basename( fcs.file ), ": no AF prior, so each event's AF is chosen and solved by M2pg.", "\033[0m" )
   }
 
   fixed.af <- use.af && !is.null( prior )

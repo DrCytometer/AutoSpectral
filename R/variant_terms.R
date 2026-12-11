@@ -219,7 +219,7 @@ learn.variant.terms <- function(
   for ( i in seq_len( nrow( controls ) ) ) {
     rec <- controls[ i, ]
     f <- rec$fluor.idx
-    if ( verbose ) message( "Variant terms: ", rec$fluorophore, " (", i, "/", nrow( controls ), ")" )
+    if ( verbose ) message( "\033[32m", "Variant terms: ", rec$fluorophore, " (", i, "/", nrow( controls ), ")", "\033[0m" )
     y <- .terms.read.file( file.path( control.dir, rec$file ), model, ceiling, max.events,
                            gating = gating, asp = asp )
     y0 <- negative( rec$negative )
@@ -293,7 +293,7 @@ learn.variant.terms <- function(
                                             settings = list( max.events = max.events, seed = seed,
                                                              gating = gating.desc,
                                                              af.removed = out$af.removed ) )
-  if ( verbose ) message( length( terms ), " of ", nrow( dyes ), " fluorophore(s) have a variant term." )
+  if ( verbose ) message( "\033[32m", length( terms ), " of ", nrow( dyes ), " fluorophore(s) have a variant term.", "\033[0m" )
   out
 }
 
@@ -341,7 +341,7 @@ set.model.variant.terms <- function( model, control.dir, control.def.file, asp, 
        identical( stored$controls.fingerprint, .file.fingerprint( control.def.file ) ) &&
        identical( stored$gating, wanted ) &&
        identical( stored$af.removed, .terms.af.projector( list( ... )$af.basis, model$detectors )$fingerprint ) ) {
-    if ( verbose ) message( "The stored variant terms are current." )
+    if ( verbose ) message( "\033[32m", "The stored variant terms are current.", "\033[0m" )
     return( model )
   }
   res <- learn.variant.terms( model, control.dir, control.def.file, asp, gating = gating,
@@ -460,8 +460,8 @@ set.model.variant.terms <- function( model, control.dir, control.def.file, asp, 
              "profile cannot be extracted for the variant terms.", call. = FALSE )
     return( none )
   }
-  if ( verbose ) message( "Extracting AF profiles from ", basename( unstained ),
-                          ", the noise model's unstained sample, for the AF row of the variant terms." )
+  if ( verbose ) message( "\033[32m", "Extracting AF profiles from ", basename( unstained ),
+                          ", the noise model's unstained sample, for the AF row of the variant terms.", "\033[0m" )
   af <- tryCatch( get.af.spectra( path, asp, model$spectra, verbose = verbose ),
                   error = function( e ) {
                     warning( "AF extraction from ", basename( unstained ), " failed: ", conditionMessage( e ),

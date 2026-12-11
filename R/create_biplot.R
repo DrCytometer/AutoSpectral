@@ -65,6 +65,10 @@
 #' the current working directory will be used.
 #' @param width Numeric, width of the saved plot. Default is `5`.
 #' @param height Numeric, height of the saved plot. Default is `5`.
+#' @param markers Optional named character vector, the marker of each
+#' fluorophore (names), such as a model's `markers`. When given, an axis
+#' without its own label is labelled with its marker and channel, as
+#' "CD4 BV421-A". Default `NULL`.
 #'
 #' @return Creates a biplot in the Viewer and optionally saves it as a JPEG file.
 #'
@@ -91,7 +95,8 @@ create.biplot <- function(
     title = NULL,
     output.dir = NULL,
     width = 5,
-    height = 5
+    height = 5,
+    markers = NULL
   ) {
 
   # check for x.dim, y.dim in colnames
@@ -119,6 +124,8 @@ create.biplot <- function(
     }
   }
 
+  x.marker <- is.null( x.lab )
+  y.marker <- is.null( y.lab )
   if ( is.null( x.lab ) )
     x.lab <- colnames( plot.data[ , x.dim, drop = FALSE ] )
   if ( is.null( y.lab ) )
@@ -137,6 +144,8 @@ create.biplot <- function(
   # set defaults
   if ( is.null( title ) )
     title <- paste( x.lab, "vs", y.lab )
+  if ( x.marker ) x.lab <- .marker.label( x.lab, markers )
+  if ( y.marker ) y.lab <- .marker.label( y.lab, markers )
 
   if ( is.null( output.dir ) )
     output.dir <- getwd()
@@ -446,4 +455,13 @@ create.biplot <- function(
   value <- pmin( pmax( value[ keep ], lim.min ), lim.max )
 
   list( along = along[ keep ], value = value )
+}
+
+
+# A channel's axis label with its fluorophore's marker, as "CD4 BV421-A";
+# the channel alone when `markers` has none for it.
+.marker.label <- function( channel, markers ) {
+  fluor <- sub( "-A$", "", channel )
+  marker <- if ( is.null( markers ) ) NA_character_ else unname( markers[ fluor ] )
+  ifelse( !is.na( marker ) & nzchar( marker ) & marker != fluor, paste( marker, channel ), channel )
 }

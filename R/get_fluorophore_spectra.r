@@ -406,7 +406,7 @@ get.fluorophore.spectra <- function(
       "\033[0m"
     )
 
-    message( paste( strwrap( warning.message, width = 80 ), collapse = "\n" ) )
+    message( "\033[33m", paste( strwrap( warning.message, width = 80 ), collapse = "\n" ), "\033[0m" )
   }
 
   # condition number QC on mixing matrix

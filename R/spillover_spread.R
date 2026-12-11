@@ -294,7 +294,7 @@ get.spillover.spread <- function(
     if ( all( spectra.cols %in% spectral.channel ) &&
          length( spectra.cols ) == length( spectral.channel ) ) {
       spectra <- spectra[ , spectral.channel ]
-      message( "Columns of spectra reordered to match data" )
+      message( "\033[32m", "Columns of spectra reordered to match data", "\033[0m" )
     } else {
       stop( "Column names in spectra and data do not match.", call. = FALSE )
     }
@@ -527,9 +527,9 @@ get.spillover.spread <- function(
     weak    <- setdiff( spread.fluors, trusted )
 
     if ( verbose )
-      message( sprintf(
+      message( "\033[32m", sprintf(
         "Spillover spread (Residual Model) computed for %d of %d fluorophore(s); %d below spread.min.events = %d",
-        length( trusted ), length( fluorophores ), length( weak ), spread.min.events ) )
+        length( trusted ), length( fluorophores ), length( weak ), spread.min.events ), "\033[0m" )
 
     # -------------------------------------------------------------------
     # Hotspot-matrix fallback for weak controls
@@ -564,13 +564,13 @@ get.spillover.spread <- function(
         attr( spillover.spread, "source" ) <- spread.source
 
         if ( verbose )
-          message( sprintf(
+          message( "\033[32m", sprintf(
             "Filled %d weak control(s) from the hotspot matrix (calibration k = %.3g from %d trusted pair(s)): %s",
-            length( weak ), k, length( cal.ratio ), paste( weak, collapse = ", " ) ) )
+            length( weak ), k, length( cal.ratio ), paste( weak, collapse = ", " ) ), "\033[0m" )
 
       } else if ( verbose ) {
-        message( "Too few trusted pairs to calibrate a hotspot-matrix fallback; ",
-                 "weak control(s) left blank: ", paste( weak, collapse = ", " ) )
+        message( "\033[32m", "Too few trusted pairs to calibrate a hotspot-matrix fallback; ",
+                 "weak control(s) left blank: ", paste( weak, collapse = ", " ), "\033[0m" )
       }
     }
 

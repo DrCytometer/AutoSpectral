@@ -91,7 +91,7 @@ get.brightness.automated <- function(
 
   brightness.vals <- vapply( fluorophores, function( fluor ) {
 
-    if ( verbose ) message( "Measuring brightness for ", fluor )
+    if ( verbose ) message( "\033[32m", "Measuring brightness for ", fluor, "\033[0m" )
 
     tryCatch(
       {

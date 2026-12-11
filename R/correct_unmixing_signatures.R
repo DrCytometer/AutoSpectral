@@ -407,9 +407,9 @@ correct.unmixing.signatures <- function(
     gate.keep <- .signature.main.gate( scatter, gate.level = gate.level )
 
     if ( verbose )
-      message( sprintf(
+      message( "\033[32m", sprintf(
         "Main-population gate: kept %d of %d events (%.1f%%).",
-        sum( gate.keep ), length( gate.keep ), 100 * mean( gate.keep ) ) )
+        sum( gate.keep ), length( gate.keep ), 100 * mean( gate.keep ) ), "\033[0m" )
 
     raw.data <- raw.data[ gate.keep, , drop = FALSE ]
     scatter  <- scatter[ gate.keep, , drop = FALSE ]
@@ -420,9 +420,9 @@ correct.unmixing.signatures <- function(
                                          gate.level = gate.level )
 
       if ( verbose )
-        message( sprintf(
+        message( "\033[32m", sprintf(
           "Main-population gate, unstained: kept %d of %d events (%.1f%%).",
-          sum( unst.keep ), length( unst.keep ), 100 * mean( unst.keep ) ) )
+          sum( unst.keep ), length( unst.keep ), 100 * mean( unst.keep ) ), "\033[0m" )
 
       unstained         <- unstained[ unst.keep, , drop = FALSE ]
       unstained.scatter <- unstained.scatter[ unst.keep, , drop = FALSE ]
@@ -438,11 +438,11 @@ correct.unmixing.signatures <- function(
   if ( is.null( spillover.spread ) ) {
 
     if ( verbose )
-      message( paste0(
+      message( "\033[32m", paste0(
         "`spillover.spread` not supplied: co-activity thresholds are flat. ",
         "This measurably weakens nuisance-set assignment and gain detection ",
         "for some fluorophores; supplying get.spectral.variants()$spillover.spread ",
-        "is recommended whenever available for this particle type." ) )
+        "is recommended whenever available for this particle type." ), "\033[0m" )
 
     above <- sweep( unmixed[ , panel, drop = FALSE ],
                     2, unmixed.thresholds[ panel ], ">" )
@@ -771,11 +771,11 @@ correct.unmixing.signatures <- function(
   }, logical( 1 ) )
 
   if ( verbose )
-    message( sprintf(
+    message( "\033[32m", sprintf(
       "Accepted corrections for %d of %d fluorophore(s)%s.",
       sum( accepted ), length( panel ),
       if ( sum( accepted ) > 0 )
-        paste0( ": ", paste( panel[ accepted ], collapse = ", " ) ) else "" ) )
+        paste0( ": ", paste( panel[ accepted ], collapse = ", " ) ) else "" ), "\033[0m" )
 
   # ---------------------------------------------------------------------------
   # Optional recovery diagnostics against ground truth

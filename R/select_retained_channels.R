@@ -80,13 +80,13 @@
   if ( verbose && length( excluded ) > 0 ) {
     shown <- utils::head( excluded, 10 )
     message(
-      sprintf(
+      "\033[32m", sprintf(
         "Original parameters not carried through to the unmixed file (%d): %s%s",
         length( excluded ),
         paste( shown, collapse = ", " ),
         if ( length( excluded ) > length( shown ) )
           sprintf( " and %d more", length( excluded ) - length( shown ) ) else ""
-      )
+      ), "\033[0m"
     )
   }
 

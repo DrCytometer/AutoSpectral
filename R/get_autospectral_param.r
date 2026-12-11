@@ -93,7 +93,7 @@ get.autospectral.param <- function(
   if ( !is.null( cytometer.label.override ) )
     autosp.param$cytometer <- cytometer.label.override
 
-  message( paste( "Cytometer set to", autosp.param$cytometer ) )
+  message( "\033[32m", paste( "Cytometer set to", autosp.param$cytometer ), "\033[0m" )
 
   return( autosp.param )
 

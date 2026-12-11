@@ -277,8 +277,8 @@ unmix.af.gls <- function(
     matrix( NA_real_, cell.n, det.n, dimnames = list( NULL, det.names ) ) else NULL
 
   if ( verbose )
-    message( sprintf( "AF GLS: %d events, %d nodes, %d candidates each",
-                      cell.n, node.n, n.cand ) )
+    message( "\033[32m", sprintf( "AF GLS: %d events, %d nodes, %d candidates each",
+                      cell.n, node.n, n.cand ), "\033[0m" )
 
   for ( i in seq_len( cell.n ) ) {
 
@@ -446,7 +446,7 @@ unmix.af.gls <- function(
     }
 
     if ( verbose && cell.n >= 20000L && i %% 10000L == 0L )
-      message( sprintf( "  %d / %d", i, cell.n ) )
+      message( "\033[32m", sprintf( "  %d / %d", i, cell.n ), "\033[0m" )
   }
 
   n.failed <- sum( best.k == 0L )

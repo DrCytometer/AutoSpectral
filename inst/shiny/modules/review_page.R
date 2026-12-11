@@ -43,14 +43,9 @@
 # each fluorophore from the control file, as "CD4 BV421-A"; a channel with
 # no marker keeps its name.
 .app.channel.choices <- function( channels, control.file ) {
-  ct <- if ( length( control.file ) == 1L && !is.na( control.file ) && file.exists( control.file ) )
-    tryCatch( utils::read.csv( control.file, stringsAsFactors = FALSE, colClasses = "character" ),
-              error = function( e ) NULL )
-  fluor <- sub( "-A$", "", channels )
-  marker <- if ( !is.null( ct ) && all( c( "fluorophore", "marker" ) %in% names( ct ) ) )
-    trimws( ct$marker[ match( fluor, ct$fluorophore ) ] ) else rep( NA_character_, length( channels ) )
-  named <- !is.na( marker ) & nzchar( marker ) & marker != fluor
-  stats::setNames( channels, ifelse( named, paste( marker, channels ), channels ) )
+  markers <- if ( length( control.file ) == 1L && !is.na( control.file ) && file.exists( control.file ) )
+    tryCatch( .control.file.markers( control.file ), error = function( e ) NULL )
+  stats::setNames( channels, .marker.label( channels, markers ) )
 }
 
 # The message biaxial.js draws: channels `x` and `y` of `dat` with their

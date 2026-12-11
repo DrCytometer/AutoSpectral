@@ -198,5 +198,5 @@ af.qc.plot <- function(
   for ( p in af.plots ) print( p )
   grDevices::dev.off()
 
-  message( paste( "AF QC Report saved to:", pdf.path ) )
+  message( "\033[32mAF QC Report saved to: ", pdf.path, "\033[0m" )
 }

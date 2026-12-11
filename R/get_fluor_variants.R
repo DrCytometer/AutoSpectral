@@ -762,12 +762,12 @@ get.fluor.variants <- function(
     if ( af.collinear ) {
 
       if ( verbose )
-        message( paste0(
+        message( "\033[33m", paste0(
           "  ", fluor, " is highly collinear with autofluorescence (cosine = ",
           round( af.pc.cosine, 3 ), " >= af.collinear.threshold = ",
           af.collinear.threshold, "). Skipping AF-component projection; ",
           "relying on scatter-matched background subtraction only."
-        ) )
+        ), "\033[0m" )
 
     } else {
 

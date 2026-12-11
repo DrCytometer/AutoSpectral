@@ -232,7 +232,7 @@ read.run.status <- function( output.dir ) {
     return( fresh )
   }
   if ( !identical( model$fingerprint$spectra, fresh$fingerprint$spectra ) ) {
-    if ( verbose ) message( "The saved model was built with other spectra; starting a new one." )
+    if ( verbose ) message( "\033[32m", "The saved model was built with other spectra; starting a new one.", "\033[0m" )
     return( fresh )
   }
   model
@@ -320,6 +320,26 @@ read.run.status <- function( output.dir ) {
 }
 
 # The control file's text and the files it names in control.dir.
+# The marker of each fluorophore in a control file, named by fluorophore;
+# rows without a marker are left out.
+.control.file.markers <- function( control.def.file ) {
+  tab <- utils::read.csv( control.def.file, stringsAsFactors = FALSE, colClasses = "character", strip.white = TRUE )
+  if ( !all( c( "fluorophore", "marker" ) %in% names( tab ) ) ) return( NULL )
+  keep <- !is.na( tab$marker ) & nzchar( tab$marker ) & !is.na( tab$fluorophore ) & nzchar( tab$fluorophore ) &
+    !duplicated( tab$fluorophore )
+  if ( !any( keep ) ) return( NULL )
+  stats::setNames( tab$marker[ keep ], tab$fluorophore[ keep ] )
+}
+
+# The model with the control file's markers, saved when they changed.
+.set.run.markers <- function( state, model, control.def.file ) {
+  markers <- .control.file.markers( control.def.file )
+  if ( identical( model$markers, markers ) ) return( model )
+  model$markers <- markers
+  .save.run.model( state, model )
+  model
+}
+
 .control.inputs <- function( control.dir, control.def.file ) {
   tab <- utils::read.csv( control.def.file, stringsAsFactors = FALSE, strip.white = TRUE )
   files <- unique( tab$filename[ !is.na( tab$filename ) & nzchar( tab$filename ) ] )

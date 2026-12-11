@@ -62,7 +62,10 @@ model's spectra; when given, it must be the model's.}
 
 \item{flow.control}{A list containing flow cytometry control parameters,
 used to check voltages against the controls and to name the markers in
-the written file. Optional; default \code{NULL} skips both.}
+the written file. Optional; default \code{NULL} skips the voltage check and,
+with \code{pipeline = "noise"}, names the markers from the model's \code{markers}
+(the control file's \code{marker} column, set by \code{run.autospectral()} and
+\code{prepare.unmixing()}).}
 
 \item{method}{A character string specifying the unmixing method to use. The
 default as of version 1.0.0 is now \code{AutoSpectral} to avoid confusion. To use

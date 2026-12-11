@@ -293,7 +293,7 @@ add.af.envelope <- function( af.spectra, unstained.sample, spectra, remove.conta
     keep <- .filter.contaminant.events( sweep( raw, 2, colMeans( raw ), "-" ), spectra,
                                         contaminant.threshold )
     if ( verbose && any( !keep ) )
-      message( sum( !keep ), " event(s) removed by the contaminant filter." )
+      message( "\033[32m", sum( !keep ), " event(s) removed by the contaminant filter.", "\033[0m" )
     raw <- raw[ keep, , drop = FALSE ]
   }
 
@@ -304,7 +304,7 @@ add.af.envelope <- function( af.spectra, unstained.sample, spectra, remove.conta
     spectra, step = "add.af.envelope()",
     settings = list( unstained = basename( unstained.sample ), remove.contaminants = remove.contaminants,
                      contaminant.threshold = contaminant.threshold ) )
-  if ( verbose ) message( "Negative envelope measured on ", min( nrow( raw ), .AF.ENVELOPE.SAMPLE.EVENTS ),
-                          " events of ", basename( unstained.sample ), "." )
+  if ( verbose ) message( "\033[32m", "Negative envelope measured on ", min( nrow( raw ), .AF.ENVELOPE.SAMPLE.EVENTS ),
+                          " events of ", basename( unstained.sample ), ".", "\033[0m" )
   af
 }

@@ -57,7 +57,7 @@ create.parallel.lapply <- function(
   cleanup <- NULL
 
   if ( !parallel ) {
-    message( "Parallel processing disabled. Using sequential processing." )
+    message( "\033[32m", "Parallel processing disabled. Using sequential processing.", "\033[0m" )
     set.seed( asp$bird.seed )
     lapply.function <- lapply
 
@@ -96,8 +96,8 @@ create.parallel.lapply <- function(
   if ( dev.mode && is.null( package.path ) ) {
     package.path <- getwd()
     if ( !file.exists( file.path( package.path, "DESCRIPTION" ) ) ) {
-      message( "dev.mode=TRUE but no DESCRIPTION file found in directory.")
-      message( "Falling back to sequential processing." )
+      message( "\033[32m", "dev.mode=TRUE but no DESCRIPTION file found in directory.", "\033[0m")
+      message( "\033[32m", "Falling back to sequential processing.", "\033[0m" )
       parallel <- FALSE
     }
   }
@@ -107,7 +107,7 @@ create.parallel.lapply <- function(
     # Windows and macOS default: use PSOCK cluster backend for safety with BLAS
     for ( var in exports ) {
       if ( !exists( var, envir = export.env ) ) {
-        message( "WARNING: Variable '", var, "' not found in export environment!" )
+        message( "\033[33m", "WARNING: Variable '", var, "' not found in export environment!", "\033[0m" )
       }
     }
 
@@ -117,12 +117,12 @@ create.parallel.lapply <- function(
                         package.path = package.path )
     }, error = function( e ) {
       message( "PSOCK parallel backend failed. Falling back to sequential processing." )
-      message( "Cause: ", e$message )
+      message( "\033[32m", "Cause: ", e$message, "\033[0m" )
       NULL
     } )
 
     if ( is.null( backend ) || is.null( backend$lapply ) ) {
-      message( "Using sequential processing." )
+      message( "\033[32m", "Using sequential processing.", "\033[0m" )
       lapply.function <- lapply
     } else {
       lapply.function <- backend$lapply
@@ -131,7 +131,7 @@ create.parallel.lapply <- function(
     }
   } else {
     # Assume Linux or other UNIX-like: allow mclapply but enforce single-thread BLAS per child
-    message( "Using mcLapply with ", threads, " cores (fork-safe)." )
+    message( "\033[32m", "Using mcLapply with ", threads, " cores (fork-safe).", "\033[0m" )
     lapply.function <- make.mclapply.wrapper( mc.cores = threads )
     # No cluster to cleanup for mclapply
     cleanup <- NULL

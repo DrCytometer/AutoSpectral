@@ -156,8 +156,8 @@ compare.af <- function(
     af.spectra <- af.spectra.list[[ cand ]]
     af.n       <- nrow( af.spectra )
 
-    message( sprintf( "Evaluating '%s'  (%d AF variant%s)",
-                      cand, af.n, if ( af.n == 1L ) "" else "s" ) )
+    message( "\033[32m", sprintf( "Evaluating '%s'  (%d AF variant%s)",
+                      cand, af.n, if ( af.n == 1L ) "" else "s" ), "\033[0m" )
 
     # assign each cell to its best AF spectrum row
     af.idx <- fn(
@@ -270,7 +270,7 @@ compare.af <- function(
     grDevices::pdf( pdf.path, width = 2 + 1.2 * n.bars, height = 5 )
     print( compare.plot )
     grDevices::dev.off()
-    message( "Saved comparison plot to: ", pdf.path )
+    message( "\033[32m", "Saved comparison plot to: ", pdf.path, "\033[0m" )
 
     all.results[[ ".plot" ]] <- compare.plot
   }

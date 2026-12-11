@@ -260,7 +260,7 @@ estimate.noise.model <- function(
   notes     <- character( 0 )
   note <- function( txt ) {
     notes <<- c( notes, txt )
-    if ( verbose ) message( "  ", txt )
+    if ( verbose ) message( "\033[32m", "  ", txt, "\033[0m" )
   }
 
   # ---------------------------------------------------------------------------
@@ -381,7 +381,7 @@ estimate.noise.model <- function(
       unstained.levels <- stats::setNames( rep( NA_real_, length( unstained.candidates ) ),
                                            unstained.candidates )
       for ( f in unstained.candidates ) {
-        if ( verbose ) message( "  Mean signal of ", f )
+        if ( verbose ) message( "\033[32m", "  Mean signal of ", f, "\033[0m" )
         got <- load.events( f )
         if ( nrow( got$fl ) < 500L ) next
         unstained.levels[ f ] <- mean( rowSums( got$fl ) )
@@ -397,7 +397,7 @@ estimate.noise.model <- function(
       unstained.file <- unstained.candidates[ 1 ]
       u <- load.events( unstained.file )
     }
-    if ( verbose ) message( "  Unstained cells: ", unstained.file )
+    if ( verbose ) message( "\033[32m", "  Unstained cells: ", unstained.file, "\033[0m" )
     if ( nrow( u$fl ) < 500L )
       stop( "Only ", nrow( u$fl ), " unstained events after selection.", call. = FALSE )
     keep  <- .subsample.idx( nrow( u$fl ), max.unstained, seed )
@@ -429,7 +429,7 @@ estimate.noise.model <- function(
 
   anchors <- list()
   for ( f in bead.negative.files ) {
-    if ( verbose ) message( "  Bead negative: ", f )
+    if ( verbose ) message( "\033[32m", "  Bead negative: ", f, "\033[0m" )
     b <- load.events( f, keep.in.cache = TRUE )
     if ( nrow( b$fl ) ) anchors[[ f ]] <- c( b, source = "unstained bead sample" )
   }
@@ -486,7 +486,7 @@ estimate.noise.model <- function(
     }
     test.rows <- sp$test[ pos.te ][ .subsample.idx( length( pos.te ), max.test.control, seed + n ) ]
 
-    if ( verbose ) message( "  Variants (training split): ", fl.name )
+    if ( verbose ) message( "\033[32m", "  Variants (training split): ", fl.name, "\033[0m" )
     un <- stats::setNames( "FALSE", fl.name )
     neg.cache <- NULL
     if ( !is.null( neg ) && is.fcs( univ.neg[[ fl.name ]] ) ) {
@@ -546,7 +546,7 @@ estimate.noise.model <- function(
 
   for ( n in seq_along( controls ) ) {
     fl.name <- controls[ n ]
-    if ( verbose ) message( sprintf( "  Controls: %s (%d/%d)", fl.name, n, length( controls ) ) )
+    if ( verbose ) message( "\033[32m", sprintf( "  Controls: %s (%d/%d)", fl.name, n, length( controls ) ), "\033[0m" )
     peak <- match( channel[[ fl.name ]], detectors )
     if ( is.na( peak ) ) {
       note( paste0( fl.name, ": peak channel ", channel[[ fl.name ]], " is not a detector of `spectra`" ) )
@@ -590,7 +590,7 @@ estimate.noise.model <- function(
           internal[[ paste( fl.name, "negative" ) ]] <- own
           sources[[ paste( fl.name, "negative" ) ]]  <- file.of[[ fl.name ]]
         } else if ( verbose ) {
-          message( "  No internal bead negative in ", fl.name, " (", found$reason, ")" )
+          message( "\033[32m", "  No internal bead negative in ", fl.name, " (", found$reason, ")", "\033[0m" )
         }
       }
       if ( is.null( own ) ) {
@@ -725,7 +725,7 @@ estimate.noise.model <- function(
   # Fit and calibration
   # ---------------------------------------------------------------------------
 
-  if ( verbose ) message( "  Fitting the noise model" )
+  if ( verbose ) message( "\033[32m", "  Fitting the noise model", "\033[0m" )
   model <- .fit.noise.model( fit.groups, detectors, settings, lasers )
 
   floor.signal <- clamp.floor.pe * stats::median( model$g )
@@ -739,7 +739,7 @@ estimate.noise.model <- function(
           counts.per.unit = stats::setNames( rep( Inf, length( detectors ) ), detectors ), kappa.pooled = Inf )
   }
 
-  if ( verbose ) message( "  Calibrating the noise model on held-out events" )
+  if ( verbose ) message( "\033[32m", "  Calibrating the noise model on held-out events", "\033[0m" )
   calibration <- .calibrate.noise.model( model, cal.groups )
 
   kappa <- 1 / model$g
@@ -802,12 +802,12 @@ estimate.noise.model <- function(
       bead.factor = bead.factor, n.negatives = n.negatives ) ) )
 
   if ( verbose ) {
-    message( sprintf(
+    message( "\033[32m", sprintf(
       "  Noise model: median sigma0 %.1f, median kappa %.3g, %d flagged detector(s)",
-      stats::median( sqrt( model$sigma0.sq ) ), stats::median( kappa ), sum( model$flags > 0 ) ) )
-    message( sprintf(
+      stats::median( sqrt( model$sigma0.sq ) ), stats::median( kappa ), sum( model$flags > 0 ) ), "\033[0m" )
+    message( "\033[32m", sprintf(
       "  Held-out calibration: %.0f%% of detector x intensity cells in 0.8-1.25 (controls %.0f%%)",
-      100 * calibration$in.band, 100 * calibration$in.band.controls ) )
+      100 * calibration$in.band, 100 * calibration$in.band.controls ), "\033[0m" )
   }
 
   if ( save ) saveRDS( noise.model, file = file.path( output.dir, "noise_model.rds" ) )

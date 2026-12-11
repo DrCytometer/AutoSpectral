@@ -41,9 +41,14 @@
 #' @param spread Optional result of `get.spillover.spread()`.
 #' @param noise.model Optional result of `estimate.noise.model()`.
 #' @param samples Optional per-sample table (`define.sample.table()`).
+#' @param markers Optional named character vector, the marker of each
+#'   fluorophore (names), written to the unmixed files' `$PnS` keywords.
+#'   `run.autospectral()` and `prepare.unmixing()` set it from the control
+#'   file's `marker` column.
 #'
 #' @return A list of class `autospectral.model`: `spectra`, `detectors`,
-#'   `cytometer`, `fingerprint` (of the spectra), `created`, `version` and
+#'   `cytometer`, `fingerprint` (of the spectra), `markers`, `created`,
+#'   `version` and
 #'   one element per part (`af.profiles`, `spread`, `noise.model`,
 #'   `af.priors` (per-file AF priors, see `set.model.af.priors()`), `af.bend`,
 #'   `variant.terms`, `settled.spread`, `corrections`; `NULL` until set) and
@@ -56,7 +61,7 @@
 
 autospectral.model <- function( spectra, asp = NULL, af.profiles = NULL,
                                 spread = NULL, noise.model = NULL,
-                                samples = NULL ) {
+                                samples = NULL, markers = NULL ) {
 
   spectra <- as.matrix( spectra )
   storage.mode( spectra ) <- "double"
@@ -71,7 +76,8 @@ autospectral.model <- function( spectra, asp = NULL, af.profiles = NULL,
       cytometer   = if ( is.null( asp$cytometer ) ) NA_character_ else asp$cytometer,
       spectra     = spectra,
       detectors   = colnames( spectra ),
-      fingerprint = list( spectra = .spectra.fingerprint( spectra ) )
+      fingerprint = list( spectra = .spectra.fingerprint( spectra ) ),
+      markers     = markers
     ),
     stats::setNames( vector( "list", length( .MODEL.PARTS ) ), names( .MODEL.PARTS ) ),
     list( samples = NULL )
@@ -147,8 +153,8 @@ set.model.part <- function( model, part, value, name = NULL ) {
                "AF spectra by the joint L2 score. Extract it again with get.af.spectra() to store one.",
                call. = FALSE )
     } else if ( !identical( env$fingerprint, model$fingerprint$spectra ) ) {
-      message( "AF profile `", name, "`: negative envelope measured again from its stored unstained ",
-               "events with the model's spectra." )
+      message( "\033[32m", "AF profile `", name, "`: negative envelope measured again from its stored unstained ",
+               "events with the model's spectra.", "\033[0m" )
       value <- .refresh.af.envelope( value, model$spectra )
     }
     model$af.profiles[[ name ]] <- value

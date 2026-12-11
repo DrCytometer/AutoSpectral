@@ -206,7 +206,7 @@ test.af.accuracy <- function(
 
   af.results <- lapply( functions, function( f ) {
 
-    message( paste( "Extracting AF using", f ) )
+    message( "\033[32m", paste( "Extracting AF using", f ), "\033[0m" )
 
     is.fit.fn     <- grepl( "^fit\\.", f )
     is.scatter.fn <- identical( f, "assign.af.scatter.match" )
@@ -361,7 +361,7 @@ test.af.accuracy <- function(
     )
     print( grid )
     grDevices::dev.off()
-    message( "Saved biplot grid to: ", pdf.path )
+    message( "\033[32m", "Saved biplot grid to: ", pdf.path, "\033[0m" )
 
   } else if ( length( plot.list ) > 0L ) {
 

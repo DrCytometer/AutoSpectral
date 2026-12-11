@@ -87,7 +87,7 @@ estimate.noise.model.multi <- function(
       stop( "Particle '", p, "' has other detectors than the first bead folder.", call. = FALSE )
     beads <- function( groups ) Filter( function( gr ) identical( gr$cls, "beads" ), groups )
     if ( !g$beads.only )
-      message( "  ", p, ": only its bead groups are used (it also holds unstained cells or cell controls)." )
+      message( "\033[32m", "  ", p, ": only its bead groups are used (it also holds unstained cells or cell controls).", "\033[0m" )
     extra$fit.groups <- c( extra$fit.groups, relabel( beads( g$fit.groups ), p ) )
     extra$cal.groups <- c( extra$cal.groups, relabel( beads( g$cal.groups ), p ) )
     if ( length( g$bead.test ) )

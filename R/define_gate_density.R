@@ -220,7 +220,7 @@ define.gate.density <- function(
   if ( !is.null( ssc.search.max ) ) asp[[ target ]]$region.factor.y.high <- ssc.search.max
 
   if ( verbose )
-    message( paste( "Defining", gate.name, "gate using", length( file.idx ), "FCS files." ) )
+    message( "\033[32m", paste( "Defining", gate.name, "gate using", length( file.idx ), "FCS files." ), "\033[0m" )
 
   # read in up to 100k events, split between files
   max.event.n <- ceiling( 1e5 / length( files.to.use ) )
@@ -248,7 +248,7 @@ define.gate.density <- function(
   # check that we actually have data here
   if ( is.null( gate.data ) || nrow( gate.data ) == 0 ) {
     message( "\n\033[31mError: No data found for gate: ", gate.name, "\033[0m" )
-    message( "Files checked: ", paste( files.to.use, collapse = ", " ) )
+    message( "\033[32m", "Files checked: ", paste( files.to.use, collapse = ", " ), "\033[0m" )
     stop( "Execution halted: no data in FCS files. Check if FCS files are empty or paths are correct." )
   }
 
@@ -298,7 +298,7 @@ define.gate.density <- function(
     file = file.path( output.dir, paste0( filename, "params_", gate.name, "_", ts, ".rds" ) )
   )
 
-  if ( verbose ) message( paste( "Files saved with timestamp suffix:", ts ) )
+  if ( verbose ) message( "\033[32m", paste( "Files saved with timestamp suffix:", ts ), "\033[0m" )
 
   return( gate )
 }

@@ -223,6 +223,7 @@ run.autospectral <- function(
 
     # 4. preparation
     model <- .load.run.model( state, spectra.mat, asp, verbose )
+    model <- .set.run.markers( state, model, control.def.file )
     gating.args <- spectra.args[ intersect( names( spectra.args ), c( "singlet.quantiles", "remove.doublets" ) ) ]
     model <- .prepare.stages(
       state, model, control.dir, control.def.file, asp, unstained.samples, variants, af.shape.bend,
@@ -420,7 +421,7 @@ run.autospectral <- function(
       active[ !is.na( hit ) ] <- as.logical( ticks$active[ hit[ !is.na( hit ) ] ] )
     }
     if ( verbose && any( !active ) )
-      message( "Spectral correction, ", g, ": not used: ", paste( fl$fluorophore[ !active ], collapse = ", " ) )
+      message( "\033[32m", "Spectral correction, ", g, ": not used: ", paste( fl$fluorophore[ !active ], collapse = ", " ), "\033[0m" )
     model$corrections$groups[[ g ]]$fluorophores$active <- active
   }
   model
@@ -452,7 +453,9 @@ run.autospectral <- function(
 # Unmixes each sample file not yet unmixed with the same inputs, recording
 # it in unmixed_files.csv once written. With `apply` (correction.apply),
 # each file's correction group is the one .run.correction.membership() gives
-# it, and only a change of a file's group unmixes it again.
+# it, and only a change of a file's group unmixes it again. The markers are
+# part of each file's fingerprint, so a changed marker name unmixes the files
+# again to write it.
 .run.unmix <- function( state, model, files, sample.table, asp, settings, threads, verbose, apply = NULL,
                         unstained = character( 0 ) ) {
 
@@ -464,7 +467,8 @@ run.autospectral <- function(
   file.fps <- vapply( seq_len( nrow( files ) ), function( i ) {
     group <- table$correction.group[ i ]
     corrections <- if ( is.na( group ) ) NULL else state$correction.fps[[ group ]]
-    .inputs.fingerprint( prepare.fp, table[ i, -1L ], settings, .files.info( files$path[ i ] ), corrections )
+    .inputs.fingerprint( prepare.fp, table[ i, -1L ], settings, .files.info( files$path[ i ] ), corrections,
+                         model$markers )
   }, character( 1 ) )
   names( file.fps ) <- basename( files$path )
   done <- vapply( seq_len( nrow( files ) ), function( i ) {
@@ -483,7 +487,7 @@ run.autospectral <- function(
         vapply( table$file, function( f ) !is.na( .correction.group.of( model, f ) ), logical( 1 ) )
       with.af <- table$file[ table$particle == "cells" & !is.na( table$af.profile ) & !done & !corrected ]
       if ( length( with.af ) ) {
-        if ( verbose ) message( "Fitting the AF priors of ", length( with.af ), " file(s)" )
+        if ( verbose ) message( "\033[32m", "Fitting the AF priors of ", length( with.af ), " file(s)", "\033[0m" )
         model <- set.model.af.priors( model, asp, files = with.af, verbose = verbose )
       }
       if ( isTRUE( settings$af.shape.bend ) ) model <- .learn.combination.bends( model, asp, verbose )

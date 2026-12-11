@@ -27,7 +27,8 @@ compare.unmixed.data(
   label.angle = -90,
   save = TRUE,
   title = "unmix_comparison",
-  output.dir = NULL
+  output.dir = NULL,
+  markers = NULL
 )
 }
 \arguments{
@@ -97,6 +98,11 @@ Default \code{-90} (reads bottom-to-top, matching a facet_grid right strip).}
 
 \item{output.dir}{Optional output directory. Default \code{NULL}, in which
 case the current working directory is used.}
+
+\item{markers}{Optional named character vector, the marker of each
+fluorophore (names), such as a model's \code{markers}. When given, every
+axis is labelled with its marker and channel, as
+"CD4 BV421-A". Default \code{NULL}.}
 }
 \value{
 Invisibly, the combined \code{cowplot} object.

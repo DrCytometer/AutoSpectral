@@ -156,8 +156,8 @@ fit.af.prior <- function(
       ssc         = ssc, ceiling = ceiling, n.events = n.events, seed = seed ) )
 
   if ( verbose )
-    message( sprintf( "AF prior for %s: %d events, typical AF %.1f, choice shrinkage %.2f",
-                      basename( fcs.file ), prior$n.events, prior$k.typical, prior$choice.shrinkage ) )
+    message( "\033[32m", sprintf( "AF prior for %s: %d events, typical AF %.1f, choice shrinkage %.2f",
+                      basename( fcs.file ), prior$n.events, prior$k.typical, prior$choice.shrinkage ), "\033[0m" )
   prior
 }
 
@@ -220,7 +220,7 @@ set.model.af.priors <- function( model, asp, files = NULL, af.profile = NULL, re
       stop( "Give `files`, or add a sample table with set.model.samples().", call. = FALSE )
     use <- s$particle == "cells" & !is.na( s$af.profile ) & s$af.profile != "auto"
     if ( verbose && any( s$af.profile %in% "auto" ) )
-      message( sum( s$af.profile %in% "auto" ), " file(s) with AF profile \"auto\" skipped." )
+      message( "\033[33m", sum( s$af.profile %in% "auto" ), " file(s) with AF profile \"auto\" skipped.", "\033[0m" )
     files <- s$file[ use ]
   }
 
@@ -257,7 +257,7 @@ set.model.af.priors <- function( model, asp, files = NULL, af.profile = NULL, re
   if ( !refit && .af.prior.current( ref.stored, model, lib, asp ) ) prior <- ref.stored else
     prior <- fit.af.prior( ref, model, lib$profile.name, asp, particle = "cells", verbose = verbose )
   if ( verbose && !is.null( prior ) )
-    message( key, ": too few usable events; using the AF prior of ", basename( ref ), "." )
+    message( "\033[32m", key, ": too few usable events; using the AF prior of ", basename( ref ), ".", "\033[0m" )
   prior
 }
 

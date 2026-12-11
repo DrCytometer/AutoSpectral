@@ -204,9 +204,9 @@ settle.spillover.spread <- function(
                      prior.lambda = prior.lambda, max.events = max.events, seed = seed,
                      gating = gating.desc ) )
   if ( verbose )
-    message( sprintf( "Settled spread: %d control(s), %d round(s), %s (median change %.4f).",
+    message( "\033[32m", sprintf( "Settled spread: %d control(s), %d round(s), %s (median change %.4f).",
                       nrow( usable ), nrow( res$rounds ), if ( res$settled ) "settled" else "not settled",
-                      res$rounds$change.q50[ nrow( res$rounds ) ] ) )
+                      res$rounds$change.q50[ nrow( res$rounds ) ] ), "\033[0m" )
   out
 }
 
@@ -261,7 +261,7 @@ set.model.settled.spread <- function( model, control.dir, control.def.file, asp,
        identical( stored$inputs, .settled.inputs( model, stored$controls$af.profile ) ) &&
        identical( stored$controls.fingerprint, .settle.control.fingerprint( control.def.file ) ) &&
        identical( stored$gating, wanted ) ) {
-    if ( verbose ) message( "The stored settled spread is current." )
+    if ( verbose ) message( "\033[32m", "The stored settled spread is current.", "\033[0m" )
     return( model )
   }
   res <- settle.spillover.spread( model, control.dir, control.def.file, asp, gating = gating,
@@ -366,7 +366,7 @@ set.model.settled.spread <- function( model, control.dir, control.def.file, asp,
                call. = FALSE )
       next
     }
-    if ( verbose ) message( "Extracting AF profiles from ", neg, " for the controls it is the negative of." )
+    if ( verbose ) message( "\033[32m", "Extracting AF profiles from ", neg, " for the controls it is the negative of.", "\033[0m" )
     af <- tryCatch( get.af.spectra( path, asp, model$spectra, verbose = verbose ),
                     error = function( e ) {
                       warning( "AF extraction from ", neg, " failed: ", conditionMessage( e ), call. = FALSE )
@@ -462,7 +462,7 @@ set.model.settled.spread <- function( model, control.dir, control.def.file, asp,
   slowed <- integer( 0 )
   for ( n in seq_len( max.rounds ) ) {
     started <- proc.time()[[ "elapsed" ]]
-    if ( verbose ) message( "Settled spread, round ", n )
+    if ( verbose ) message( "\033[32m", "Settled spread, round ", n, "\033[0m" )
     fitted <- .refit.spread( fluor.idx, read, function( i, ev ) unmix( i, ev, latest ), latest, max.events )
     if ( is.null( fitted ) ) return( NULL )
     rows <- which( rowSums( fitted != first ) > 0 | rowSums( latest != first ) > 0 )
@@ -495,8 +495,8 @@ set.model.settled.spread <- function( model, control.dir, control.def.file, asp,
     rounds[[ n ]] <- entry
     latest <- fitted
     if ( verbose )
-      message( sprintf( "  %d row(s), %d half-stepped, median change %.4f", entry$rows, entry$half.stepped,
-                        entry$change.q50 ) )
+      message( "\033[32m", sprintf( "  %d row(s), %d half-stepped, median change %.4f", entry$rows, entry$half.stepped,
+                        entry$change.q50 ), "\033[0m" )
     if ( length( step ) && entry$change.q50 < settled ) {
       done <- TRUE
       break

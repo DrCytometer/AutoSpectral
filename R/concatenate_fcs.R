@@ -24,7 +24,7 @@ concatenateFCS <- function(
 
   if ( length( fcs.paths ) < 1 ) stop( "No file paths provided." )
 
-  message( paste( "Concatenating", length( fcs.paths ), "FCS files..." ) )
+  message( "\033[32m", paste( "Concatenating", length( fcs.paths ), "FCS files..." ), "\033[0m" )
 
   # -- Pass 1: headers only -- event counts and column-consistency check,
   # without reading any binary DATA segment

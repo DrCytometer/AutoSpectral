@@ -35,8 +35,8 @@
 
   if ( length( source.shared ) == 0 || length( target.shared ) == 0 ) {
     if ( verbose )
-      message( "No fluorophore in `spillover.spread` matches the supplied set; ",
-               "positivity boundaries will be flat." )
+      message( "\033[32m", "No fluorophore in `spillover.spread` matches the supplied set; ",
+               "positivity boundaries will be flat.", "\033[0m" )
     return( spread )
   }
 
@@ -50,8 +50,8 @@
   missing.source <- setdiff( fluor.names, source.shared )
   if ( length( missing.source ) > 0 && verbose )
     message(
-      sprintf( "No spread estimate for %d fluorophore(s), treated as contributing none: %s",
-               length( missing.source ), paste( missing.source, collapse = ", " ) )
+      "\033[33m", sprintf( "No spread estimate for %d fluorophore(s), treated as contributing none: %s",
+               length( missing.source ), paste( missing.source, collapse = ", " ) ), "\033[0m"
     )
 
   spread

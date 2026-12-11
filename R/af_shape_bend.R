@@ -137,9 +137,9 @@ learn.af.bend <- function(
     settings = list( file = basename( fcs.file ), af.profile = lib$profile.fingerprint,
                      n.events = n.events, seed = seed ) )
   if ( verbose )
-    message( sprintf( "AF shape bend for %s from %s: %d shape(s), from AF %.1f, full from AF %.1f",
+    message( "\033[32m", sprintf( "AF shape bend for %s from %s: %d shape(s), from AF %.1f, full from AF %.1f",
                       lib$profile.name, basename( fcs.file ), nrow( bend$shapes ), bend$from.k,
-                      bend$full.k ) )
+                      bend$full.k ), "\033[0m" )
   bend
 }
 

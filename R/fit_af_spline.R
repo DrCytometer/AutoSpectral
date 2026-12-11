@@ -41,7 +41,7 @@ fit.af.spline <- function(
 
   if ( is.null( af.cells) || is.null( non.af.cells ) ||
       nrow( af.cells ) < 10 || nrow( non.af.cells ) < 10 ) {
-    message( "Insufficient AF cells detected. Returning default (NULL) gate." )
+    message( "\033[32m", "Insufficient AF cells detected. Returning default (NULL) gate.", "\033[0m" )
     return( af.boundaries )
   }
 

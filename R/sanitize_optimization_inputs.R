@@ -32,7 +32,7 @@ sanitize.optimization.inputs <- function(
     # is the delta.norm valid (not NULL, not zero)?
     if ( is.null( delta.norms[[ fl ]] ) || all( delta.norms[[ fl ]] < 1e-12 ) ) {
       message(
-        paste( "Skipping optimization for", fl, "- No spectral variation detected." )
+        "\033[33m", paste( "Skipping optimization for", fl, "- No spectral variation detected." ), "\033[0m"
       )
       next
     }

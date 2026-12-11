@@ -306,7 +306,7 @@ spectral.reference.plot <- function(
   for ( p in ref.plots ) print( p )
   grDevices::dev.off()
 
-  message( paste( "QC Report saved to:", pdf.path ) )
+  message( "\033[32mQC Report saved to: ", pdf.path, "\033[0m" )
 
 }
 

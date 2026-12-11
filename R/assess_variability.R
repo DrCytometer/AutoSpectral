@@ -110,7 +110,7 @@ assess.variability <- function(
   variability <- variability[!sapply(variability, is.null)]
 
   if (length(variability) == 0) {
-    message("No valid variability data calculated.")
+    message("\033[32m", "No valid variability data calculated.", "\033[0m")
     return(NULL)
   }
 

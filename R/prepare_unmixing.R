@@ -127,6 +127,7 @@ prepare.unmixing <- function(
   asp <- .run.asp( asp, state$dir )
   spectra <- .prepare.spectra( spectra )
   model <- .load.run.model( state, spectra, asp, verbose )
+  model <- .set.run.markers( state, model, control.def.file )
   if ( .begin.model.checks() ) on.exit( .end.model.checks(), add = TRUE )
 
   .prepare.stages(

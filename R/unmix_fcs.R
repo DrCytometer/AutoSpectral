@@ -56,7 +56,10 @@
 #'   `get.autospectral.param`.
 #' @param flow.control A list containing flow cytometry control parameters,
 #'   used to check voltages against the controls and to name the markers in
-#'   the written file. Optional; default `NULL` skips both.
+#'   the written file. Optional; default `NULL` skips the voltage check and,
+#'   with `pipeline = "noise"`, names the markers from the model's `markers`
+#'   (the control file's `marker` column, set by `run.autospectral()` and
+#'   `prepare.unmixing()`).
 #' @param method A character string specifying the unmixing method to use. The
 #'   default as of version 1.0.0 is now `AutoSpectral` to avoid confusion. To use
 #'   AutoSpectral unmixing, you must provide at least `af.spectra` to perform
@@ -340,14 +343,14 @@ unmix.fcs <- function(
 
   if ( verbose ) {
     message(
-      switch(
+      "\033[32m", switch(
         method,
         "OLS"          = "Unmixing method: OLS (ordinary least squares).",
         "WLS"          = "Unmixing method: WLS (weighted least squares).",
         "Poisson"      = "Unmixing method: Poisson (IRLS).",
         "FastPoisson"  = "Unmixing method: FastPoisson (IRLS, AutoSpectralRcpp).",
         "AutoSpectral" = paste0( "Unmixing method: AutoSpectral, pipeline ", pipeline.arg, "." )
-      )
+      ), "\033[0m"
     )
   }
 
@@ -365,7 +368,7 @@ unmix.fcs <- function(
     correction.group <- if ( isTRUE( use.corrections ) ) .correction.group.of( model, fcs.file ) else NA_character_
     if ( !is.na( correction.group ) ) {
       model <- .corrected.model( model, correction.group )
-      if ( verbose ) message( "Spectral corrections of group ", correction.group, " applied." )
+      if ( verbose ) message( "\033[32m", "Spectral corrections of group ", correction.group, " applied.", "\033[0m" )
     }
     spectra <- model$spectra
     use.rcpp <- .noise.rcpp.available( verbose )
@@ -392,10 +395,10 @@ unmix.fcs <- function(
     # check for variants, warn if not provided
     if ( is.null( spectra.variants ) ) {
       message(
-        paste(
+        "\033[32m", paste(
           "For AutoSpectral unmixing, providing fluorophore variation with",
           "`spectra.variants` may give better results. See `?get.spectral.variants`."
-        )
+        ), "\033[0m"
       )
     }
     # check for AutoSpectralRcpp
@@ -465,7 +468,7 @@ unmix.fcs <- function(
   if ( !dir.exists( output.dir ) ) dir.create( output.dir )
 
   # import FCS
-  if ( verbose ) message( "Reading FCS file: ", fcs.file )
+  if ( verbose ) message( "\033[32m", "Reading FCS file: ", fcs.file, "\033[0m" )
   import.meta <- readFCS( fcs.file, return.keywords = TRUE, start.row = 1, end.row = 1 )
   fcs.keywords <- import.meta$keywords
   total.events <- as.numeric( fcs.keywords[[ "$TOT" ]] )
@@ -590,7 +593,7 @@ unmix.fcs <- function(
       noise.channels <- c( spectral.channel, ssc )
       if ( !ssc %in% read.channels ) read.channels <- c( read.channels, ssc )
     }
-    if ( verbose ) message( .noise.sample.message( sample, af.shape.bend, use.variants, use.rcpp ) )
+    if ( verbose ) message( "\033[32m", .noise.sample.message( sample, af.shape.bend, use.variants, use.rcpp ), "\033[0m" )
   }
 
   # apply unmixing using selected method ---------------
@@ -627,7 +630,7 @@ unmix.fcs <- function(
     e.row <- min( i * chunk.size, total.events )
 
     if ( verbose & chunk.n > 1 )
-      message( sprintf( "Processing chunk %d/%d (Events %d to %d)", i, chunk.n, s.row, e.row ) )
+      message( "\033[32m", sprintf( "Processing chunk %d/%d (Events %d to %d)", i, chunk.n, s.row, e.row ), "\033[0m" )
 
     # read in only events from this chunk, and only the columns this run
     # actually needs
@@ -687,11 +690,11 @@ unmix.fcs <- function(
         balance.weight         = balance.weight
       )
 
-      message( sprintf(
+      message( "\033[32m", sprintf(
         "Estimated unmixing time: %s for %d events across %d chunk(s), based on a %d-event probe (%.0f events/sec). Treat as accurate to within roughly 4-5x.",
         .format.duration( total.events / probe$events.per.second ),
         total.events, chunk.n, probe$sample.n, probe$events.per.second
-      ) )
+      ), "\033[0m" )
     }
 
     # unmix this chunk of data with the selected unmixing method
@@ -743,13 +746,17 @@ unmix.fcs <- function(
       col.names <- c( other.channels, colnames( unmixed.chunk ) )
       col.names <- ifelse( col.names %in% c( rownames( spectra ), "AF" ), paste0( col.names, "-A" ), col.names )
 
-      # keywords: define.keywords() needs the columns, not the data
+      # keywords: define.keywords() needs the columns, not the data; without
+      # a flow.control, the noise pipeline names the markers from the model
+      marker.control <- flow.control
+      if ( is.null( marker.control ) && use.noise && length( model$markers ) )
+        marker.control <- list( sample = names( model$markers ), antigen = unname( model$markers ) )
       new.keywords <- define.keywords(
         fcs.keywords = fcs.keywords,
         final.matrix = matrix( 0, 0, length( col.names ), dimnames = list( NULL, col.names ) ),
         spectra = spectra,
         af.spectra = if ( use.noise ) sample$af.spectra else af.spectra,
-        flow.control = flow.control,
+        flow.control = marker.control,
         asp = asp,
         method = if ( use.noise ) .noise.method.label( sample$weights, prior.lambda ) else method,
         file.name = file.name,
@@ -762,7 +769,7 @@ unmix.fcs <- function(
         n.af.index = if ( use.noise && sample$use.af ) sample$n.af.index else NULL
       )
 
-      if ( verbose ) message( paste( "Writing:", file.name ) )
+      if ( verbose ) message( "\033[32m", paste( "Writing:", file.name ), "\033[0m" )
       stream <- .fcs.stream.open( new.keywords, total.events, length( col.names ), file.name, output.dir )
     }
     stream <- .fcs.stream.add( stream, block )
@@ -889,7 +896,7 @@ unmix.fcs <- function(
         # No AutoSpectralRcpp: dispatch to the correct pure-R function
         if ( pipeline.arg == "joint" ) {
           if ( verbose )
-            message( "AutoSpectralRcpp not available; using pure-R joint pipeline." )
+            message( "\033[32m", "AutoSpectralRcpp not available; using pure-R joint pipeline.", "\033[0m" )
           unmix.autospectral.joint(
             raw.data         = chunk.spectral,
             spectra          = spectra,
@@ -909,7 +916,7 @@ unmix.fcs <- function(
           )
         } else {
           if ( verbose )
-            message( "AutoSpectralRcpp not available; using pure-R legacy pipeline." )
+            message( "\033[32m", "AutoSpectralRcpp not available; using pure-R legacy pipeline.", "\033[0m" )
           unmix.autospectral(
             raw.data         = chunk.spectral,
             spectra          = spectra,

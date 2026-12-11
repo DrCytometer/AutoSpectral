@@ -68,6 +68,10 @@
 #' Default `"Cells"`.
 #' @param test.label Character string. Display label for the test condition
 #' (e.g., `"Beads"`). Default `"Beads"`.
+#' @param markers Optional named character vector, the marker of each
+#' fluorophore (names), such as a model's `markers`. When given, each
+#' axis is labelled with its marker and channel, as
+#' "CD4 BV421-A". Default `NULL`.
 #' @param biplot.width Numeric. Width of each individual biplot in inches.
 #' The saved figure is twice this wide (two panels). Default `5`.
 #' @param biplot.height Numeric. Height of the saved figure in inches.
@@ -119,7 +123,8 @@ compare.unmix <- function(
     biplot.width       = 5,
     biplot.height      = 5,
     title              = paste( ref.label, "vs", test.label, fluorophore ),
-    plot.dir           = "./figure_compare_unmix"
+    plot.dir           = "./figure_compare_unmix",
+    markers            = NULL
   ) {
 
   # --- input validation ---
@@ -269,7 +274,8 @@ compare.unmix <- function(
     save          = FALSE,
     title         = ref.label,
     width         = biplot.width,
-    height        = biplot.height
+    height        = biplot.height,
+    markers       = markers
   )
 
   test.biplot <- create.biplot(
@@ -284,7 +290,8 @@ compare.unmix <- function(
     save          = FALSE,
     title         = test.label,
     width         = biplot.width,
-    height        = biplot.height
+    height        = biplot.height,
+    markers       = markers
   )
 
   # --- biexponential y-axis transform for reference lines ---

@@ -210,14 +210,14 @@ fix.my.unmix <- function(
     stop( "No unstained sample for the correction: give `unstained.sample`.", call. = FALSE )
   u.profile <- .sc.unstained.profile( model, unstained.sample, profiles )
 
-  if ( verbose ) message( "Spectral correction: reading the unstained sample ", basename( unstained.sample ) )
+  if ( verbose ) message( "\033[32m", "Spectral correction: reading the unstained sample ", basename( unstained.sample ), "\033[0m" )
   u.raw <- .sc.read.events( unstained.sample, model, max.events, seed, gating, asp )
   if ( nrow( u.raw ) < .SC.MIN.EVENTS )
     stop( "Only ", nrow( u.raw ), " unstained events in ", basename( unstained.sample ), ".", call. = FALSE )
   raws <- list()
   counts <- stats::setNames( integer( length( files ) ), basename( files ) )
   for ( i in seq_along( files ) ) {
-    if ( verbose ) message( sprintf( "Spectral correction: reading %s (%d/%d)", basename( files[ i ] ), i, length( files ) ) )
+    if ( verbose ) message( "\033[32m", sprintf( "Spectral correction: reading %s (%d/%d)", basename( files[ i ] ), i, length( files ) ), "\033[0m" )
     raws[[ i ]] <- .sc.read.events( files[ i ], model, share, seed, gating, asp )
     counts[ i ] <- nrow( raws[[ i ]] )
   }
@@ -242,10 +242,10 @@ fix.my.unmix <- function(
   pair.noise <- NULL
   if ( s$fitted.noise ) {
     if ( is.null( control.dir ) || is.null( control.def.file ) ) {
-      if ( verbose ) message( "Spectral correction: no controls given, so each event's noise comes from the first-pass ",
-                              "spread alone." )
+      if ( verbose ) message( "\033[32m", "Spectral correction: no controls given, so each event's noise comes from the first-pass ",
+                              "spread alone.", "\033[0m" )
     } else {
-      if ( verbose ) message( "Spectral correction: fitting the noise of each control" )
+      if ( verbose ) message( "\033[32m", "Spectral correction: fitting the noise of each control", "\033[0m" )
       pair.noise <- .sc.pair.noise( model, control.dir, control.def.file, asp,
                                     if ( is.na( u.profile ) ) NULL else base.libs[[ u.profile ]], fast, seed, verbose,
                                     gating )
@@ -272,7 +272,7 @@ fix.my.unmix <- function(
   tandems <- .fix.tandem.pairs( rownames( spectra ) )
   smooth <- s$smooth.updates && s$smooth.rounds > 1L
   t0 <- Sys.time()
-  say <- if ( verbose ) function( text ) message( "Spectral correction: ", text ) else NULL
+  say <- if ( verbose ) function( text ) message( "\033[32m", "Spectral correction: ", text, "\033[0m" ) else NULL
   result <- if ( smooth ) {
     project <- function( sp, keep ) {
       libs <- if ( all( sp == spectra ) ) base.libs else libraries.for( sp )
@@ -285,8 +285,8 @@ fix.my.unmix <- function(
     .sc.fix( spectra, proj$unstained, proj$stained, proj$background, s, spread = base.spread, pair.noise = pair.noise,
              tandems = tandems, true.spectra = true.spectra, progress = say )
   }
-  if ( verbose ) message( sprintf( "Spectral correction: %d events, %.1f s, %d row(s) corrected.", sum( counts ),
-                                   as.numeric( difftime( Sys.time(), t0, units = "secs" ) ), sum( result$accepted ) ) )
+  if ( verbose ) message( "\033[32m", sprintf( "Spectral correction: %d events, %.1f s, %d row(s) corrected.", sum( counts ),
+                                   as.numeric( difftime( Sys.time(), t0, units = "secs" ) ), sum( result$accepted ) ), "\033[0m" )
 
   corrected <- spectra
   corrected[ result$accepted, ] <- result$spectra[ result$accepted, , drop = FALSE ]
@@ -456,7 +456,7 @@ print.autospectral.fix <- function( x, ... ) {
     line[ i, i ] <- square[ i, i ] <- 0
     fitted <- fitted + 1L
   }
-  if ( verbose ) message( "Spectral correction: noise fitted for ", fitted, " control(s)." )
+  if ( verbose ) message( "\033[32m", "Spectral correction: noise fitted for ", fitted, " control(s).", "\033[0m" )
   if ( fitted ) list( line = line, square = square ) else NULL
 }
 
@@ -563,7 +563,7 @@ set.model.corrections <- function(
                                 fixed.fluorophores, settings, gating.args )
     old <- if ( is.null( stored ) ) NULL else stored$groups[[ g ]]
     if ( !refit && !is.null( old ) && identical( old$inputs, inputs ) ) {
-      if ( verbose ) message( "Spectral correction, ", g, ": inputs unchanged, kept." )
+      if ( verbose ) message( "\033[32m", "Spectral correction, ", g, ": inputs unchanged, kept.", "\033[0m" )
       out.groups[[ g ]] <- old
       next
     }
@@ -576,7 +576,7 @@ set.model.corrections <- function(
     rows <- res$table[ res$table$accepted, , drop = FALSE ]
     spread <- NULL
     if ( nrow( rows ) && !is.null( control.dir ) && !is.null( control.def.file ) ) {
-      if ( verbose ) message( "Spectral correction, ", g, ": spillover spread under the corrected spectra" )
+      if ( verbose ) message( "\033[32m", "Spectral correction, ", g, ": spillover spread under the corrected spectra", "\033[0m" )
       spread <- tryCatch( do.call( get.spillover.spread, c(
                             list( control.dir, control.def.file, asp, spectra = res$spectra.corrected,
                                   figures = FALSE, output.dir = tempdir(), verbose = FALSE ),

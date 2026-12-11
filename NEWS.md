@@ -396,6 +396,19 @@ when unmixing" is now unticked by default on the app's Run page: on a
 are still learnt by default. With `use.variants = TRUE`, files without terms
 (no terms learnt, or data clamped at zero) are unmixed without them and no
 longer warn.
+- Marker names in unmixed files: the noise pipeline wrote only the
+fluorophore names to `$PnS` (1.x wrote the markers from `flow.control`). The
+model now holds `markers`, set from the control file's `marker` column by
+`run.autospectral()` and `prepare.unmixing()`, and `unmix.fcs()` writes them
+when no `flow.control` is given.
+- `create.biplot()`, `compare.unmixed.data()` and `compare.unmix()`: new
+`markers` argument (such as a model's `markers`) labels the axes with marker
+and channel, as "CD4 BV421-A". File names are unchanged.
+- Console colours: progress messages are green throughout (177 messages that
+used the console default, which RStudio shows red), warnings that do not stop
+anything are yellow, and error reports are left in the default red.
+- `run.autospectral()`: a change of the control file's markers unmixes the
+files again, so the new names are written.
 - Thermo Fisher Bigfoot: `get.autospectral.param( "bigfoot" )`, with the
 scatter channels (`FSC07-A`, `SSC58-A`), data ceiling (100,000) and
 non-spectral channels Honeychrome uses; its 51 detectors, lasers and filters

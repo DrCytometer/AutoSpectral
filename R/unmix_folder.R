@@ -364,7 +364,7 @@ unmix.folder <- function(
     s <- model$samples
     with.af <- s$file[ basename( s$file ) %in% basename( files.to.unmix ) & !is.na( s$af.profile ) ]
     if ( length( with.af ) ) {
-      if ( verbose ) message( "Fitting the AF priors of ", length( with.af ), " file(s)" )
+      if ( verbose ) message( "\033[32m", "Fitting the AF priors of ", length( with.af ), " file(s)", "\033[0m" )
       model <- set.model.af.priors( model, asp, files = with.af, verbose = verbose )
     }
     if ( isTRUE( af.shape.bend ) ) model <- .learn.combination.bends( model, asp, verbose )

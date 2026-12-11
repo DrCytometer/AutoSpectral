@@ -10,7 +10,8 @@ autospectral.model(
   af.profiles = NULL,
   spread = NULL,
   noise.model = NULL,
-  samples = NULL
+  samples = NULL,
+  markers = NULL
 )
 }
 \arguments{
@@ -28,10 +29,16 @@ recorded.}
 \item{noise.model}{Optional result of \code{estimate.noise.model()}.}
 
 \item{samples}{Optional per-sample table (\code{define.sample.table()}).}
+
+\item{markers}{Optional named character vector, the marker of each
+fluorophore (names), written to the unmixed files' \verb{$PnS} keywords.
+\code{run.autospectral()} and \code{prepare.unmixing()} set it from the control
+file's \code{marker} column.}
 }
 \value{
 A list of class \code{autospectral.model}: \code{spectra}, \code{detectors},
-\code{cytometer}, \code{fingerprint} (of the spectra), \code{created}, \code{version} and
+\code{cytometer}, \code{fingerprint} (of the spectra), \code{markers}, \code{created},
+\code{version} and
 one element per part (\code{af.profiles}, \code{spread}, \code{noise.model},
 \code{af.priors} (per-file AF priors, see \code{set.model.af.priors()}), \code{af.bend},
 \code{variant.terms}, \code{settled.spread}, \code{corrections}; \code{NULL} until set) and
