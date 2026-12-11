@@ -220,7 +220,7 @@ Pass them as `settings = list( spread.kappa = 4 )` (with `correction.args = list
 * Pairs with very similar spectra can turn a small slope into a large spectrum change; the gates limit this but do not remove it.
 * Better controls remain the most reliable fix: cells rather than beads where possible, beads designed to match cell spectra, or CD45 bispecific capture (Zambidis et al., 2026), and careful handling of tandems so that the controls and the samples see the same light and time.
 
-```{r, echo=FALSE, fig.cap="OMIP-102 on a FACSDiscover A8: dye pairs before and after Spectral Correction, with the spectra before and after (Honeychrome, which shares this method)", fig.align="center", out.width="100%"}
+```{r, echo=FALSE, fig.cap="OMIP-102 (Konecny et al., 2024) on a FACSDiscover S8: dye pairs before and after Spectral Correction, with the spectra before and after (Honeychrome, which shares this method)", fig.align="center", out.width="100%"}
 knitr::include_graphics("figures/Correction/before_after_OMIP102.png")
 ```
 
@@ -291,5 +291,6 @@ $n_f$ the steps the row has already taken, so each row is the running mean of th
 
 ## References
 
+- Konecny AJ, Mage PL, Tyznik AJ, Prlic M, Mair F (2024). OMIP-102: 50-color phenotyping of the human immune system with in-depth assessment of T cells and dendritic cells. *Cytometry A* 105(6):430-436. [doi:10.1002/cyto.a.24841](https://doi.org/10.1002/cyto.a.24841)
 - Mage PL, Konecny AJ, Mair F (2026). Measurement and prediction of unmixing-dependent spreading due to collinearity in spectral flow cytometry. *Cytometry A* 109(6):436-455. [doi:10.1002/cyto.a.70044](https://doi.org/10.1002/cyto.a.70044)
 - Zambidis AE, Siddaramaiah LK, Gray M, Konecny AJ, Prlic M (2026). CaptureBody enables accurate unmixing for spectral flow cytometry. *Cell Rep Methods* 101571. [doi:10.1016/j.crmeth.2026.101571](https://doi.org/10.1016/j.crmeth.2026.101571)

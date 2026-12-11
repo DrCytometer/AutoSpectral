@@ -13,11 +13,7 @@ knitr::opts_chunk$set(
 
 In this article, let's look at a couple of the functions that AutoSpectral offers for plotting your spectra and data. AutoSpectral isn't intended to replace flow analysis software like FlowJo or FCS Express, but it's essential to have some options for visualizing the outputs.
 
-```{r setup}
-library( AutoSpectral )
-```
-
-Let's load in some spectra, here from OMIP-102.
+Let's load in some spectra, here from OMIP-102 (Konecny et al., 2024).
 ```{r, eval=FALSE}
 s8.fcs <- "~/AutoSpectral_data/S8_data/BP0323502_1.fcs"
 chorus.spectra <- read.bd.spectra( s8.fcs )
@@ -202,3 +198,7 @@ lung <- readFCS( "AutoSpectral_run/unmixed/Stained/D5 Lung_Set1 AutoSpectral.fcs
 
 create.biplot( lung, "BUV395-A", "BV421-A", asp, title = "Lung AutoSpectral" )
 ```
+
+## References
+
+- Konecny AJ, Mage PL, Tyznik AJ, Prlic M, Mair F (2024). OMIP-102: 50-color phenotyping of the human immune system with in-depth assessment of T cells and dendritic cells. *Cytometry A* 105(6):430-436. [doi:10.1002/cyto.a.24841](https://doi.org/10.1002/cyto.a.24841)

@@ -34,7 +34,7 @@ For every detector, the noise model predicts how noisy a reading is from how bri
 
 $$\mathrm{Var}(y_d) = \sigma_{0,d}^2 + \frac{\mu_d}{\kappa_d}$$
 
-The **cross-over**, $\sigma_0^2 \kappa$, is the brightness at which the two are equal: below it the floor dominates, above it photon noise. It differs a lot between instruments: on the ID7000 of the [ID7000 example](04_ID7000_WLS_example.html) it is 66 raw units at the median detector, so almost any real signal is photon-limited; on the 5-laser Aurora of the 47-colour [complex panel example](02b_Control_File_Complex_Example.html) it is about 9,000, and on the FACSDiscover A8 of OMIP-102 about 23,000, so the floor dominates everything dim, including most AF.
+The **cross-over**, $\sigma_0^2 \kappa$, is the brightness at which the two are equal: below it the floor dominates, above it photon noise. It differs a lot between instruments: on the ID7000 of the [ID7000 example](04_ID7000_WLS_example.html) it is 66 raw units at the median detector, so almost any real signal is photon-limited; on the 5-laser Aurora of the 47-colour [complex panel example](02b_Control_File_Complex_Example.html) it is about 9,000, and on the FACSDiscover S8 of OMIP-102 (Konecny et al., 2024) about 23,000, so the floor dominates everything dim, including most AF.
 
 Photons from one cell are split independently across the detectors, so each detector's noise is its own: the model is one variance per detector, not a table of correlations between detectors.
 
@@ -145,7 +145,7 @@ On whole experiments, M2pg against per-cell AF with equal weights, on the same h
 | Leuven 40C (ID7000) | 0.77 | 0.60 | 1.38 | +6.1% |
 | 7C panel (Aurora) | 0.71 | 0.71 | 1.40 | +13.3% |
 | UCL IMMPROVE (Aurora) | 0.66 | 0.66 | 1.51 | +13.7% |
-| OMIP-102 (FACSDiscover A8) | 0.75 | 0.74 | 1.33 | +13.9% |
+| OMIP-102 (FACSDiscover S8) | 0.75 | 0.74 | 1.33 | +13.9% |
 
 * Negatives are 23 to 34% narrower, so dim populations separate from negatives more easily.
 * Spillover spread from single stains falls by 26 to 40%.
@@ -293,6 +293,7 @@ or after 8 rounds. A row that moves against its previous direction in more than 
 
 - Cai X et al. (2026). Residual Model for unmixed spread prediction in spectral flow cytometry. *bioRxiv* 2026.01.27.701929.
 - Futamura K, Sekino M, Hata A, Ikebuchi R, Nakanishi Y, Egawa G, Kabashima K, Watanabe T, Furuki M, Tomura M (2015). Novel full-spectral flow cytometry with multiple spectrally-adjacent fluorescent proteins and fluorochromes and visualization of in vivo cellular movement. *Cytometry A* 87(9):830-842. [doi:10.1002/cyto.a.22725](https://doi.org/10.1002/cyto.a.22725)
+- Konecny AJ, Mage PL, Tyznik AJ, Prlic M, Mair F (2024). OMIP-102: 50-color phenotyping of the human immune system with in-depth assessment of T cells and dendritic cells. *Cytometry A* 105(6):430-436. [doi:10.1002/cyto.a.24841](https://doi.org/10.1002/cyto.a.24841)
 - Nolan JP, Condello D, Duggan E, Naivar M, Novo D (2013). Visible and near infrared fluorescence spectral flow cytometry. *Cytometry A* 83(3):253-264. [doi:10.1002/cyto.a.22241](https://doi.org/10.1002/cyto.a.22241)
 - Novo D, Gregori G, Rajwa B (2013). Generalized unmixing model for multispectral flow cytometry utilizing nonsquare compensation matrices. *Cytometry A* 83(5):508-520. [doi:10.1002/cyto.a.22272](https://doi.org/10.1002/cyto.a.22272)
 - Mage PL, Konecny AJ, Mair F (2026). Measurement and prediction of unmixing-dependent spreading due to collinearity in spectral flow cytometry. *Cytometry A* 109(6):436-455. [doi:10.1002/cyto.a.70044](https://doi.org/10.1002/cyto.a.70044)

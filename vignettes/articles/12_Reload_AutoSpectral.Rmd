@@ -135,7 +135,7 @@ Note 2: By default, the autofluorescence spectra stored in SpectroFlo are not in
 
 ## BD (Chorus) Spectra
 
-For BD instruments, the spectra are stored correctly in the `SPILL` keyword in the unmixed flow files. So, these should be in any FCS file from the A8 or S8 that is not a single-stained control and where you have run the unmixing in Chorus.
+For BD instruments, the spectra are stored correctly in the `SPILL` keyword in the unmixed flow files. So, these should be in any FCS file from the A8 or S8 that is not a single-stained control and where you have run the unmixing in Chorus. The file here is from OMIP-102 (Konecny et al., 2024).
 
 
 ```{r, eval=FALSE}
@@ -146,6 +146,6 @@ chorus.spectra
 
 A plea to instrument manufacturers: Please, please start doing what BD is doing. Including the fluorophore spectra used for the unmixing calculation in the FCS file provides really important information for QC and reproducibility.
 
+## References
 
-
-
+- Konecny AJ, Mage PL, Tyznik AJ, Prlic M, Mair F (2024). OMIP-102: 50-color phenotyping of the human immune system with in-depth assessment of T cells and dendritic cells. *Cytometry A* 105(6):430-436. [doi:10.1002/cyto.a.24841](https://doi.org/10.1002/cyto.a.24841)

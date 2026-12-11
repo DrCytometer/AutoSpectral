@@ -30,11 +30,7 @@ knitr::include_graphics("figures/AF/Lung_7C_lung_AF_BUV496_BV421.jpg")
 ```
 
 ```{r, echo=FALSE, fig.cap="Lung without AF extraction (OLS)", fig.align="center", out.width="60%"}
-knitr::include_graphics("figures/AF/af_without_extraction_lung.png")
-```
-
-```{r setup}
-library( AutoSpectral )
+knitr::include_graphics("figures/AF/af_without_extraction_lung.jpg")
 ```
 
 # Preparing the unstained sample
@@ -114,8 +110,8 @@ The noise-aware amount weighs each cell's own reading against what is typical, b
 
 The chosen spectrum is the same either way; only the amount changes. The prior is kept in the model for each file and fitted again only when the file, its profile, the spread or the noise model change. A file with too few usable events (fewer than 2,000) takes the prior of the unstained sample its profile came from.
 
-```{r, echo=FALSE, fig.cap="Stained lung: AF amount against PE (top) and Spark YG 593 against PE (bottom), clamped projection and noise-aware AF amount", fig.align="center", out.width="80%"}
-knitr::include_graphics("figures/AF/af_amount_clamped_vs_noise.png")
+```{r, echo=FALSE, fig.cap="Stained lung: AF amount against PE (top) and Spark YG 593 against PE (bottom), with the clamped projection (left) and the noise-aware AF amount (right)", fig.align="center", out.width="80%"}
+knitr::include_graphics("figures/AF/af_amount_clamped_vs_noise.jpg")
 ```
 
 ## Saturated detectors
@@ -136,8 +132,8 @@ In a stained sample, each high-AF cell's bend is estimated from two kinds of evi
 
 The AF amount and AF Index of a cell never change with the bend; only the fluorophore values do. The bend is on by default (`af.shape.bend = TRUE`) whenever the model holds one; `prepare.unmixing()` learns one for every profile unless `af.shape.bend = FALSE`. M2pg, the noise-weighted fit that follows, uses the same bend in a different way: it does not estimate a bent spectrum, but gives less weight to whatever part of the cell such a bend could explain (see the [Noise Modelling](18_Weighted_Least_Squares.html) page).
 
-```{r, echo=FALSE, fig.cap="Unstained lung: a fluorophore against AF with the AF shape bend off and on (top); spread of the fluorophores by AF percentile, and the learnt shapes (bottom)", fig.align="center", out.width="100%"}
-knitr::include_graphics("figures/AF/af_bend_lung.png")
+```{r, echo=FALSE, fig.cap="Unstained lung: BUV496 against AF with the AF shape bend off and on, and the spread of the fluorophores by AF percentile (top); the learnt shapes (bottom)", fig.align="center", out.width="100%"}
+knitr::include_graphics("figures/AF/af_bend_lung.jpg")
 ```
 
 # Running it

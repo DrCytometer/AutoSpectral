@@ -1,0 +1,868 @@
+# AutoSpectral
+
+## Introduction
+
+AutoSpectral is AutoSpill (Roca et al., 2021) updated for the spectral
+flow era.
+
+The goal of AutoSpectral is to provide you with the best possible
+spectral signatures of the fluorophores in your single-stained controls.
+Whether or not these accurately model your fully stained samples will
+depend on what you’ve chosen to use for the controls, how they were
+prepared and other factors such as machine condition and any divergence
+in handling between samples and controls.
+
+More to the point, AutoSpectral is intended to make working with messy
+cell-based controls as easy as compensation beads. This should give you
+better accuracy and precision in your spectral definition and thus in
+your unmixing. AutoSpectral does not negate the requirement for good
+controls or good panel design. It will work better with better controls.
+
+AutoSpectral aims to provide reproducible unmixing, meaning that anyone
+should be able to obtain reliably good (probably better) unmixing from
+the same set of controls. The aim is to remove the human “fiddling”
+part, which is slow and not always so scientific.
+
+Plus, you can extract each cell’s individual autofluorescent background
+in a manner specific to that cell, producing better unmixing with less
+spread. Each detector is weighted by how noisy it actually is for that
+cell, measured from your own controls, and the cell-to-cell variation of
+each fluorophore’s spectrum can be allowed for in the unmixing.
+
+The central ideas are as follows:
+
+- Encode Roederer’s Rules for controls (Roederer, 2002; Ferrer-Font et
+  al., 2021) as much as possible.
+- Deal with cellular autofluorescence interfering with identifying
+  fluorophore signatures.
+- Autofluorescence is variable on a cell-to-cell basis, both in
+  magnitude and in type. We can figure out, more or less, what this
+  should be for each cell. Manually defining multiple autofluorescence
+  signatures is the established approach to this problem (Niewold et
+  al., 2020; Wanner et al., 2022; Jameson et al., 2022; Roet et al.,
+  2024; Pilkington, 2024); AutoSpectral automates the choice of
+  signature for each cell.
+- Fluorophore emissions are variable, and this variability manifests on
+  the level of the cell. Again, we can more or less figure this out and
+  deal with it. Spectral collinearity between fluorophores amplifies the
+  resulting errors (Novo, 2022; Kmet & Novo, 2025; Mage et al., 2026).
+- By formalizing the unmixing workflow, we make it reproducible and
+  available to users of any experience level, from a point-and-click app
+  or from R scripts.
+
+At the moment, the following cytometers are supported:
+
+- Cytek Aurora (“aurora”)
+- Cytek Northern Lights (“auroraNL”)
+- Sony ID7000 (“id7000”)
+- BD FACSDiscoverS8 (“s8”)
+- BD FACSDiscoverA8 (“a8”)
+- BD FACSymphony A5 SE (“a5se”) (probably still some work to be done for
+  this one)
+- Agilent NovoCyte Opteon (“opteon”)
+- Beckman Coulter CytoFLEX mosaic (“mosaic”)
+- ThermoFisher Attune Xenith (“xenith”)
+- ChallenBio CytoStellar (“cytostellar”)
+
+If you have data from a different instrument and are willing to share
+files, contact the author/maintainer.
+
+AutoSpectral will probably not solve all your unmixing issues; hopefully
+it will help. Here are some other tools that may also help:
+
+- [CompensAID](https://bioc.r-universe.dev/articles/CompensAID/CompensAID.html)
+  (Olsman et al., 2026)
+- [spectracle](https://github.com/nlaniewski/spectracle/)
+- [flowstate](https://github.com/nlaniewski/flowstate)
+- [spectreasy](https://github.com/pkheisig/spectreasy)
+- [Ozette Resolve](https://www.ozette.com/)
+- [flowUnmix](https://github.com/hally166/flowUnmix)
+- [PanelBuilder](https://github.com/exaexa/panelbuilder)
+
+What AutoSpectral cannot do:
+
+- Magic. Blind spectral unmixing of 50-color panels is not currently
+  implemented.
+- Fix bad controls. If you have two colors in your “single-color”
+  sample, it probably won’t work (see control cleaning, though). If you
+  have no signal, it won’t work. If your controls were run on a
+  different machine, that won’t work. If your controls were acquired
+  with different instrument settings or using a different
+  antibody/fluorophore, it may not work well. Note that this is likely
+  to affect ID7000 samples, where Sony suggests running the controls on
+  one set of voltages and the samples on another. I haven’t put any time
+  into figuring out how that works yet. It may well be that the unmixing
+  with AutoSpectral works fine in this situation.
+- Fix poor panel design. If you have unmixing spread from using BV785
+  and BV786 in combination, AutoSpectral won’t fix that. If you’re using
+  BB515 and FITC, it’ll probably help quite a bit, though.
+- Fix non-specific staining. If you’re struggling with this, check out
+  the blocking articles on the Colibri blog.
+- Fix instrument errors. If your laser wasn’t working, this won’t help.
+- Fix all unmixing errors. AutoSpectral currently has some ability to
+  fix unmixing errors, provided the controls are a representation of the
+  sample. You can see some examples of errors being fixed in the
+  pre-print, but you can also see some examples of errors not being
+  fixed in the deliberately poorly designed 42-color Aurora data
+  example. This is something I’m still working on.
+- Adjust for running samples on different voltages/gains. Sony
+  recommends running multi-colour samples on potentially very different
+  voltage settings from the single-colour controls. This means the
+  spectral profiles of your fluorophores will not be accurate except on
+  in Sony’s software, where you have access to all the QC, voltage
+  settings and PMT linearity curves needed to make the adjustment. None
+  of this information is in the FCS files, so AutoSpectral can’t really
+  do the same adjustment process. This is broadly true for other
+  instruments as well–if you run your controls once a month and run
+  samples later in the month without any new controls, your unmixing may
+  not be very good.
+
+## Installation
+
+[![Stable](https://img.shields.io/badge/stable-master-blue)](https://github.com/DrCytometer/AutoSpectral)
+[![Dev](https://img.shields.io/badge/dev-branch-orange)](https://github.com/DrCytometer/AutoSpectral/tree/dev)
+
+### Latest Stable Release
+
+**Version 2.0.0**
+
+Version 2.0 changes how AutoSpectral unmixes, and how you run it:
+
+- **The noise pipeline** is the new default unmixing. Each detector
+  counts according to how noisy it is for that cell, from a noise model
+  measured on your own controls ([Noise
+  Modelling](https://drcytometer.github.io/AutoSpectral/articles/18_Weighted_Least_Squares.html));
+  each cell gets its own AF spectrum, chosen so that real staining is
+  not mistaken for AF and scaled with the cell’s noise in mind, and
+  high-AF cells may bend their AF a little ([Per-Cell
+  Autofluorescence](https://drcytometer.github.io/AutoSpectral/articles/10_Single_Cell_AutoFluorescence.html));
+  and the cell-to-cell variation of each dye’s spectrum can be allowed
+  for ([Spectral
+  Variation](https://drcytometer.github.io/AutoSpectral/articles/11_Per_Cell_Optimization.html)).
+- **The AutoSpectral app**,
+  [`launch.autospectral.app()`](https://drcytometer.github.io/AutoSpectral/reference/launch.autospectral.app.md),
+  sets up the control file and the samples, runs the whole pipeline in
+  the background and shows the results ([The AutoSpectral
+  App](https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.html)).
+- **[`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)**
+  does the whole pipeline from the control file to the unmixed files in
+  one call, and carries on where it stopped if it is interrupted
+  ([Scripted
+  Workflow](https://drcytometer.github.io/AutoSpectral/articles/01_Automated_Spectral_Workflow.html)).
+
+Scripts written for 1.x still run: an unmixing call without a model
+falls back to the 1.x `joint` pipeline with a warning. See the
+[NEWS](https://drcytometer.github.io/AutoSpectral/news/index.html) for
+everything that changed.
+
+The automated extraction of spectra from the controls,
+[`get.spectra.automated()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectra.automated.md),
+came in version 1.6, with most of the development by Nathan Laniewski.
+
+This has been tested on Windows 11 and on macOS (Apple Silicon).
+
+To install the latest, hopefully stable version, install using `pak` or
+`remotes`. As of version 1.7.0, AutoSpectral relies primarily on
+self-organizing maps (SOM; Kohonen, 1995) via an in-house port of the
+batched parallel SOM from `EmbedSOM` ([PubMed
+32518625](https://pubmed.ncbi.nlm.nih.gov/32518625/)) via
+`AutoSpectralRcpp`. Without `AutoSpectralRcpp`, the same batch SOM runs
+in base R, giving the same result more slowly.
+
+``` r
+
+# You'll need pak or remotes to install from GitHub.
+install.packages("pak")
+pak::pak("DrCytometer/AutoSpectral")
+
+# recommended
+pak::pak("DrCytometer/AutoSpectralRcpp")
+```
+
+Installation should take less than 5 minutes.
+
+The AutoSpectral app (formerly the separate AutoSpectralHelper) now
+ships with the package. It needs a few suggested packages:
+
+``` r
+
+install.packages(c("shiny", "DT", "shinyFiles", "shinyjs", "callr"))
+AutoSpectral::launch.autospectral.app()
+```
+
+See [The AutoSpectral
+App](https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.html)
+for a walk-through.
+
+To install a specific release, e.g., a previous one, use the version
+number:
+
+``` r
+
+pak::pak("DrCytometer/AutoSpectral@v1.9.1")
+```
+
+### Dev branch
+
+New features and patches will be implemented first in `dev` branch. So,
+at any given point, this may not be working well and is not advised for
+general use.
+
+AutoSpectral is open source. If you are interested in contributing, get
+in touch via
+[Discussions](https://github.com/DrCytometer/AutoSpectral/discussions).
+
+## Bug fixes and known issues
+
+AutoSpectral is pretty complex and newly released, so there will be
+bugs. Sorry. Thanks to all of you providing feedback. Please submit any
+and all issues either using the Issues page or via email at
+colibri-cytometry at gmail.
+
+At this point, many of the issues arising are specific to either the
+data set or how it is being defined in the “control file”.
+Troubleshooting these often requires a copy of the raw data, at least a
+partial set of the unstained and single-stained controls.
+
+All of the functions available in AutoSpectral can be viewed
+[here](https://drcytometer.github.io/AutoSpectral/reference/index.html).
+
+To submit a bug report, go to
+[Issues](https://github.com/DrCytometer/AutoSpectral/issues).
+
+For more general problems, like not being clear on how to do things,
+something doesn’t work well, or maybe you have an idea for something new
+or better, visit the [Discussions
+page](https://github.com/DrCytometer/AutoSpectral/discussions).
+
+Since one of my recent updates broke things, I’ll be moving to using
+tagged releases that should be easier to install if the latest version
+has flaws. I’ve also set up a separate development branch, which will
+get the updates first. Things probably should have been that way from
+the start, but this is all new to me.
+
+Please check the [help pages and
+articles](https://drcytometer.github.io/AutoSpectral/) if you’re
+struggling to understand how to do something. There’s a lot of info
+there.
+
+In particular, see [The AutoSpectral
+App](https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.html)
+and the [Scripted
+Workflow](https://drcytometer.github.io/AutoSpectral/articles/01_Automated_Spectral_Workflow.html).
+
+Resolved issues, bug patches and improvements will be announced via the
+NEWS, in
+[Discussions](https://github.com/DrCytometer/AutoSpectral/discussions/24),
+and in the
+[NEWS](https://drcytometer.github.io/AutoSpectral/news/index.html).
+
+### Known shortcomings
+
+- Not all unmixing errors will be fixed. Still working on this.
+- AutoSpectral may not work well for unmixing of samples run on
+  different PMT/APD voltage settings than what were used for the
+  controls.
+- Data from the A5SE may be more problematic–I’m looking into this.
+- This is my first R package.
+- R is not exactly a fast or modern programming language.
+- The documentation is probably not amazingly clear. You can help with
+  this by highlighting points that are unclear, or, even better,
+  providing example workflows and explanations for other users.
+
+If you want to use data from another cytometer and are wiling to provide
+files for establishing the workflow, contact the author/maintainer. See
+existing information, which may also assist you in setting up your
+control file, in the [cytometer
+database](https://docs.google.com/spreadsheets/d/1wj7QPkgpsuPNeVKyt-WWdBu5R48aZTgEbH8-_bpKeBY/edit?usp=sharing).
+
+AutoSpectral relies on a database of information containing fluorophore
+emission details. If your fluorophore is not detected automatically by
+[`create.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/create.control.file.md)
+and you want to add it, visit the Google sheet for the [fluorophore
+database](https://docs.google.com/spreadsheets/d/14j4lAQ6dkjDBKMborDv_MkSptyNBqZiBsq5jNNSCoiQ/edit?usp=sharing)
+and add it there. New fluorophores will be incorporated into updates.
+
+Similarly, there is a marker database to detect (and standardize) marker
+names if they appear in the single-stained FCS control file names. Feel
+free to add more markers or synonyms to the [marker
+database](https://docs.google.com/spreadsheets/d/16FAinR_Nfnl00mpHvmQFJT_uJJY3VUWk29yAaQ7HHn8/edit?usp=sharing).
+
+This work has received funding from the KU Leuven C1 program, the
+European Union’s Horizon 2020 research and innovation programme under
+grant agreement No 874707 (EXIMIOUS), Wellcome Investigator Award
+222442/A/21/Z, and UKRI Proactive Vaccinology Award MR/Y004450/1
+(IMMPROVE).
+
+AutoSpectral is provided under an AGPL3 licence.
+
+## Installation and Runtime
+
+Installation via GitHub should take only a minute or so. It takes less
+than that on a Dell i7 core laptop, but that might be because the
+dependencies are already installed.
+
+Occasionally, the help gets corrupted. Just re-install if that happens.
+If you know why this happens, let me know.
+
+Installation of `AutoSpectralRcpp` will take a couple of minutes because
+the code needs to compile. A C++ compiler is required; what you need
+depends on your platform:
+
+- **Windows**: Install
+  [Rtools](https://cran.r-project.org/bin/windows/Rtools/). This
+  provides the compiler and takes around 10 minutes to download and
+  install. OpenMP is included and enabled automatically.
+- **macOS**: Install the Xcode Command Line Tools
+  (`xcode-select --install` in Terminal). OpenMP is not included in
+  Apple’s compiler, but `AutoSpectralRcpp` will detect whether
+  [Homebrew](https://brew.sh) and `libomp` are available and enable it
+  automatically if so. If not, it will build without OpenMP
+  (single-threaded C++ only) and tell you what to run. To enable OpenMP
+  manually: `brew install libomp`, then reinstall the package.
+- **Linux**: GCC is typically already present. OpenMP is enabled
+  automatically.
+
+For more details and benchmarking of specific functions with an example
+42-color cell control data set, see the article on
+[Speed](https://drcytometer.github.io/AutoSpectral/articles/14_Speed_It_Up.html).
+
+## Go Faster
+
+See the article on
+[Speed](https://drcytometer.github.io/AutoSpectral/articles/14_Speed_It_Up.html)
+for details on how to improve AutoSpectral’s performance on your system.
+
+## Updates and news
+
+See the
+[NEWS](https://drcytometer.github.io/AutoSpectral/news/index.html) for
+every release.
+
+## Citation
+
+If you use AutoSpectral, please cite the manuscript:
+
+Burton OT, Laniewski N, Rogers SS, Lopez Munoz-de-Leon A, Khan S,
+Arunthavalingam J, Smith E, Bücken L, De Vuyst L, Humblet-Baron S,
+Cerveira J, Scheible K, Dooley J, Liston A. AutoSpectral improves
+spectral flow cytometry accuracy through optimised spectral unmixing and
+autofluorescence-matching at the cellular level. Manuscript; citation
+details will be updated on publication.
+
+The automated gating and robust linear modelling used to extract spectra
+from single-stained controls were developed in AutoSpill (Roca et al.,
+2021), so please cite that paper too.
+
+## References
+
+- Ferrer-Font L, Small SJ, Lewer B, Pilkington KR, Johnston LK, Park LM,
+  Lannigan J, Jaimes MC, Price KM (2021). Panel optimization for
+  high-dimensional immunophenotyping assays using full-spectrum flow
+  cytometry. *Curr Protoc* 1(9):e222.
+  [doi:10.1002/cpz1.222](https://doi.org/10.1002/cpz1.222)
+- Jameson VJ, Luke T, Yan Y, Hind A, Evrard M, Man K, Mackay LK, Kallies
+  A, Villadangos JA, McWilliam HEG, Perez-Gonzalez A (2022). Unlocking
+  autofluorescence in the era of full spectrum analysis: Implications
+  for immunophenotype discovery projects. *Cytometry A* 101(11):922-941.
+  [doi:10.1002/cyto.a.24555](https://doi.org/10.1002/cyto.a.24555)
+- Kmet R, Novo D (2025). Reducing spreading: removing the impact of
+  irrelevant dyes improves unmixed flow cytometry data. *Cytometry A*.
+  [doi:10.1002/cyto.a.24957](https://doi.org/10.1002/cyto.a.24957)
+- Kohonen T (1995). *Self-organizing maps*. Springer.
+- Mage PL, Konecny AJ, Mair F (2026). Measurement and prediction of
+  unmixing-dependent spreading due to collinearity in spectral flow
+  cytometry. *Cytometry A* 109(6):436-455.
+  [doi:10.1002/cyto.a.70044](https://doi.org/10.1002/cyto.a.70044)
+- Niewold P, Ashhurst TM, Smith AL, King NJC (2020). Evaluating spectral
+  cytometry for immune profiling in viral disease. *Cytometry A*
+  97(11):1165-1179.
+  [doi:10.1002/cyto.a.24211](https://doi.org/10.1002/cyto.a.24211)
+- Novo D (2022). A comparison of spectral unmixing to conventional
+  compensation for the calculation of fluorochrome abundances from flow
+  cytometric data. *Cytometry A* 101(11):885-891.
+  [doi:10.1002/cyto.a.24669](https://doi.org/10.1002/cyto.a.24669)
+- Olsman R, Bonte S, Hofmans M, Buysse M, Van der Borght K, Saeys Y, van
+  der Velden VHJ, Van Gassen S (2026). CompensAID: An automated
+  detection tool for reference errors. *Cytometry A* 109(2):124-134.
+  [doi:10.1002/cyto.a.70016](https://doi.org/10.1002/cyto.a.70016)
+- Pilkington KR (2024). Autofluorescence: From burden to benefit.
+  *Cytometry A* 105(8):563-567.
+  [doi:10.1002/cyto.a.24885](https://doi.org/10.1002/cyto.a.24885)
+- Roca CP, Burton OT, Gergelits V, Prezzemolo T, Whyte CE, Halpert R,
+  Kreft L, Collier J, Botzki A, Spidlen J, Humblet-Baron S, Liston A
+  (2021). AutoSpill is a principled framework that simplifies the
+  analysis of multichromatic flow cytometry data. *Nat Commun*
+  12(1):2890.
+  [doi:10.1038/s41467-021-23126-8](https://doi.org/10.1038/s41467-021-23126-8)
+- Roederer M (2002). Compensation in flow cytometry. *Curr Protoc Cytom*
+  Chapter 1:Unit 1.14.
+  [doi:10.1002/0471142956.cy0114s22](https://doi.org/10.1002/0471142956.cy0114s22)
+- Roet JEG, Mikula AM, de Kok M, Chadick CH, Garcia Vallejo JJ, Roest
+  HP, van der Laan LJW, de Winde CM, Mebius RE (2024). Unbiased method
+  for spectral analysis of cells with great diversity of
+  autofluorescence spectra. *Cytometry A* 105(8):595-606.
+  [doi:10.1002/cyto.a.24856](https://doi.org/10.1002/cyto.a.24856)
+- Van Gassen S, Callebaut B, Van Helden MJ, Lambrecht BN, Demeester P,
+  Dhaene T, Saeys Y (2015). FlowSOM: Using self-organizing maps for
+  visualization and interpretation of cytometry data. *Cytometry A*
+  87(7):636-645.
+  [doi:10.1002/cyto.a.22625](https://doi.org/10.1002/cyto.a.22625)
+- Wanner N, Barnhart J, Apostolakis N, Zlojutro V, Asosingh K (2022).
+  Using the Autofluorescence Finder on the Sony ID7000 Spectral Cell
+  Analyzer to identify and unmix multiple highly autofluorescent murine
+  lung populations. *Front Bioeng Biotechnol* 10:827987.
+  [doi:10.3389/fbioe.2022.827987](https://doi.org/10.3389/fbioe.2022.827987)
+
+# Package index
+
+## All functions
+
+- [`AutoSpectral-package`](https://drcytometer.github.io/AutoSpectral/reference/AutoSpectral.md)
+  [`AutoSpectral`](https://drcytometer.github.io/AutoSpectral/reference/AutoSpectral.md)
+  : AutoSpectral: Tools for Unmixing Spectral Flow Cytometry Data
+- [`add.af.envelope()`](https://drcytometer.github.io/AutoSpectral/reference/add.af.envelope.md)
+  : Add the Negative Envelope to an Existing AF Profile
+- [`af.qc.plot()`](https://drcytometer.github.io/AutoSpectral/reference/af.qc.plot.md)
+  : Autofluorescence QC Plot
+- [`apply.gate()`](https://drcytometer.github.io/AutoSpectral/reference/apply.gate.md)
+  : Apply Gate
+- [`assess.mismatch()`](https://drcytometer.github.io/AutoSpectral/reference/assess.mismatch.md)
+  : Assess Spectral Mismatch Between Reference and Test Spectra
+- [`assess.mismatch.angle()`](https://drcytometer.github.io/AutoSpectral/reference/assess.mismatch.angle.md)
+  : Assess Spectral Angle Between Reference and Test Spectra
+- [`assess.mismatch.clusters()`](https://drcytometer.github.io/AutoSpectral/reference/assess.mismatch.clusters.md)
+  : Cluster-Based Permutation Test for Spectral Mismatch Regions
+- [`assess.variability()`](https://drcytometer.github.io/AutoSpectral/reference/assess.variability.md)
+  : Assess Within-Fluorophore Spectral Variability
+- [`assess.variability.alignment()`](https://drcytometer.github.io/AutoSpectral/reference/assess.variability.alignment.md)
+  : Spectral-Location Alignment Between Variability and Mismatch
+- [`assess.variability.mad()`](https://drcytometer.github.io/AutoSpectral/reference/assess.variability.mad.md)
+  : Denoised Per-Detector Variability (MAD)
+- [`assign.af.fluorophores()`](https://drcytometer.github.io/AutoSpectral/reference/assign.af.fluorophores.md)
+  : Assign AF Spectrum By Fluorophore Projection
+- [`assign.af.joint.cov()`](https://drcytometer.github.io/AutoSpectral/reference/assign.af.joint.cov.md)
+  : Assign AF Spectrum By Joint Covariance-Weighted Error
+- [`assign.af.joint.cov.l2()`](https://drcytometer.github.io/AutoSpectral/reference/assign.af.joint.cov.l2.md)
+  : Assign AF Spectrum By Joint Covariance-Weighted Squared Error
+- [`assign.af.residuals()`](https://drcytometer.github.io/AutoSpectral/reference/assign.af.residuals.md)
+  : Assign AF Spectrum By Residual Alignment
+- [`assign.af.scatter.match()`](https://drcytometer.github.io/AutoSpectral/reference/assign.af.scatter.match.md)
+  : Assign AF Spectrum By Scatter-Matched Reference Averaging
+- [`assign.gates()`](https://drcytometer.github.io/AutoSpectral/reference/assign.gates.md)
+  : Assign Gates
+- [`assign.variants()`](https://drcytometer.github.io/AutoSpectral/reference/assign.variants.md)
+  : Assign Variant Spectrum By Fluorophore Projection
+- [`assign.variants.cosine()`](https://drcytometer.github.io/AutoSpectral/reference/assign.variants.cosine.md)
+  : Assign Variant Spectrum By Fluorophore Projection
+- [`autospectral.model()`](https://drcytometer.github.io/AutoSpectral/reference/autospectral.model.md)
+  : Create an AutoSpectral Model
+- [`bead.cell.dist()`](https://drcytometer.github.io/AutoSpectral/reference/bead.cell.dist.md)
+  : Per-Detector Spectral Distance Between Particle Types
+- [`benchmark.af.scatter.match()`](https://drcytometer.github.io/AutoSpectral/reference/benchmark.af.scatter.match.md)
+  : Benchmark Scatter-Match Against Existing AF Assignment Methods
+- [`benchmark.af.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/benchmark.af.spectra.md)
+  : Benchmark AF Assignment Accuracy Against Spectral Panel Size
+- [`biexp.transform()`](https://drcytometer.github.io/AutoSpectral/reference/biexp.transform.md)
+  : Fast, uncapped biexponential (logicle) transform
+- [`build.variant.basis()`](https://drcytometer.github.io/AutoSpectral/reference/build.variant.basis.md)
+  : Build Variant Covariance Basis
+- [`calculate.condition.number()`](https://drcytometer.github.io/AutoSpectral/reference/calculate.condition.number.md)
+  : Calculate Condition Number
+- [`calculate.hotspot.matrix()`](https://drcytometer.github.io/AutoSpectral/reference/calculate.hotspot.matrix.md)
+  : Calculate Hotspot Matrix
+- [`calculate.optimize.necessity()`](https://drcytometer.github.io/AutoSpectral/reference/calculate.optimize.necessity.md)
+  : Calculate Optimization Necessity Scores for Spectral Variants
+- [`calculate.ssi()`](https://drcytometer.github.io/AutoSpectral/reference/calculate.ssi.md)
+  : Calculate Secondary Stain Index and Spillover
+- [`calculate.weights()`](https://drcytometer.github.io/AutoSpectral/reference/calculate.weights.md)
+  : Calculate Weights
+- [`check.autospectral.model()`](https://drcytometer.github.io/AutoSpectral/reference/check.autospectral.model.md)
+  : Check an AutoSpectral Model
+- [`check.channels()`](https://drcytometer.github.io/AutoSpectral/reference/check.channels.md)
+  : Check Channels
+- [`check.consistency()`](https://drcytometer.github.io/AutoSpectral/reference/check.consistency.md)
+  : Check Gate Consistency
+- [`check.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/check.control.file.md)
+  : Check Control File
+- [`check.gates()`](https://drcytometer.github.io/AutoSpectral/reference/check.gates.md)
+  : Check Gates For Errors
+- [`check.spectra.duplicates()`](https://drcytometer.github.io/AutoSpectral/reference/check.spectra.duplicates.md)
+  : Check Spectra for Duplicate Fluorophores
+- [`clean.controls()`](https://drcytometer.github.io/AutoSpectral/reference/clean.controls.md)
+  : Clean Controls
+- [`compare.af()`](https://drcytometer.github.io/AutoSpectral/reference/compare.af.md)
+  : Compare Autofluorescence Spectra Sets
+- [`compare.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/compare.unmix.md)
+  : Compare Unmixing Quality Across Two Spectral References
+- [`compare.unmixed.data()`](https://drcytometer.github.io/AutoSpectral/reference/compare.unmixed.data.md)
+  : Compare Two or More Sets of Already-Unmixed Data
+- [`concatenateFCS()`](https://drcytometer.github.io/AutoSpectral/reference/concatenateFCS.md)
+  : Concatenate Multiple FCS Files
+- [`convert.flowjo.workspace()`](https://drcytometer.github.io/AutoSpectral/reference/convert.flowjo.workspace.md)
+  : Convert FlowJo Workspace
+- [`correct.spectra.glasso()`](https://drcytometer.github.io/AutoSpectral/reference/correct.spectra.glasso.md)
+  : Correct Spectra by Graphical Lasso
+- [`correct.spectra.mean.delta()`](https://drcytometer.github.io/AutoSpectral/reference/correct.spectra.mean.delta.md)
+  : Correct Reference Spectra for Systematic Variant Offset
+- [`correct.unmixing.signatures()`](https://drcytometer.github.io/AutoSpectral/reference/correct.unmixing.signatures.md)
+  : Correct Unmixing Signatures
+- [`cosine.similarity()`](https://drcytometer.github.io/AutoSpectral/reference/cosine.similarity.md)
+  : Calculate Cosine Similarity
+- [`cosine.similarity.plot()`](https://drcytometer.github.io/AutoSpectral/reference/cosine.similarity.plot.md)
+  : Cosine Similarity Plot
+- [`create.biplot()`](https://drcytometer.github.io/AutoSpectral/reference/create.biplot.md)
+  : Create Biplot
+- [`create.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/create.control.file.md)
+  : Create Control File
+- [`create.directory()`](https://drcytometer.github.io/AutoSpectral/reference/create.directory.md)
+  : Create Directory
+- [`create.heatmap()`](https://drcytometer.github.io/AutoSpectral/reference/create.heatmap.md)
+  : Create Heatmap Plot
+- [`create.parallel.lapply()`](https://drcytometer.github.io/AutoSpectral/reference/create.parallel.lapply.md)
+  : Create Parallel Lapply
+- [`deconvolve.af.background()`](https://drcytometer.github.io/AutoSpectral/reference/deconvolve.af.background.md)
+  : Deconvolve Autofluorescence Background
+- [`define.flow.control()`](https://drcytometer.github.io/AutoSpectral/reference/define.flow.control.md)
+  : Define Flow Control
+- [`define.gate.density()`](https://drcytometer.github.io/AutoSpectral/reference/define.gate.density.md)
+  : Define Gate by Density
+- [`define.gate.landmarks()`](https://drcytometer.github.io/AutoSpectral/reference/define.gate.landmarks.md)
+  : Define Gate by Landmarks
+- [`define.keywords()`](https://drcytometer.github.io/AutoSpectral/reference/define.keywords.md)
+  : Define Keywords
+- [`define.sample.table()`](https://drcytometer.github.io/AutoSpectral/reference/define.sample.table.md)
+  : Define the Per-Sample Table
+- [`do.gate()`](https://drcytometer.github.io/AutoSpectral/reference/do.gate.md)
+  : Do Gate
+- [`do.gate.af()`](https://drcytometer.github.io/AutoSpectral/reference/do.gate.af.md)
+  : Perform Gating on Autofluorescence Parameters
+- [`.AS.check.github.update()`](https://drcytometer.github.io/AutoSpectral/reference/dot-AS.check.github.update.md)
+  : Check GitHub for a newer tagged release of a package
+- [`.build.control.sample.names()`](https://drcytometer.github.io/AutoSpectral/reference/dot-build.control.sample.names.md)
+  : Build Unique Control Sample Names
+- [`.contour.polygons.from.grid()`](https://drcytometer.github.io/AutoSpectral/reference/dot-contour.polygons.from.grid.md)
+  : Contour Polygons From a Density Grid
+- [`.cosine.sim.rows()`](https://drcytometer.github.io/AutoSpectral/reference/dot-cosine.sim.rows.md)
+  : dot Cosine Similarity Rows
+- [`.new_issue()`](https://drcytometer.github.io/AutoSpectral/reference/dot-new_issue.md)
+  : New Issue
+- [`.save.ggplot.fast()`](https://drcytometer.github.io/AutoSpectral/reference/dot-save.ggplot.fast.md)
+  : Save a ggplot Directly to a Raster Device
+- [`downsample.control()`](https://drcytometer.github.io/AutoSpectral/reference/downsample.control.md)
+  : Downsample Control Data
+- [`estimate.noise.model()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.noise.model.md)
+  : Estimate Detector Noise Model
+- [`estimate.noise.model.multi()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.noise.model.multi.md)
+  : Estimate One Detector Noise Model From Several Particle Types
+- [`estimate.residual.spillover()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.residual.spillover.md)
+  : Estimate Residual Spillover From a Known-Negative Mask
+- [`estimate.unmix.time()`](https://drcytometer.github.io/AutoSpectral/reference/estimate.unmix.time.md)
+  : Estimate Unmixing Time
+- [`extract.raw.signature()`](https://drcytometer.github.io/AutoSpectral/reference/extract.raw.signature.md)
+  : Extract Raw Signature
+- [`fit.af.prior()`](https://drcytometer.github.io/AutoSpectral/reference/fit.af.prior.md)
+  : Fit the AF Prior of a Sample
+- [`fit.af.spline()`](https://drcytometer.github.io/AutoSpectral/reference/fit.af.spline.md)
+  : Fit Spline to Autofluorescence Data
+- [`fit.robust.linear.model()`](https://drcytometer.github.io/AutoSpectral/reference/fit.robust.linear.model.md)
+  : Fit Robust Linear Model
+- [`fix.my.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/fix.my.unmix.md)
+  : Spectral Correction of Reference Spectra From Fully Stained Samples
+- [`gate.af.identify.plot()`](https://drcytometer.github.io/AutoSpectral/reference/gate.af.identify.plot.md)
+  : Plot Autofluorescence Identification Gate
+- [`gate.af.sample.plot()`](https://drcytometer.github.io/AutoSpectral/reference/gate.af.sample.plot.md)
+  : Plot Autofluorescence Gates on Samples
+- [`gate.define.plot()`](https://drcytometer.github.io/AutoSpectral/reference/gate.define.plot.md)
+  : Gate Definition Plot
+- [`gate.sample.plot()`](https://drcytometer.github.io/AutoSpectral/reference/gate.sample.plot.md)
+  : Plot Pre-defined Gate on Sample
+- [`gate.scatter.match()`](https://drcytometer.github.io/AutoSpectral/reference/gate.scatter.match.md)
+  : Gate Matching Scatter
+- [`get.af.basis()`](https://drcytometer.github.io/AutoSpectral/reference/get.af.basis.md)
+  : Get Autofluorescence Basis
+- [`get.af.basis.empirical()`](https://drcytometer.github.io/AutoSpectral/reference/get.af.basis.empirical.md)
+  : Build A Continuous Autofluorescence Basis From Raw Events
+- [`get.af.basis.library()`](https://drcytometer.github.io/AutoSpectral/reference/get.af.basis.library.md)
+  : Build A Continuous Autofluorescence Basis From The Discrete Library
+- [`get.af.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/get.af.spectra.md)
+  : Get Autofluorescence Spectra
+- [`get.autospectral.param()`](https://drcytometer.github.io/AutoSpectral/reference/get.autospectral.param.md)
+  : Get AutoSpectral Parameters
+- [`get.autospectral.param.a5se()`](https://drcytometer.github.io/AutoSpectral/reference/get.autospectral.param.a5se.md)
+  : Get AutoSpectral Parameters for the FACSymphony A5SE Cytometer
+- [`get.autospectral.param.aurora()`](https://drcytometer.github.io/AutoSpectral/reference/get.autospectral.param.aurora.md)
+  : Get Autospectral Parameters for Aurora Cytometer
+- [`get.autospectral.param.auroraNL()`](https://drcytometer.github.io/AutoSpectral/reference/get.autospectral.param.auroraNL.md)
+  : Get Autospectral Parameters for the Aurora Northern Lights Cytometer
+- [`get.autospectral.param.bigfoot()`](https://drcytometer.github.io/AutoSpectral/reference/get.autospectral.param.bigfoot.md)
+  : Get Autospectral Parameters for the Bigfoot Cytometer
+- [`get.autospectral.param.cytostellar()`](https://drcytometer.github.io/AutoSpectral/reference/get.autospectral.param.cytostellar.md)
+  : Get Autospectral Parameters for CytoStellar Cytometer
+- [`get.autospectral.param.discover()`](https://drcytometer.github.io/AutoSpectral/reference/get.autospectral.param.discover.md)
+  : Get Autospectral Parameters for BD FACSDiscover Cytometers
+- [`get.autospectral.param.id7000()`](https://drcytometer.github.io/AutoSpectral/reference/get.autospectral.param.id7000.md)
+  : Get Autospectral Parameters for ID7000 Cytometer
+- [`get.autospectral.param.minimal()`](https://drcytometer.github.io/AutoSpectral/reference/get.autospectral.param.minimal.md)
+  : Get Minimal Autospectral Parameters
+- [`get.autospectral.param.mosaic()`](https://drcytometer.github.io/AutoSpectral/reference/get.autospectral.param.mosaic.md)
+  : Get Autospectral Parameters for Mosaic Cytometer
+- [`get.autospectral.param.opteon()`](https://drcytometer.github.io/AutoSpectral/reference/get.autospectral.param.opteon.md)
+  : Get Autospectral Parameters for Opteon Cytometer
+- [`get.autospectral.param.xenith()`](https://drcytometer.github.io/AutoSpectral/reference/get.autospectral.param.xenith.md)
+  : Get Autospectral Parameters for Xenith Cytometer
+- [`get.brightness.automated()`](https://drcytometer.github.io/AutoSpectral/reference/get.brightness.automated.md)
+  : Get Brightness (Automated)
+- [`get.density.palette()`](https://drcytometer.github.io/AutoSpectral/reference/get.density.palette.md)
+  : Get Density Color Palette
+- [`get.fluor.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.fluor.variants.md)
+  : Get Fluorophore Variants
+- [`get.fluorophore.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/get.fluorophore.spectra.md)
+  : Get Fluorophore Spectra
+- [`get.gated.flow.expression.data()`](https://drcytometer.github.io/AutoSpectral/reference/get.gated.flow.expression.data.md)
+  : Get Gated Flow Expression Data
+- [`get.scatter.occupancy()`](https://drcytometer.github.io/AutoSpectral/reference/get.scatter.occupancy.md)
+  : Get Scatter Occupancy
+- [`get.spectra.automated()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectra.automated.md)
+  : Get Fluorophore Spectra - Automated Workflow
+- [`get.spectral.variants()`](https://drcytometer.github.io/AutoSpectral/reference/get.spectral.variants.md)
+  : Get Spectral Variations for Fluorophores
+- [`get.spillover.spread()`](https://drcytometer.github.io/AutoSpectral/reference/get.spillover.spread.md)
+  : Get Spillover Spread
+- [`get.spread.thresholds()`](https://drcytometer.github.io/AutoSpectral/reference/get.spread.thresholds.md)
+  : Spread-Scaled Positivity Thresholds
+- [`get.top.events()`](https://drcytometer.github.io/AutoSpectral/reference/get.top.events.md)
+  : Get Top (Brightest) Events
+- [`get.universal.negative()`](https://drcytometer.github.io/AutoSpectral/reference/get.universal.negative.md)
+  : Get Universal Negative Control
+- [`get.variant.leakage.prior()`](https://drcytometer.github.io/AutoSpectral/reference/get.variant.leakage.prior.md)
+  : Variant Leakage Prior
+- [`handle.gating.error()`](https://drcytometer.github.io/AutoSpectral/reference/handle.gating.error.md)
+  : Handle and Plot Gating Failures
+- [`l2.normalize.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/l2.normalize.spectra.md)
+  : Renormalize Spectra to Unit L2 (Euclidean) Norm
+- [`laser.shift.concordance()`](https://drcytometer.github.io/AutoSpectral/reference/laser.shift.concordance.md)
+  : Directional Concordance of Laser-Space Shifts Across Cytometers
+- [`laser.space.shift()`](https://drcytometer.github.io/AutoSpectral/reference/laser.space.shift.md)
+  : Cell-to-Bead Spectral Shift in Laser Space
+- [`launch.autospectral.app()`](https://drcytometer.github.io/AutoSpectral/reference/launch.autospectral.app.md)
+  : Launch the AutoSpectral App
+- [`learn.af.bend()`](https://drcytometer.github.io/AutoSpectral/reference/learn.af.bend.md)
+  : Learn the AF Shape Bend of an AF Profile
+- [`learn.variant.terms()`](https://drcytometer.github.io/AutoSpectral/reference/learn.variant.terms.md)
+  : Learn the Spectral Variant Terms of the Noise Model
+- [`match.fluorophores()`](https://drcytometer.github.io/AutoSpectral/reference/match.fluorophores.md)
+  : Match Fluorophores
+- [`match.markers()`](https://drcytometer.github.io/AutoSpectral/reference/match.markers.md)
+  : Match Markers
+- [`mismatch.plot()`](https://drcytometer.github.io/AutoSpectral/reference/mismatch.plot.md)
+  : Plot Spectral Mismatch, Angle, Variability, Alignment, and
+  Brightness by Dye Class
+- [`noise.model.for.particle()`](https://drcytometer.github.io/AutoSpectral/reference/noise.model.for.particle.md)
+  : The Noise Model One Particle Type Uses
+- [`optimize.unmix()`](https://drcytometer.github.io/AutoSpectral/reference/optimize.unmix.md)
+  : Optimize Spectral Unmixing
+- [`parallel.backend()`](https://drcytometer.github.io/AutoSpectral/reference/parallel.backend.md)
+  : Parallel Backend
+- [`prepare.unmixing()`](https://drcytometer.github.io/AutoSpectral/reference/prepare.unmixing.md)
+  : Prepare an AutoSpectral Model for Noise-Model Unmixing
+- [`qc.af.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/qc.af.spectra.md)
+  : QC Autofluorescence Spectra
+- [`read.bd.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/read.bd.spectra.md)
+  : Extract Spectra From BD FCS File
+- [`read.channel()`](https://drcytometer.github.io/AutoSpectral/reference/read.channel.md)
+  : Read Channel Information
+- [`read.fcs.clean()`](https://drcytometer.github.io/AutoSpectral/reference/read.fcs.clean.md)
+  : Read And Clean An FCS File
+- [`read.run.status()`](https://drcytometer.github.io/AutoSpectral/reference/read.run.status.md)
+  : Read the Status of an AutoSpectral Run
+- [`read.scatter.parameter()`](https://drcytometer.github.io/AutoSpectral/reference/read.scatter.parameter.md)
+  : Read Scatter Parameters
+- [`read.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/read.spectra.md)
+  : Read In Saved Spectra
+- [`read.spectroflo.expt()`](https://drcytometer.github.io/AutoSpectral/reference/read.spectroflo.expt.md)
+  : Extract Spectra From SpectroFlo Expt File
+- [`readFCS()`](https://drcytometer.github.io/AutoSpectral/reference/readFCS.md)
+  : Read FCS File
+- [`readFCSheader()`](https://drcytometer.github.io/AutoSpectral/reference/readFCSheader.md)
+  : Read FCS Header
+- [`refine.fluorophore.spectra()`](https://drcytometer.github.io/AutoSpectral/reference/refine.fluorophore.spectra.md)
+  : Refine Fluorophore Spectra
+- [`reload.flow.control()`](https://drcytometer.github.io/AutoSpectral/reference/reload.flow.control.md)
+  : Reload Flow Control Information
+- [`remove.af()`](https://drcytometer.github.io/AutoSpectral/reference/remove.af.md)
+  : Remove Autofluorescence Contamination
+- [`run.af.removal()`](https://drcytometer.github.io/AutoSpectral/reference/run.af.removal.md)
+  : Run Autofluorescence Removal
+- [`run.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/run.autospectral.md)
+  : Run the AutoSpectral Pipeline from Controls to Unmixed Files
+- [`run.bead.cell.comparison()`](https://drcytometer.github.io/AutoSpectral/reference/run.bead.cell.comparison.md)
+  : Compare single-color control spectra across particle types
+- [`run.downsample()`](https://drcytometer.github.io/AutoSpectral/reference/run.downsample.md)
+  : Run Downsample
+- [`run.universal.negative()`](https://drcytometer.github.io/AutoSpectral/reference/run.universal.negative.md)
+  : Run Universal Negative
+- [`sample.fcs.file()`](https://drcytometer.github.io/AutoSpectral/reference/sample.fcs.file.md)
+  : Sample FCS File
+- [`sanitize.optimization.inputs()`](https://drcytometer.github.io/AutoSpectral/reference/sanitize.optimization.inputs.md)
+  : Sanitize Optimization Inputs
+- [`save.unmixing.matrix()`](https://drcytometer.github.io/AutoSpectral/reference/save.unmixing.matrix.md)
+  : Save Unmixing Matrix
+- [`scatter.match.plot()`](https://drcytometer.github.io/AutoSpectral/reference/scatter.match.plot.md)
+  : Plot Scatter-Matching of Universal Negative
+- [`set.correction.active()`](https://drcytometer.github.io/AutoSpectral/reference/set.correction.active.md)
+  : Tick or Untick a Corrected Row
+- [`set.model.af.bend()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.af.bend.md)
+  : Learn and Store the AF Shape Bends of a Model
+- [`set.model.af.priors()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.af.priors.md)
+  : Fit or Refresh the AF Priors Held in a Model
+- [`set.model.corrections()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.corrections.md)
+  : Run Spectral Correction for the Groups of a Model and Store It
+- [`set.model.part()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.part.md)
+  : Add a Part to an AutoSpectral Model
+- [`set.model.samples()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.samples.md)
+  : Set the Per-Sample Table of an AutoSpectral Model
+- [`set.model.settled.spread()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.settled.spread.md)
+  : Settle the Spillover Spread and Store It in a Model
+- [`set.model.variant.terms()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.variant.terms.md)
+  : Learn the Spectral Variant Terms and Store Them in a Model
+- [`settle.spillover.spread()`](https://drcytometer.github.io/AutoSpectral/reference/settle.spillover.spread.md)
+  : Settle the Spillover Spread on the Controls
+- [`sim.flow.data()`](https://drcytometer.github.io/AutoSpectral/reference/sim.flow.data.md)
+  : Simulate Spectral Flow Cytometry Data
+- [`spectra.automated.steps.plot()`](https://drcytometer.github.io/AutoSpectral/reference/spectra.automated.steps.plot.md)
+  : Plot Automated Spectra Extraction Pipeline Steps
+- [`spectra.legacy.steps.plot()`](https://drcytometer.github.io/AutoSpectral/reference/spectra.legacy.steps.plot.md)
+  : Plot Legacy Spectra Extraction Pipeline Steps
+- [`spectra.standard.workflow.plot()`](https://drcytometer.github.io/AutoSpectral/reference/spectra.standard.workflow.plot.md)
+  : Plot Standard (Manual-Gating) Spectra Extraction Workflow
+- [`spectral.heatmap()`](https://drcytometer.github.io/AutoSpectral/reference/spectral.heatmap.md)
+  : Spectral Heatmap
+- [`spectral.messiness()`](https://drcytometer.github.io/AutoSpectral/reference/spectral.messiness.md)
+  : Spectral Messiness of a Fluorophore
+- [`spectral.mismatch.plot()`](https://drcytometer.github.io/AutoSpectral/reference/spectral.mismatch.plot.md)
+  : Spectral Mismatch Plot
+- [`spectral.reference.plot()`](https://drcytometer.github.io/AutoSpectral/reference/spectral.reference.plot.md)
+  : Spectral Reference Plot
+- [`spectral.ribbon.plot()`](https://drcytometer.github.io/AutoSpectral/reference/spectral.ribbon.plot.md)
+  : Spectral Ribbon Plot
+- [`spectral.trace()`](https://drcytometer.github.io/AutoSpectral/reference/spectral.trace.md)
+  : Plot Fluorophore Spectra Traces
+- [`spectral.variant.plot()`](https://drcytometer.github.io/AutoSpectral/reference/spectral.variant.plot.md)
+  : Spectral Variant Plot
+- [`spectral.variant.plot.dens()`](https://drcytometer.github.io/AutoSpectral/reference/spectral.variant.plot.dens.md)
+  : Spectral Variant Density Plot
+- [`suggest.af.profiles()`](https://drcytometer.github.io/AutoSpectral/reference/suggest.af.profiles.md)
+  : Suggest AF Profiles for Samples From Their Scatter
+- [`suggest.panel.swaps()`](https://drcytometer.github.io/AutoSpectral/reference/suggest.panel.swaps.md)
+  : Rank Replacement Fluorophores by Condition Number
+- [`test.af.accuracy()`](https://drcytometer.github.io/AutoSpectral/reference/test.af.accuracy.md)
+  : Test Autofluorescence Assignment Accuracy
+- [`tune.gate()`](https://drcytometer.github.io/AutoSpectral/reference/tune.gate.md)
+  : Tune Landmark Gate
+- [`unmix.af.basis()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.af.basis.md)
+  : Unmix With A Continuous Autofluorescence Basis
+- [`unmix.af.fwl()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.af.fwl.md)
+  : Unmix With Per-Cell Autofluorescence By Frisch-Waugh
+- [`unmix.af.gls()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.af.gls.md)
+  : Unmix Autofluorescence by GLS with Per-Node Covariance
+- [`unmix.autospectral()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.autospectral.md)
+  : Unmix AutoSpectral
+- [`unmix.autospectral.joint()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.autospectral.joint.md)
+  : Joint AutoSpectral Unmixing (Pure R)
+- [`unmix.corrected()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.corrected.md)
+  : Correct, Then Unmix
+- [`unmix.fcs()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.fcs.md)
+  : Unmix FCS Data
+- [`unmix.folder()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.folder.md)
+  : Unmix All FCS Files in a Directory
+- [`unmix.gls()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.gls.md)
+  : Unmix by Generalised Least Squares
+- [`unmix.m2pg()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.m2pg.md)
+  : Noise-Weighted Unmixing With the Positivity Prior (M2pg)
+- [`unmix.ols()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.ols.md)
+  : Unmix OLS
+- [`unmix.ols.fast()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.ols.fast.md)
+  : Unmix OLS Fast
+- [`unmix.per.cell.af()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.per.cell.af.md)
+  : Per-Cell AF Unmixing With the Noise Model
+- [`unmix.poisson()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.poisson.md)
+  : Unmix Using Poisson Regression
+- [`unmix.wls()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.wls.md)
+  : Unmix Using Weighted Least Squares
+- [`unmix.wls.fast()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.wls.fast.md)
+  : Unmix WLS Fast
+- [`unmix.wls.per.cell()`](https://drcytometer.github.io/AutoSpectral/reference/unmix.wls.per.cell.md)
+  : Unmix WLS Per Cell
+- [`unmixed.mxn.plot()`](https://drcytometer.github.io/AutoSpectral/reference/unmixed.mxn.plot.md)
+  : m \\\times\\ n Unmixed Biplot Grid
+- [`unmixed.nxn.plot()`](https://drcytometer.github.io/AutoSpectral/reference/unmixed.nxn.plot.md)
+  : n \\\times\\ n Unmixed Biplot Triangle
+- [`validate.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/validate.control.file.md)
+  : Validate Control File
+- [`writeFCS()`](https://drcytometer.github.io/AutoSpectral/reference/writeFCS.md)
+  : Write FCS File
+
+# Articles
+
+### Getting started
+
+- [What's New in
+  2.0](https://drcytometer.github.io/AutoSpectral/articles/Whats_New_2_0.md):
+- [The AutoSpectral
+  App](https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.md):
+- [01 Scripted
+  Workflow](https://drcytometer.github.io/AutoSpectral/articles/01_Automated_Spectral_Workflow.md):
+- [02 Creating the Control
+  File](https://drcytometer.github.io/AutoSpectral/articles/02_Control_File_example.md):
+- [02b Control File — Complex
+  Panels](https://drcytometer.github.io/AutoSpectral/articles/02b_Control_File_Complex_Example.md):
+- [03 Aurora
+  Example](https://drcytometer.github.io/AutoSpectral/articles/03_Aurora_example.md):
+- [04 ID7000
+  Example](https://drcytometer.github.io/AutoSpectral/articles/04_ID7000_WLS_example.md):
+
+### Controls and spectra
+
+- [05 Preparing
+  Controls](https://drcytometer.github.io/AutoSpectral/articles/05_Preparing_Controls.md):
+- [06
+  Gating](https://drcytometer.github.io/AutoSpectral/articles/06_Gating.md):
+- [07 Gating parameters for density
+  gating](https://drcytometer.github.io/AutoSpectral/articles/07_Gating_Parameters_Density.md):
+- [08 Controlled Gating: Landmarks and
+  Tuning](https://drcytometer.github.io/AutoSpectral/articles/08_Advanced_Gating.md):
+- [09 Control
+  clean-up](https://drcytometer.github.io/AutoSpectral/articles/09_Cleaning.md):
+
+### How it works
+
+- [10 Per-Cell
+  Autofluorescence](https://drcytometer.github.io/AutoSpectral/articles/10_Single_Cell_AutoFluorescence.md):
+- [11 Spectral Variation: Variant
+  Terms](https://drcytometer.github.io/AutoSpectral/articles/11_Per_Cell_Optimization.md):
+- [18 Noise Modelling and Weighted
+  Unmixing](https://drcytometer.github.io/AutoSpectral/articles/18_Weighted_Least_Squares.md):
+- [19 Spectral Correction (Fix My
+  Unmix)](https://drcytometer.github.io/AutoSpectral/articles/19_Correcting_Unmixing_Errors.md):
+
+### Using the results
+
+- [12 Re-running
+  AutoSpectral](https://drcytometer.github.io/AutoSpectral/articles/12_Reload_AutoSpectral.md):
+- [13
+  Plotting](https://drcytometer.github.io/AutoSpectral/articles/13_Plotting.md):
+- [14 Speed It Up (Why So
+  Slow?)](https://drcytometer.github.io/AutoSpectral/articles/14_Speed_It_Up.md):
+
+### Legacy
+
+- [Legacy Pipelines
+  (1.x)](https://drcytometer.github.io/AutoSpectral/articles/Legacy_Pipelines.md):
+- [01 Full Legacy Workflow
+  Example](https://drcytometer.github.io/AutoSpectral/articles/01_Full_AutoSpectral_Workflow.md):
+
+### About
+
+- [17
+  Acknowledgements](https://drcytometer.github.io/AutoSpectral/articles/17_Acknowledgements.md):
