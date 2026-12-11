@@ -175,9 +175,8 @@ check.channels <- function( spectral.channels, asp ) {
     vapply( spectral.channel, function( ch ) {
       p.idx.key <- names( p.names )[ which( p.names == ch ) ]
       if ( length( p.idx.key ) == 0 ) return( NA_character_ )
-      n <- gsub( "[^0-9]", "", p.idx.key )
-      val <- header[[ paste0( "$P", n, suffix ) ]]
-      if ( is.null( val ) ) NA_character_ else as.character( val )
+      key <- paste0( "$P", gsub( "[^0-9]", "", p.idx.key ), suffix )
+      if ( !key %in% names( header ) ) NA_character_ else as.character( header[[ key ]] )
     }, character( 1 ) ),
     spectral.channel
   )

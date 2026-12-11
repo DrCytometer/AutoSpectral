@@ -216,13 +216,25 @@ prepare.unmixing <- function(
   # 5. Settled spread
   settle.fp <- .inputs.fingerprint( noise.fp, spread.fp, profiles.fp, controls,
                                     args = .gating.args.fingerprint( args$settle ) )
+  settle.hit <- match( "settled.spread", state$stages$stage )
   model <- .run.stage(
     state, "settled.spread", settle.fp, reuse = model, verbose = verbose,
-    present = !"settled.spread" %in% redo && !is.null( model$settled.spread ),
+    present = !"settled.spread" %in% redo &&
+      ( !is.null( model$settled.spread ) || identical( state$stages$status[ settle.hit ], "skipped" ) ),
     run = function() do.call( set.model.settled.spread, .with.args(
       list( model = model, control.dir = control.dir, control.def.file = control.def.file, asp = asp,
             refit = "settled.spread" %in% redo, verbose = verbose, use.rcpp = .prepare.rcpp(),
             threads = threads ), args$settle ) ) )
+  # A settled spread that could not be fitted (no control with enough bright
+  # events) is recorded as skipped: the first-pass spread is used, and a
+  # later call with the same inputs does not try again.
+  settle.hit <- match( "settled.spread", state$stages$stage )
+  if ( is.null( model$settled.spread ) && identical( state$stages$status[ settle.hit ], "done" ) ) {
+    why <- state$stages$messages[ settle.hit ]
+    .skip.stage( state, "settled.spread", settle.fp,
+                 paste0( "not fitted, the first-pass spread is used", if ( !is.na( why ) ) paste0( ": ", why ) ),
+                 verbose )
+  }
   .check.stop.after( "settled.spread", stop.after )
 
   # 6. AF shape bends, under the settled spread

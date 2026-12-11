@@ -43,7 +43,9 @@
 #'    recorded in `unmixed_files.csv` once written; a file is unmixed again
 #'    only when its inputs (the model, its corrections, its row of the
 #'    sample table, the unmixing settings, the file itself) changed or its
-#'    output is missing.
+#'    output is missing. A file without every detector of the model (for
+#'    example one from another cytometer) is marked `"failed"`, with the
+#'    missing detectors in its messages, and the other files are unmixed.
 #'
 #' The run stops on missing or unreadable inputs and on an error raised by a
 #' step. The steps' own quality checks (a noise calibration out of band, a
@@ -479,13 +481,32 @@ run.autospectral <- function(
   }, logical( 1 ) )
   for ( key in basename( files$path )[ done ] ) .set.file.row( state, key, status = "reused" )
 
+  # Files without every detector of the model cannot be unmixed with it.
+  missing.detectors <- lapply( files$path, function( path ) {
+    h <- readFCSheader( path )[[ 1 ]]
+    setdiff( model$detectors, h[ grep( "^\\$P\\d+N$", names( h ) ) ] )
+  } )
+  unusable <- lengths( missing.detectors ) > 0L
+  for ( i in which( unusable ) )
+    .set.file.row( state, basename( files$path[ i ] ), folder = files$folder[ i ], status = "failed",
+                   fingerprint = file.fps[[ i ]], output = NA_character_, events = NA_real_, seconds = NA_real_,
+                   finished = .now.text(),
+                   messages = paste0( "Not unmixed: the file lacks ", length( missing.detectors[[ i ]] ),
+                                      " detector(s) of the model: ",
+                                      paste( missing.detectors[[ i ]], collapse = ", " ), "." ) )
+
   .run.stage(
-    state, "unmix", .inputs.fingerprint( file.fps ), verbose = verbose, present = all( done ),
+    state, "unmix", .inputs.fingerprint( file.fps ), verbose = verbose, present = all( done | unusable ),
     run = function() {
       model <- set.model.samples( model, table )
       corrected <- if ( applied ) !is.na( table$correction.group ) else
         vapply( table$file, function( f ) !is.na( .correction.group.of( model, f ) ), logical( 1 ) )
-      with.af <- table$file[ table$particle == "cells" & !is.na( table$af.profile ) & !done & !corrected ]
+      if ( any( unusable ) )
+        warning( "Not unmixed, lacking detectors of the model: ",
+                 paste( basename( files$path[ unusable ] ), collapse = ", " ), ". See unmixed_files.csv.",
+                 call. = FALSE )
+      with.af <- table$file[ table$particle == "cells" & !is.na( table$af.profile ) & !done & !corrected &
+                               !unusable ]
       if ( length( with.af ) ) {
         if ( verbose ) message( "\033[32m", "Fitting the AF priors of ", length( with.af ), " file(s)", "\033[0m" )
         model <- set.model.af.priors( model, asp, files = with.af, verbose = verbose )
@@ -495,7 +516,7 @@ run.autospectral <- function(
 
       for ( i in seq_len( nrow( files ) ) ) {
         key <- basename( files$path[ i ] )
-        if ( done[ i ] ) next
+        if ( done[ i ] || unusable[ i ] ) next
         out.dir <- file.path( state$dir, "unmixed", files$folder[ i ] )
         dir.create( out.dir, recursive = TRUE, showWarnings = FALSE )
         .set.file.row( state, key, folder = files$folder[ i ], status = "running", fingerprint = file.fps[[ i ]],

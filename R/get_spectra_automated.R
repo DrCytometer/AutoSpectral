@@ -395,8 +395,7 @@ get.spectra.automated <- function(
     allow.duplicate.controls = allow.duplicate.controls
   )
 
-  if ( !isTRUE( ctrl.issues ) && !allow.duplicate.controls &&
-       any( ctrl.issues$rule == "duplicate_fluorophore" ) ) {
+  if ( !allow.duplicate.controls && any( ctrl.issues$rule == "duplicate_fluorophore" ) ) {
     stop(
       paste(
         "Duplicate fluorophore names detected in the control file.",

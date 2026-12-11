@@ -422,6 +422,10 @@ set.model.af.bend <- function( model, asp, af.profile = NULL, refit = FALSE, ver
   t2
 }
 
+# A shape with no prior variance is pinned at 0 by a precision of
+# .BEND.FIXED. The systems holding it are then badly conditioned in the
+# reciprocal-condition sense but well posed, so they are solved without
+# solve()'s conditioning check (tol = 0), as the compiled code does.
 .bend.precision <- function( t2 ) ifelse( t2 > 0, 1 / pmax( t2, .BEND.TINY ), .BEND.FIXED )
 
 # Outside term of one event with detector weights w: A = E Q_W E', b =
@@ -445,7 +449,7 @@ set.model.af.bend <- function( model, asp, af.profile = NULL, refit = FALSE, ver
   w <- w0
   for ( it in seq_len( .BEND.ROBUST.PASSES ) ) {
     tm <- .bend.weighted.terms( d, S, E, w )
-    cc <- solve.default( tm$a + diag( prec, nrow( E ) ), tm$b )
+    cc <- solve.default( tm$a + diag( prec, nrow( E ) ), tm$b, tol = 0 )
     left <- d - as.vector( crossprod( E, cc ) ) - as.vector( crossprod( S, tm$mz - tm$mx %*% cc ) )
     w <- w0 * pmin( 1, .BEND.ROBUST.Z / pmax( abs( left ) * sqrt( w0 ), .BEND.TINY ) )
   }
@@ -499,8 +503,8 @@ set.model.af.bend <- function( model, asp, af.profile = NULL, refit = FALSE, ver
     om <- omega[ i, ]
     A <- tm$a + g %*% ( om * t( g ) )
     diag( A ) <- diag( A ) + prec[ i, ]
-    cc <- solve.default( A, tm$b + as.vector( g %*% ( om * u[ i, ] ) ) )
-    h <- solve.default( A, g )
+    cc <- solve.default( A, tm$b + as.vector( g %*% ( om * u[ i, ] ) ), tol = 0 )
+    h <- solve.default( A, g, tol = 0 )
     q <- colSums( g * h )
     delta <- ( as.vector( crossprod( g, cc ) ) - om * u[ i, ] * q ) / pmax( 1 - om * q, 1e-12 )
     out[ i, ] <- u[ i, ] - delta

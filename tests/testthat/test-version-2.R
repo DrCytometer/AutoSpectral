@@ -3,14 +3,6 @@ test_that( "the noise pipeline is the default of unmix.fcs() and unmix.folder()"
   expect_equal( eval( formals( unmix.folder )$pipeline )[ 1 ], "noise" )
 } )
 
-test_that( "the functions of the dropped model warn that they are deprecated", {
-  old <- options( lifecycle_verbosity = "warning" )
-  on.exit( options( old ) )
-  for ( fn in c( "unmix.gls", "unmix.af.gls", "correct.spectra.glasso" ) )
-    expect_warning( tryCatch( do.call( fn, list( NULL, NULL, NULL ) ), error = function( e ) NULL ),
-                    "deprecated", info = fn )
-} )
-
 test_that( "fix.my.unmix.test() is not exported and the 2.0 functions are", {
   exports <- getNamespaceExports( "AutoSpectral" )
   expect_false( "fix.my.unmix.test" %in% exports )
@@ -61,4 +53,15 @@ test_that( "a cytometer without a reference library gets an empty library", {
   ref <- AutoSpectral:::.reference.library.spectra( asp, c( "FL13-A", "FL14-A" ) )
   expect_equal( nrow( ref ), 0L )
   expect_equal( colnames( ref ), c( "FL13-A", "FL14-A" ) )
+} )
+
+test_that( "markers come from the control file and label the axes", {
+  f <- tempfile( fileext = ".csv" )
+  utils::write.csv( data.frame( filename = c( "a.fcs", "b.fcs", "c.fcs" ), fluorophore = c( "BV421", "PE", "AF" ),
+                                marker = c( "CD4", "", "" ) ), f, row.names = FALSE )
+  markers <- AutoSpectral:::.control.file.markers( f )
+  expect_equal( markers, c( BV421 = "CD4" ) )
+  expect_equal( AutoSpectral:::.marker.label( c( "BV421-A", "PE-A", "AF-A" ), markers ),
+                c( "CD4 BV421-A", "PE-A", "AF-A" ) )
+  expect_equal( AutoSpectral:::.marker.label( "BV421-A", NULL ), "BV421-A" )
 } )

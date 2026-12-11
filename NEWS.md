@@ -344,6 +344,22 @@ folders, so control files may list controls in subfolders of `control.dir`.
 
 ## Changes
 
+- `check.control.file()` returns a data frame with no rows when it finds no
+issues, as documented, instead of `TRUE`.
+- `run.autospectral()`: a sample file without every detector of the model
+(for example one from another cytometer) is marked `"failed"` in
+`unmixed_files.csv` with the detectors it lacks, and the other files are
+unmixed; the run no longer stops at it.
+- The settled spread stage is recorded as skipped, with the reason, when no
+control gives enough bright events to fit it; a later call with the same
+inputs keeps the first-pass spread instead of trying again.
+- The detector voltage check reads a detector without a voltage (or gain)
+keyword as missing instead of stopping with "subscript out of bounds".
+- The R path of the AF shape bend solves the systems in which a shape is
+held at zero without `solve()`'s conditioning check, as the compiled code
+does; before, it stopped with "system is computationally singular".
+- Fluorophore database: ViaDye Red (Live-or-Dye 615/740).
+
 - `get.spillover.spread()`, `learn.variant.terms()` /
 `set.model.variant.terms()` and `settle.spillover.spread()` /
 `set.model.settled.spread()` read the controls, universal negatives and

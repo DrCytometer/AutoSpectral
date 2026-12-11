@@ -23,3 +23,9 @@ test_that( "readFCS reads chosen columns", {
   path <- write.test.fcs( mat )
   expect_equal( unname( readFCS( path, columns = c( "C2", "C5" ) ) ), unname( mat[ , c( 2, 5 ) ] ) )
 } )
+
+test_that( "a detector without a voltage keyword reads as NA", {
+  header <- c( "$P1N" = "V1-A", "$P1G" = "139", "$P2N" = "V2-A", "$P2V" = "450" )
+  expect_equal( AutoSpectral:::.extract.spectral.voltages( header, c( "V1-A", "V2-A", "V3-A" ), "V" ),
+                c( "V1-A" = NA, "V2-A" = "450", "V3-A" = NA ) )
+} )
