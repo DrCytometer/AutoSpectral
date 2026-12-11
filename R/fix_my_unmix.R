@@ -311,13 +311,18 @@
 
 #' Median off-target abundance within a fluorophore's own population, as a
 #' fraction of its own signal. Needs no ground truth, so it is the acceptance
-#' test that survives into production.
+#' test that survives into production. More than `max.events` events are
+#' subsampled: afresh, or with `priority` (one per event) in that fixed
+#' order (`.sc.stable.subsample()`).
 #' @noRd
-.fix.leakage <- function( raw.data, design, target, panel, max.events = 20000L ) {
+.fix.leakage <- function( raw.data, design, target, panel, max.events = 20000L,
+                          priority = NULL, key = 0L ) {
 
-  if ( nrow( raw.data ) > max.events )
-    raw.data <- raw.data[ sample.int( nrow( raw.data ), max.events ), ,
-                          drop = FALSE ]
+  if ( nrow( raw.data ) > max.events ) {
+    rows <- if ( is.null( priority ) ) sample.int( nrow( raw.data ), max.events ) else
+      .sc.stable.subsample( seq_len( nrow( raw.data ) ), max.events, priority, key )
+    raw.data <- raw.data[ rows, , drop = FALSE ]
+  }
 
   unmixed <- unmix.ols.fast( raw.data, design )
   colnames( unmixed ) <- rownames( design )

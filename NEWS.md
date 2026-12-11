@@ -3,7 +3,8 @@
 ## New features
 
 - Spectral Correction, ported from Honeychrome (frozen at Honeychrome
-`979c85e`, 9 Dec 2026): `fix.my.unmix()` now corrects reference spectra from
+`d2d4ae0` with its later changes to `stable_subsample` and `glasso_row`,
+11 Dec 2026): `fix.my.unmix()` now corrects reference spectra from
 fully stained samples exactly as Honeychrome's Spectral Correction does, with
 its defaults: positivity boundaries and per-event noise from each control's
 spread in two terms (per unit of brightness and per unit squared), the
@@ -20,6 +21,17 @@ spillover matrix to 2e-16 and the same accepted rows and gate decisions over
 24 option settings. **Breaking:** `fix.my.unmix()` takes an
 `autospectral.model` and FCS file paths; the 1.x arguments (`flow.control`,
 `variants`, `bg.mode`, `af.spectra` and the others) are gone.
+- Spectral Correction has four settings, off by default, that put a graded
+answer in the place of a yes or no (as Honeychrome's): `stable.draws` (every
+subsample and split of the events follows one fixed random order, so a set
+that gains or loses an event keeps the rest of its subsample),
+`glasso.share` (a pair's agreement with the joint lasso is scaled by the
+share of the lasso's fits that keep it), `eligibility.ramp` with
+`eligibility.low` and `eligibility.high` (a pair's coverage, rise and span
+tests scale its trust along a ramp about each cut instead of refusing it),
+and `hypernegative.graded` (a coefficient only partly let through by the
+hypernegative weight stays whole, with its trust scaled by that part). With
+the defaults the results are unchanged.
 - `set.model.corrections()`: runs Spectral Correction for each correction
 group of the model's sample table, measures the spillover spread again on
 the controls under each group's corrected spectra, and stores it in the
@@ -57,7 +69,8 @@ group with Active ticks, the spectral change heatmap and base against corrected 
 sample unmixed with the base and with the corrected spectra side by side
 (axis scales shared); whether the run unmixes with the corrections and for
 which sample folders. The Run page and the Samples page no longer set
-correction groups.
+correction groups. Tick folder ticks every listed sample of a chosen sample
+folder, keeping the other ticks.
 - Several AF profiles per sample, as in Honeychrome: a sample table's
 `af.profile` can name several profiles separated by `";"` (for example
 lymphocytes and monocytes). Their spectra are stacked into one AF library,
@@ -458,6 +471,8 @@ belong to was dropped in favour of the `"noise"` pipeline (`unmix.fcs()` with
 a model from `prepare.unmixing()`, `unmix.per.cell.af()`) and Spectral
 Correction (`fix.my.unmix()`). They will be removed in a later release.
 - `fix.my.unmix.test()` is no longer exported.
+- `correct.unmixing.signatures()` is deprecated and warns when called; use
+`fix.my.unmix()` (Spectral Correction).
 
 # AutoSpectral 1.9.1 (2026-12-01)
 

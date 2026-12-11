@@ -96,6 +96,8 @@
   min.deg.start = 0.1, huber.k = 1.345, huber.max.iter = 100L, huber.tol = 1e-4,
   residual.gate = "restricted", residual.margin = 0, restricted.folds = 5L, restricted.min.z = 3,
   use.kernel = TRUE, n.threads = 1L, keep.history = FALSE, seed = 42L,
+  stable.draws = FALSE, glasso.share = FALSE, eligibility.ramp = FALSE, eligibility.low = 0.5,
+  eligibility.high = 2, hypernegative.graded = FALSE,
   smooth.updates = TRUE, smooth.rounds = 10L, smooth.fraction = 0.5, smooth.mode = "damped",
   smooth.step = "row", relax.from = 6L, relax.settings = .SC.GATES.LIFTED,
   consensus.min.rounds = 0.6, consensus.max.spread = 0.5,
@@ -186,7 +188,8 @@
       s$shared.cosine > 0 && s$shared.cosine < 1 && s$shared.min.slope >= 0 && s$shared.power >= 0 &&
       s$shared.alignment >= 0 && s$shared.alignment <= 1,
     "The AF penalty needs a positive width." = s$af.penalty.width > 0,
-    "The AF exclusion needs a number of directions of 0 (off) or more." = s$af.exclude >= 0
+    "The AF exclusion needs a number of directions of 0 (off) or more." = s$af.exclude >= 0,
+    "The eligibility ramp needs 0 < low < high." = s$eligibility.low > 0 && s$eligibility.low < s$eligibility.high
   )
   failed <- names( checks )[ !vapply( checks, isTRUE, logical( 1 ) ) ]
   if ( length( failed ) ) stop( failed[ 1 ], call. = FALSE )
@@ -223,6 +226,55 @@
 .sc.draw <- function( idx, k ) {
   if ( length( idx ) <= k ) return( idx )
   sort( idx[ sample.int( length( idx ), k ) ] )
+}
+
+# Stable draws (setting stable.draws). Every subsample and split of the
+# stained events follows one fixed random order of the events: `priority`
+# holds one uniform number per event, drawn once, and `key` (a purpose
+# times 1000 plus a fluorophore) turns that order by a multiple of the
+# golden ratio, so each purpose and fluorophore reads its own order from
+# the one vector. A set that gains or loses an event then changes its
+# subsample by at most one event, where a fresh draw from the changed set
+# would replace all of it.
+.SC.STREAM <- c( evidence = 1L, lasso = 2L, slopes = 3L, downsample = 4L, smooth = 5L, line = 6L, order = 7L,
+                 leakage = 8L, folds = 9L, halves = 10L )
+.SC.ORDER.TURN <- 0.6180339887498949
+
+.sc.stream.key <- function( stream, f ) .SC.STREAM[[ stream ]] * 1000L + ( f - 1L )
+
+# The `size` of `members` (indices into `priority`) that come first in the
+# order, sorted. Only the members near the front of the order are ranked:
+# those below a cut six standard deviations above the subsample's share of
+# the set (all of them in the rare case that this leaves too few).
+.sc.stable.subsample <- function( members, size, priority, key = 0L ) {
+  size <- as.integer( size )
+  n <- length( members )
+  if ( n <= size ) return( members )
+  order <- priority[ members ] + key * .SC.ORDER.TURN
+  order <- order - floor( order )
+  front <- which( order < ( size + 6 * sqrt( size ) ) / n )
+  if ( length( front ) < size ) front <- seq_len( n )
+  picked <- front[ order( order[ front ] )[ seq_len( size ) ] ]
+  sort( members[ picked ] )
+}
+
+# The part (1 to `parts`) each event falls in, from its own place in the
+# order: an event keeps its part whichever other events are in the set.
+.sc.stable.parts <- function( priority, parts, key = 0L ) {
+  order <- priority + key * .SC.ORDER.TURN
+  order <- order - floor( order )
+  pmin( as.integer( order * parts ), parts - 1L ) + 1L
+}
+
+# Eligibility ramp: 0 where `value` is at most `low` times `cut`, 1 from
+# `high` times it, and a smooth S-curve in log( value / cut ) between (a half
+# at the cut when low and high are reciprocal). 0 when either is not a
+# number; a cut of zero or less is passed by any value above it.
+.sc.cut.ramp <- function( value, cut, low, high ) {
+  if ( !( is.finite( value ) && is.finite( cut ) ) ) return( 0 )
+  if ( cut <= 0 ) return( as.numeric( value > cut ) )
+  if ( value <= 0 ) return( 0 )
+  .fix.smoothstep( log( value / cut ), log( low ), log( high ) )
 }
 
 
@@ -425,13 +477,16 @@
 }
 
 # Clearly positive events of every source and the weight they earn.
-.sc.source.evidence <- function( u, u0, thresholds, spread, s, n.events, square = NULL ) {
+# `priority` (one per event, or NULL) is the negative bound's stable
+# subsampling.
+.sc.source.evidence <- function( u, u0, thresholds, spread, s, n.events, square = NULL, priority = NULL ) {
   n.fluor <- ncol( u )
   tm <- .sc.spread.thresholds( u, thresholds, spread, s$spread.kappa, square = square )
   tm0 <- .sc.spread.thresholds( u0, thresholds, spread, s$spread.kappa, square = square )
   dyn <- .sc.dynamic.range( u, thresholds )
   bound <- vapply( seq_len( n.fluor ), function( f )
-    .fix.negative.bound( u[ , f ], tm[ , f ], s$negative.tail, s$negative.bound.events ), numeric( 1 ) )
+    .fix.negative.bound( u[ , f ], tm[ , f ], s$negative.tail, s$negative.bound.events,
+                         priority = priority, key = .sc.stream.key( "evidence", f ) ), numeric( 1 ) )
   t.clear <- pmax( tm, matrix( bound, nrow( u ), n.fluor, byrow = TRUE ) )
   clear <- u > t.clear
   clear0 <- u0 > pmax( tm0, matrix( bound, nrow( u0 ), n.fluor, byrow = TRUE ) )
@@ -521,17 +576,22 @@
 #' `fix_envelope_source_rcpp()` and `use.kernel` is set, else in R, with the
 #' same numbers.
 #'
+#' With `priority` (one per event) the bulk and the bright events are
+#' subsampled in that fixed order, turned by `key` (`.sc.stable.subsample()`).
+#'
 #' @return A list of per-channel vectors, or NULL when too few events
 #'   remain.
 #'
 #' @noRd
-.sc.envelope.slopes <- function( u, tm, ntm, t.clear, src, chans, spread.var, neg.var, source.mask, start, s ) {
+.sc.envelope.slopes <- function( u, tm, ntm, t.clear, src, chans, spread.var, neg.var, source.mask, start, s,
+                                 priority = NULL, key = 0L ) {
   m <- length( chans )
   x <- u[ , src ]
   t.source <- t.clear[ , src ]
   keep <- if ( is.null( source.mask ) ) seq_along( x ) else which( source.mask | x <= t.source )
   x <- x[ keep ]
   t.source <- t.source[ keep ]
+  if ( !is.null( priority ) ) priority <- priority[ keep ]
   n <- length( x )
   if ( n < s$min.negative.events ) return( NULL )
 
@@ -542,6 +602,9 @@
   bulk <- which( !pos )
   if ( m == 0L || length( bright ) < floor.n || length( bulk ) < floor.n ) {
     bright <- bulk <- integer( 0 )
+  } else if ( !is.null( priority ) ) {
+    bulk <- .sc.stable.subsample( bulk, s$max.truncated.events, priority, key )
+    bright <- .sc.stable.subsample( bright, s$max.truncated.events, priority, key )
   } else {
     picked <- .sc.with.seed( seed, list( bulk = .sc.draw( bulk, s$max.truncated.events ),
                                          bright = .sc.draw( bright, s$max.truncated.events ) ) )
@@ -711,14 +774,27 @@
 # One row of the residual spillover matrix by neighbourhood-selection lasso:
 # the largest lambda giving up no more than glasso.margin.frac of the
 # split-half holdout's error reduction, refitted by least squares on its
-# selection (glasso.refit).
-.sc.glasso.row <- function( X, y, s ) {
+# selection (glasso.refit). `half` (0 or 1 per event) names the two halves;
+# by default every other event.
+#
+# With `with.share` the result is list( beta, share ): for every source, the
+# share of the fits that keep it, over the fit on all events and on each
+# half, at the chosen lambda and its two neighbours on the grid. A source
+# kept by some of those fits but not by the chosen one gets its coefficient
+# from least squares (centred, no intercept column) on every source any of
+# them keeps, so its size can be compared with the pair slope.
+.sc.glasso.row <- function( X, y, s, half = NULL, with.share = FALSE ) {
   full <- .sc.lasso.path( X, y, NULL, s$glasso.n.lambda, s$glasso.lambda.min.ratio )
   grid <- full$lambda
-  if ( !any( grid > 0 ) ) return( rep( 0, ncol( X ) ) )
-  half <- ( seq_along( y ) - 1L ) %% 2L
+  if ( !any( grid > 0 ) ) {
+    if ( with.share ) return( list( beta = rep( 0, ncol( X ) ), share = rep( 0, ncol( X ) ) ) )
+    return( rep( 0, ncol( X ) ) )
+  }
+  if ( is.null( half ) ) half <- ( seq_along( y ) - 1L ) %% 2L
+  half.paths <- list()
   holdout <- function( train, test ) {
     fit <- .sc.lasso.path( X[ train, , drop = FALSE ], y[ train ], grid, s$glasso.n.lambda, s$glasso.lambda.min.ratio )
+    half.paths[[ length( half.paths ) + 1L ]] <<- fit$beta
     pred <- X[ test, , drop = FALSE ] %*% fit$beta + matrix( fit$intercept, sum( test ), length( grid ), byrow = TRUE )
     colMeans( ( y[ test ] - pred )^2 )
   }
@@ -735,15 +811,37 @@
     coef[ !is.finite( coef ) ] <- 0
     beta[ support ] <- coef
   }
-  beta
+  if ( !with.share ) return( beta )
+  near <- intersect( li + -1:1, seq_along( grid ) )
+  paths <- c( list( full$beta ), half.paths )
+  kept <- do.call( cbind, lapply( paths, function( path ) path[ , near, drop = FALSE ] != 0 ) )
+  share <- rowMeans( kept )
+  some <- which( share > 0 )
+  extra <- !some %in% support
+  if ( any( extra ) ) {
+    centred <- sweep( X[ , some, drop = FALSE ], 2, colMeans( X[ , some, drop = FALSE ] ), "-" )
+    fitted <- qr.coef( qr( crossprod( centred ) ), crossprod( centred, y - mean( y ) ) )
+    fitted[ !is.finite( fitted ) ] <- 0
+    beta[ some[ extra ] ] <- fitted[ extra ]
+  }
+  list( beta = beta, share = share )
 }
 
 # Residual spillover matrix (source x target) by the joint lasso of each
 # target's negative events on every other fluorophore; `warm` (source x
 # target slopes) is removed from the first negativity mask.
-.sc.glasso.matrix <- function( u, tm, thresholds, neg.var, s, warm = NULL ) {
+#
+# With `priority` (one per event) the target-negative events are subsampled
+# in that fixed order and the lasso's two halves are the events of even and
+# of odd index. With `with.share` the matrix carries attribute "share"
+# (source x target): the share of the lasso's fits that keep each pair
+# (.sc.glasso.row()). The negativity mask then removes each coefficient
+# times its share, and with eligibility.ramp the span and rise tests scale
+# the share along their ramps where otherwise they zero the coefficient.
+.sc.glasso.matrix <- function( u, tm, thresholds, neg.var, s, warm = NULL, priority = NULL, with.share = FALSE ) {
   n.fluor <- ncol( u )
   out <- matrix( 0, n.fluor, n.fluor )
+  share.out <- if ( with.share ) matrix( 0, n.fluor, n.fluor ) else NULL
   lifted.all <- NULL
   if ( !is.null( warm ) ) {
     warm.off <- warm
@@ -756,13 +854,21 @@
     neg.mask <- u[ , t ] - lifted <= tm[ , t ]
     neg <- which( neg.mask )
     if ( length( neg ) < s$min.negative.events ) next
-    beta <- NULL
+    beta <- kept.in <- NULL
     for ( p in seq_len( max( as.integer( s$max.mask.passes ), 1L ) ) ) {
-      idx <- .sc.draw( neg, s$max.truncated.events )
-      b <- .sc.glasso.row( u[ idx, sources, drop = FALSE ], u[ idx, t ], s )
+      idx <- if ( is.null( priority ) ) .sc.draw( neg, s$max.truncated.events ) else
+        .sc.stable.subsample( neg, s$max.truncated.events, priority, .sc.stream.key( "lasso", t ) )
+      fit <- .sc.glasso.row( u[ idx, sources, drop = FALSE ], u[ idx, t ], s,
+                             half = if ( is.null( priority ) ) NULL else ( idx - 1L ) %% 2L, with.share = with.share )
+      b <- if ( with.share ) fit$beta else fit
       b[ !is.finite( b ) | abs( b ) < s$glasso.tolerance | abs( b ) > s$max.coefficient ] <- 0
       beta <- b
-      nxt.mask <- u[ , t ] - as.numeric( u[ , sources, drop = FALSE ] %*% b ) <= tm[ , t ]
+      b.mask <- b
+      if ( with.share ) {
+        kept.in <- ifelse( b != 0, fit$share, 0 )
+        b.mask <- b * kept.in
+      }
+      nxt.mask <- u[ , t ] - as.numeric( u[ , sources, drop = FALSE ] %*% b.mask ) <= tm[ , t ]
       if ( sum( nxt.mask ) < s$min.negative.events ) break
       settled <- sum( xor( neg.mask, nxt.mask ) ) / max( length( neg ), 1L ) <= s$mask.tolerance
       neg.mask <- nxt.mask
@@ -772,11 +878,21 @@
     noise <- sqrt( max( neg.var[ t ], 0 ) )
     for ( k in which( beta != 0 ) ) {
       span <- if ( length( neg ) > 1L ) diff( range( u[ neg, sources[ k ] ] ) ) else 0
-      if ( !( span > s$min.span * abs( thresholds[ sources[ k ] ] ) && abs( beta[ k ] ) * span >= s$min.rise * noise ) )
+      span.cut <- s$min.span * abs( thresholds[ sources[ k ] ] )
+      rise.cut <- s$min.rise * noise
+      if ( !is.null( kept.in ) && s$eligibility.ramp ) {
+        kept.in[ k ] <- kept.in[ k ] *
+          .sc.cut.ramp( span, span.cut, s$eligibility.low, s$eligibility.high ) *
+          .sc.cut.ramp( abs( beta[ k ] ) * span, rise.cut, s$eligibility.low, s$eligibility.high )
+        if ( kept.in[ k ] <= 0 ) beta[ k ] <- 0
+      } else if ( !( span > span.cut && abs( beta[ k ] ) * span >= rise.cut ) ) {
         beta[ k ] <- 0
+      }
     }
     out[ sources, t ] <- beta
+    if ( with.share ) share.out[ sources, t ] <- ifelse( beta != 0, kept.in, 0 )
   }
+  if ( with.share ) attr( out, "share" ) <- share.out
   out
 }
 
@@ -786,10 +902,14 @@
 # ---------------------------------------------------------------------------
 
 # Relative change of the OLS residual sum of squares of `raw` when the design
-# changes; NA without events or residual.
-.sc.residual.change <- function( raw, design, design.trial, seed, max.events = 20000L ) {
+# changes; NA without events or residual. Subsampled as .fix.leakage().
+.sc.residual.change <- function( raw, design, design.trial, seed, max.events = 20000L, priority = NULL, key = 0L ) {
   if ( !nrow( raw ) ) return( NA_real_ )
-  if ( nrow( raw ) > max.events ) raw <- raw[ .sc.with.seed( seed, sample.int( nrow( raw ), max.events ) ), , drop = FALSE ]
+  if ( nrow( raw ) > max.events ) {
+    rows <- if ( is.null( priority ) ) .sc.with.seed( seed, sample.int( nrow( raw ), max.events ) ) else
+      .sc.stable.subsample( seq_len( nrow( raw ) ), max.events, priority, key )
+    raw <- raw[ rows, , drop = FALSE ]
+  }
   rss <- function( d ) { r <- raw - .sc.unmix.ols( raw, d ) %*% d; sum( r * r ) }
   before <- rss( design )
   if ( !( before > 0 ) ) return( NA_real_ )
@@ -923,13 +1043,23 @@
                                                   span.fraction = s$span.fraction, verbose = FALSE ),
                        error = function( e ) NULL )
 
+  # the joint lasso over the channels that are not excluded (zero rows and
+  # columns for those), with glasso.share the share of the lasso's fits
+  # that keep each pair (else NULL)
   joint.lasso <- function( u, tm, thresholds, neg.var, warm = NULL ) {
-    if ( !any( excluded ) ) return( .sc.glasso.matrix( u, tm, thresholds, neg.var, s, warm ) )
+    if ( !any( excluded ) ) {
+      out <- .sc.glasso.matrix( u, tm, thresholds, neg.var, s, warm, draw.order, s$glasso.share )
+      return( list( joint = out[ , , drop = FALSE ], share = attr( out, "share" ) ) )
+    }
     out <- matrix( 0, n.fluor, n.fluor )
-    if ( length( kept ) < 2L ) return( out )
-    out[ kept, kept ] <- .sc.glasso.matrix( u[ , kept, drop = FALSE ], tm[ , kept, drop = FALSE ], thresholds[ kept ],
-                                            neg.var[ kept ], s, if ( is.null( warm ) ) NULL else warm[ kept, kept ] )
-    out
+    share <- if ( s$glasso.share ) matrix( 0, n.fluor, n.fluor ) else NULL
+    if ( length( kept ) < 2L ) return( list( joint = out, share = share ) )
+    fit <- .sc.glasso.matrix( u[ , kept, drop = FALSE ], tm[ , kept, drop = FALSE ], thresholds[ kept ],
+                              neg.var[ kept ], s, if ( is.null( warm ) ) NULL else warm[ kept, kept ],
+                              draw.order, s$glasso.share )
+    out[ kept, kept ] <- fit
+    if ( s$glasso.share ) share[ kept, kept ] <- attr( fit, "share" )
+    list( joint = out, share = share )
   }
 
   stained.fit <- stained
@@ -943,6 +1073,10 @@
                          residual = stained$residual[ keep, , drop = FALSE ], af.idx = stained$af.idx[ keep ],
                          af.scale = stained$af.scale[ keep ] )
   }
+  # stable.draws: one uniform number per event, drawn once, that every
+  # subsample and split of the events is read from
+  draw.order <- if ( s$stable.draws )
+    .sc.with.seed( .sc.seed( s$seed, .SC.STREAM[[ "order" ]] ), stats::runif( nrow( stained.fit$abundance ) ) ) else NULL
 
   parent.of <- rep( NA_integer_, n.fluor )
   for ( tandem in names( tandems ) ) {
@@ -992,21 +1126,25 @@
     neg.var <- .sc.col.mad( u0 )^2
     tm <- .sc.spread.thresholds( u, thresholds, bound.line, s$spread.kappa, square = bound.square )
     ntm <- .sc.spread.thresholds( u, thr$lower, bound.line, s$spread.kappa, side = "lower", square = bound.square )
-    evidence <- .sc.source.evidence( u, u0, thresholds, bound.line, s, n.events, square = bound.square )
+    evidence <- .sc.source.evidence( u, u0, thresholds, bound.line, s, n.events, square = bound.square,
+                                     priority = draw.order )
     t.clear <- evidence$t.clear
     dominant <- evidence$dominant
 
     marker <- eye
     trust <- eye
+    taken.part <- matrix( 1, n.fluor, n.fluor )   # hypernegative.graded: the part of each coefficient that passes
     pair.log <- list()
     source.log <- list()
     rows.of <- vector( "list", n.fluor )
     cand <- list( src = integer( 0 ), ch = integer( 0 ), r = integer( 0 ) )
-    joint <- NULL
+    joint <- joint.share <- NULL
     anchored <- matrix( 0, n.fluor, n.fluor )
     if ( s$glasso.check && !s$glasso.warm ) {
       say( paste( "Phase one: iteration", it, "joint lasso" ) )
-      joint <- joint.lasso( u, tm, thresholds, neg.var )
+      jl <- joint.lasso( u, tm, thresholds, neg.var )
+      joint <- jl$joint
+      joint.share <- jl$share
     }
 
     for ( src in seq_len( n.fluor ) ) {
@@ -1032,14 +1170,16 @@
       spread.var <- if ( is.null( spread.fl ) ) rep( 0, length( chans ) ) else spread.fl[ src, chans ]
       if ( w.src > 0 )
         est <- .sc.envelope.slopes( u, tm, ntm, t.clear, src, chans, spread.var, neg.var[ chans ], src.mask,
-                                    slope.warm[ src, chans ], s )
+                                    slope.warm[ src, chans ], s, draw.order, .sc.stream.key( "slopes", src ) )
 
       own.bulk <- function() {
         own <- u[ , src ] > t.clear[ , src ]
         if ( !is.null( dominant ) ) own <- own & dominant == src
         bulk <- which( u[ , src ] <= t.clear[ , src ] )
         if ( sum( own ) < s$min.negative.events || length( bulk ) < s$min.bin.negative ) return( NULL )
-        bulk <- bulk[ seq( 1L, length( bulk ), by = max( 1L, length( bulk ) %/% as.integer( s$max.truncated.events ) ) ) ]
+        bulk <- if ( is.null( draw.order ) )
+          bulk[ seq( 1L, length( bulk ), by = max( 1L, length( bulk ) %/% as.integer( s$max.truncated.events ) ) ) ] else
+          .sc.stable.subsample( bulk, s$max.truncated.events, draw.order, .sc.stream.key( "line", src ) )
         x.own <- u[ own, src ] - stats::median( u[ bulk, src ] )
         if ( !all( x.own > 0 ) ) return( NULL )
         list( own = own, bulk = bulk, x = x.own )
@@ -1064,7 +1204,8 @@
           sub <- chans[ started ]
           again <- .sc.with.seed( .sc.seed( s$seed, 6L, src, it ), .sc.envelope.slopes(
             u, tm, ntm, t.clear, src, sub, spread.var[ started ], neg.var[ sub ], src.mask,
-            vapply( as.character( started ), function( ci ) line.of[[ ci ]][ 1 ], numeric( 1 ) ), s ) )
+            vapply( as.character( started ), function( ci ) line.of[[ ci ]][ 1 ], numeric( 1 ) ), s,
+            draw.order, .sc.stream.key( "slopes", src ) ) )
           if ( !is.null( again ) ) {
             for ( key in c( "slope", "slope.anchored", "se", "slope.alt", "disagreement", "coverage", "n", "span",
                             "noise", "se.fit" ) )
@@ -1093,7 +1234,7 @@
                      slope.median = NA_real_, se = NA_real_, se.fit = NA_real_, disagreement = NA_real_,
                      coverage = NA_real_, span = NA_real_, noise = NA_real_, not.eligible = "no.slope",
                      slope.glasso = if ( is.null( joint ) ) NA_real_ else joint[ src, ch ], glasso.agreement = NA_real_,
-                     source.weight = w.src, hypernegative.base = NA_real_, hypernegative.after = NA_real_,
+                     glasso.share = NA_real_, eligibility = NA_real_, source.weight = w.src, hypernegative.base = NA_real_, hypernegative.after = NA_real_,
                      hypernegative.new = NA_real_, shared.sources = 1L, shared.factor = 1, trust = 0,
                      line.slope = NA_real_, line.share = NA_real_, zero.share = NA_real_, line.start = FALSE,
                      line.part = 1, hypernegative.part = 1, proportion.share = NA_real_, majority = FALSE,
@@ -1116,11 +1257,29 @@
                   "noise" ) ] <- list( slope.use, est$slope[ ci ], est$slope.alt[ ci ], est$se[ ci ], est$se.fit[ ci ],
                                        est$disagreement[ ci ], est$coverage[ ci ], est$span[ ci ], est$noise[ ci ] )
         }
-        not.eligible <- if ( is.null( est ) || !is.finite( slope.use ) ) "no.slope" else
-          if ( !isTRUE( est$coverage[ ci ] >= s$min.negative.frac ) ) "coverage" else
+        eligible <- 1
+        if ( is.null( est ) || !is.finite( slope.use ) ) {
+          not.eligible <- "no.slope"
+        } else if ( s$eligibility.ramp ) {
+          # each test scales the pair's trust along a ramp about its cut (the
+          # size test stays a limit); the first test that leaves no trust is
+          # the one named
+          parts <- c(
+            coverage = .sc.cut.ramp( est$coverage[ ci ], s$min.negative.frac, s$eligibility.low, s$eligibility.high ),
+            size = as.numeric( abs( slope.use ) <= s$max.coefficient ),
+            rise = .sc.cut.ramp( abs( slope.use ) * est$span[ ci ], s$min.rise * est$noise[ ci ], s$eligibility.low,
+                                 s$eligibility.high ),
+            span = .sc.cut.ramp( est$span[ ci ], s$min.span * abs( thresholds[ src ] ), s$eligibility.low,
+                                 s$eligibility.high ) )
+          not.eligible <- if ( any( parts <= 0 ) ) names( parts )[ which( parts <= 0 )[ 1 ] ] else ""
+          eligible <- prod( parts )
+          row$eligibility <- eligible
+        } else {
+          not.eligible <- if ( !isTRUE( est$coverage[ ci ] >= s$min.negative.frac ) ) "coverage" else
             if ( !( abs( slope.use ) <= s$max.coefficient ) ) "size" else
               if ( !isTRUE( abs( slope.use ) * est$span[ ci ] >= s$min.rise * est$noise[ ci ] ) ) "rise" else
                 if ( !isTRUE( est$span[ ci ] > s$min.span * abs( thresholds[ src ] ) ) ) "span" else ""
+        }
         row$not.eligible <- not.eligible
         clear <- FALSE
         if ( !is.null( majority ) && identical( majority$ci, ci ) ) {
@@ -1143,12 +1302,16 @@
           se <- est$se[ ci ]
           if ( !( is.finite( se ) && se > 0 ) ) se <- est$se.fit[ ci ]
           w <- if ( is.finite( se ) && se > 0 ) prior.var / ( prior.var + se^2 ) else 0
-          w <- w * w.src
+          w <- w * w.src * eligible
           dis <- est$disagreement[ ci ]
           if ( is.finite( dis ) && dis > s$max.disagreement ) w <- w * s$max.disagreement / dis
           if ( !is.null( joint ) ) {
             g <- joint[ src, ch ]
             agree <- if ( g == 0 ) 0 else max( 0, 1 - abs( slope.use - g ) / ( abs( slope.use ) + abs( g ) ) )
+            if ( !is.null( joint.share ) ) {
+              agree <- agree * joint.share[ src, ch ]
+              row$glasso.share <- joint.share[ src, ch ]
+            }
             row$glasso.agreement <- agree
             w <- w * agree
           }
@@ -1166,11 +1329,17 @@
 
     if ( s$glasso.check && s$glasso.warm ) {
       say( paste( "Phase one: iteration", it, "joint lasso" ) )
-      joint <- joint.lasso( u, tm, thresholds, neg.var, anchored )
+      jl <- joint.lasso( u, tm, thresholds, neg.var, anchored )
+      joint <- jl$joint
+      joint.share <- jl$share
       for ( i in seq_along( cand$src ) ) {
         src <- cand$src[ i ]; ch <- cand$ch[ i ]
         g <- joint[ src, ch ]
         agree <- if ( g == 0 ) 0 else max( 0, 1 - abs( marker[ src, ch ] - g ) / ( abs( marker[ src, ch ] ) + abs( g ) ) )
+        if ( !is.null( joint.share ) ) {
+          agree <- agree * joint.share[ src, ch ]
+          pair.log[[ cand$r[ i ] ]]$glasso.share <- joint.share[ src, ch ]
+        }
         trust[ src, ch ] <- trust[ src, ch ] * agree
         pair.log[[ cand$r[ i ] ]][ c( "slope.glasso", "glasso.agreement", "trust" ) ] <- list( g, agree, trust[ src, ch ] )
       }
@@ -1220,11 +1389,20 @@
             middle <- 0.5 * ( part + top )
             if ( weigh( middle )[ 1 ] >= 1 ) part <- middle else top <- middle
           }
-          if ( part > 0 ) {
-            share <- 1
-            after <- weigh( part )[ 2 ]
-          } else share <- 0
-          marker[ src, ch ] <- marker[ src, ch ] * part
+          if ( s$hypernegative.graded ) {
+            # the coefficient stays whole and its trust is the part that
+            # passes, so a pair of which almost nothing passes has almost no
+            # trust
+            share <- part
+            if ( part > 0 ) after <- weigh( part )[ 2 ]
+            taken.part[ src, ch ] <- part
+          } else {
+            if ( part > 0 ) {
+              share <- 1
+              after <- weigh( part )[ 2 ]
+            } else share <- 0
+            marker[ src, ch ] <- marker[ src, ch ] * part
+          }
         }
         trust[ src, ch ] <- trust[ src, ch ] * share
         pair.log[[ r ]][ c( "hypernegative.base", "hypernegative.after", "hypernegative.new", "hypernegative.part",
@@ -1297,11 +1475,14 @@
 
     slope.warm <- slope.warm * ( 1 - trust )
 
+    # with hypernegative.graded a coefficient's error counts by the part of
+    # it that can be taken
+    reach.error <- slope.error * taken.part
     judged.error <- switch( s$stop.rule,
-      all = slope.error,
+      all = reach.error,
       applied = trust * slope.error,
-      trusted = ifelse( trust > 0, slope.error, 0 ),
-      settled = ifelse( trust >= s$stop.trust, slope.error, 0 ) )
+      trusted = ifelse( trust > 0, reach.error, 0 ),
+      settled = ifelse( trust >= s$stop.trust, reach.error, 0 ) )
     off <- abs( judged.error[ off.diag ] )
     delta <- stats::sd( as.vector( judged.error ) )
     delta.q <- .sc.quantile( off, s$convergence.quantile )
@@ -1454,12 +1635,16 @@
           out
         }
         places <- seq_along( idx )
-        folds <- if ( is.function( row.for ) ) {
+        folds <- if ( !is.function( row.for ) ) list( places ) else if ( is.null( draw.order ) ) {
           perm <- .sc.with.seed( s$seed + f * 2003L, places[ sample.int( length( places ) ) ] )
           k <- as.integer( s$restricted.folds )
           sizes <- rep( length( perm ) %/% k, k ) + c( rep( 1L, length( perm ) %% k ), rep( 0L, k - length( perm ) %% k ) )
           split( perm, rep( seq_len( k ), sizes ) )
-        } else list( places )
+        } else {
+          k <- as.integer( s$restricted.folds )
+          fold.of <- .sc.stable.parts( draw.order[ idx ], k, .sc.stream.key( "folds", f ) )
+          lapply( seq_len( k ), function( j ) places[ fold.of == j ] )
+        }
         was <- change <- list()
         for ( k in seq_along( folds ) ) {
           row <- if ( is.function( row.for ) ) row.for( idx[ sort( unlist( folds[ -k ] ) ) ], taken.out ) else row.for
@@ -1520,10 +1705,16 @@
         design.trial <- rbind( bg$basis, unname( trial ) )
         res$cond.after <- .sc.condition.number( design.trial )
         raw.f <- residual[ idx, , drop = FALSE ]
-        res$leak.before <- .sc.with.seed( leak.seed, .fix.leakage( raw.f, design, k.bg + f, leak.rows ) )
-        res$leak.after <- .sc.with.seed( leak.seed, .fix.leakage( raw.f, design.trial, k.bg + f, leak.rows ) )
+        leak.order <- if ( is.null( draw.order ) ) NULL else draw.order[ idx ]
+        leak.key <- .sc.stream.key( "leakage", f )
+        res$leak.before <- .sc.with.seed( leak.seed, .fix.leakage( raw.f, design, k.bg + f, leak.rows,
+                                                                   priority = leak.order, key = leak.key ) )
+        res$leak.after <- .sc.with.seed( leak.seed, .fix.leakage( raw.f, design.trial, k.bg + f, leak.rows,
+                                                                  priority = leak.order, key = leak.key ) )
         positive <- which( u[ , f ] > tm[ , f ] )
-        res$resid.change <- .sc.residual.change( residual[ positive, , drop = FALSE ], design, design.trial, leak.seed + 1L )
+        res$resid.change <- .sc.residual.change( residual[ positive, , drop = FALSE ], design, design.trial, leak.seed + 1L,
+                                                 priority = if ( is.null( draw.order ) ) NULL else draw.order[ positive ],
+                                                 key = leak.key )
         if ( s$residual.gate == "restricted" ) {
           hc <- held.out.change( if ( is.null( row.for ) ) trial[ f, ] else row.for, design.trial, res$taken.out )
           res$restricted.change <- hc[ 1 ]
@@ -1562,9 +1753,15 @@
         added <- outside.span( part$signature )
         weight <- 1
         if ( s$combined.part == "replicated" ) {
-          order <- .sc.with.seed( s$seed + f * 3001L, sample.int( length( events ) ) )
-          half <- length( order ) %/% 2L
-          halves <- lapply( list( order[ seq_len( half ) ], order[ -seq_len( half ) ] ), function( chosen ) {
+          sides <- if ( is.null( draw.order ) ) {
+            order <- .sc.with.seed( s$seed + f * 3001L, sample.int( length( events ) ) )
+            half <- length( order ) %/% 2L
+            list( order[ seq_len( half ) ], order[ -seq_len( half ) ] )
+          } else {
+            side <- .sc.stable.parts( draw.order[ events ], 2L, .sc.stream.key( "halves", f ) )
+            list( which( side == 1L ), which( side == 2L ) )
+          }
+          halves <- lapply( sides, function( chosen ) {
             ev <- events[ sort( chosen ) ]
             h <- .sc.signature( residual[ ev, , drop = FALSE ], spectra.new, u[ ev, , drop = FALSE ], fnames[ f ], active,
                                 background.raw, s )

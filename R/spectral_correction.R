@@ -150,6 +150,19 @@
 #' `settings`, under its name with dots (for example `max.angle`,
 #' `hypernegative.rule`); the defaults are Honeychrome's.
 #'
+#' Four settings, off by default, put a graded answer in the place of a yes
+#' or no. `stable.draws`: every subsample and split of the events follows
+#' one fixed random order of the events, so a set that gains or loses an
+#' event keeps the rest of its subsample. `glasso.share`: a pair's agreement
+#' with the joint lasso is scaled by the share of the lasso's fits (on all
+#' events and on each half, at the chosen penalty and its two neighbours)
+#' that keep the pair. `eligibility.ramp`: a pair's coverage, rise and span
+#' tests scale its trust along a ramp from `eligibility.low` (default 0.5)
+#' to `eligibility.high` (default 2) times each cut, where otherwise a pair
+#' below a cut is refused. `hypernegative.graded`: where the hypernegative
+#' weight lets only part of a coefficient through, the coefficient stays
+#' whole and its trust is multiplied by that part.
+#'
 #' @return A list of class `autospectral.fix`: `spectra` (the panel's rows
 #'   after correction), `spectra.corrected` (the model's spectra with the
 #'   accepted rows), `accepted` (per fluorophore), `table` (one row per

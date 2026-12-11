@@ -316,7 +316,11 @@ correction.page.ui <- function( id ) {
             card( "Fully stained samples", "dot dot-green",
                   div( class = "tbl-toolbar",
                        actionButton( ns( "select_shown" ), "Tick all shown", class = "btn-tool" ),
-                       actionButton( ns( "select_none" ), "Untick all", class = "btn-tool" ) ),
+                       actionButton( ns( "select_none" ), "Untick all", class = "btn-tool" ),
+                       div( style = "display: inline-block; vertical-align: middle; margin-left: 12px;",
+                            selectInput( ns( "tick_folder_choice" ), NULL, choices = character( 0 ), width = "220px" ) ),
+                       actionButton( ns( "tick_folder" ), "Tick folder", class = "btn-tool",
+                                     title = "Tick every listed sample of the chosen folder, keeping the other ticks." ) ),
                   div( class = "as-dt-wrapper as-resizable", DT::DTOutput( ns( "sample_table" ) ) ),
                   div( class = "as-subhead", "Unstained sample of each group (positivity thresholds)" ),
                   uiOutput( ns( "group_table" ) ) ),
@@ -440,6 +444,19 @@ correction.page.server <- function( id, cytometer, samples, unstained, run.dir, 
     }, ignoreNULL = FALSE, ignoreInit = TRUE )
     observeEvent( input$select_shown, rv$chosen <- rows()$file[ offered() ][ input$sample_table_rows_all ] )
     observeEvent( input$select_none, rv$chosen <- character( 0 ) )
+    observe( {
+      r <- rows()
+      folders <- if ( is.null( r ) ) character( 0 ) else unique( r$folder[ offered() ] )
+      current <- isolate( input$tick_folder_choice )
+      updateSelectInput( session, "tick_folder_choice", choices = folders,
+                         selected = if ( !is.null( current ) && current %in% folders ) current else folders[ 1 ] )
+    } )
+    observeEvent( input$tick_folder, {
+      r <- rows()
+      req( r, input$tick_folder_choice )
+      x <- r[ offered(), , drop = FALSE ]
+      rv$chosen <- union( chosen(), x$file[ x$folder == input$tick_folder_choice ] )
+    } )
     observeEvent( input$default_samples, {
       updateCheckboxInput( session, "include_unstained", value = FALSE )
       updateCheckboxInput( session, "include_beads", value = FALSE )

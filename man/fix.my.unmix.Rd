@@ -150,6 +150,19 @@ file's AF profile from the model's sample table (beads by least squares).
 Every setting of Honeychrome's Spectral Correction is available through
 \code{settings}, under its name with dots (for example \code{max.angle},
 \code{hypernegative.rule}); the defaults are Honeychrome's.
+
+Four settings, off by default, put a graded answer in the place of a yes
+or no. \code{stable.draws}: every subsample and split of the events follows
+one fixed random order of the events, so a set that gains or loses an
+event keeps the rest of its subsample. \code{glasso.share}: a pair's agreement
+with the joint lasso is scaled by the share of the lasso's fits (on all
+events and on each half, at the chosen penalty and its two neighbours)
+that keep the pair. \code{eligibility.ramp}: a pair's coverage, rise and span
+tests scale its trust along a ramp from \code{eligibility.low} (default 0.5)
+to \code{eligibility.high} (default 2) times each cut, where otherwise a pair
+below a cut is refused. \code{hypernegative.graded}: where the hypernegative
+weight lets only part of a coefficient through, the coefficient stays
+whole and its trust is multiplied by that part.
 }
 \seealso{
 \code{\link[=set.model.corrections]{set.model.corrections()}}, \code{\link[=unmix.corrected]{unmix.corrected()}}

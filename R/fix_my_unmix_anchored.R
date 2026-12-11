@@ -52,19 +52,26 @@
 #'   allowed above the bound.
 #' @param max.events Integer, cap on the negative events used.
 #' @param min.events Integer, fewest negative events for a bound.
+#' @param priority Optional numeric vector, one per event: more than
+#'   `max.events` negative events are then subsampled in that fixed order
+#'   (`.sc.stable.subsample()`) instead of drawn afresh.
+#' @param key Integer, the order's turn for this channel.
 #'
 #' @return Numeric, the bound; `-Inf` when too few events are negative.
 #'
 #' @noRd
 .fix.negative.bound <- function( x, t.event, tail, max.events = 50000L,
-                                 min.events = 200L ) {
+                                 min.events = 200L, priority = NULL, key = 0L ) {
 
-  neg <- x[ x <= t.event ]
-  neg <- neg[ is.finite( neg ) ]
+  members <- which( x <= t.event & is.finite( x ) )
 
-  if ( length( neg ) < min.events ) return( -Inf )
+  if ( length( members ) < min.events ) return( -Inf )
 
-  if ( length( neg ) > max.events ) neg <- sample( neg, max.events )
+  if ( length( members ) > max.events ) {
+    if ( is.null( priority ) ) members <- sample( members, max.events ) else
+      members <- .sc.stable.subsample( members, max.events, priority, key )
+  }
+  neg <- x[ members ]
 
   mode <- .fix.half.sample.mode( neg )
   lower <- neg[ neg <= mode ]
