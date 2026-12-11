@@ -17,6 +17,8 @@ The model with \code{samples} set.
 }
 \description{
 Checks a per-sample table (see \code{define.sample.table()}) and stores it in
-the model: each file's AF profile must be one the model holds, \code{"auto"},
-or \code{NA} (no AF), and its particle type \code{"cells"} or \code{"beads"}.
+the model: each file's AF profile must be one the model holds, several of
+them separated by \code{";"} (combined into one AF library, as for a sample
+with lymphocytes and monocytes), \code{"auto"}, or \code{NA} (no AF), and its
+particle type \code{"cells"} or \code{"beads"}.
 }

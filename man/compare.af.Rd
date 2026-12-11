@@ -4,7 +4,7 @@
 \alias{compare.af}
 \title{Compare Autofluorescence Spectra Sets}
 \usage{
-compare.af(
+\method{compare}{af}(
   unstained.fcs,
   spectra,
   af.spectra.list,

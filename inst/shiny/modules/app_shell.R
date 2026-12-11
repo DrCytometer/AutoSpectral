@@ -1,8 +1,8 @@
 # app_shell.R
 #
 # The app's frame (banner with the cytometer, page tabs: Control file,
-# Samples, Run, Review), the parts shared by the pages (notes panel,
-# additional unstained samples) and helpers.
+# Samples, Run, Spectral correction, Review), the parts shared by the pages
+# (notes panel, additional unstained samples) and helpers.
 
 # The folder the app was started in (launch.autospectral.app( dir = )).
 .app.dir <- function() getOption( "autospectral.app.dir", default = getwd() )
@@ -289,6 +289,7 @@ app.ui <- function() {
       tabPanel( "Control file", value = "control", control.file.page.ui( "control", restore = saved$control ) ),
       tabPanel( "Samples", value = "samples", samples.page.ui( "samples", restore = saved$samples ) ),
       tabPanel( "Run", value = "run", run.page.ui( "run" ) ),
+      tabPanel( "Spectral correction", value = "correction", correction.page.ui( "correction" ) ),
       tabPanel( "Review", value = "review", review.page.ui( "review" ) )
     )
   )
@@ -321,15 +322,19 @@ app.server <- function( input, output, session ) {
                                         restore = saved$control, app.state = app.state )
   samples <- samples.page.server( "samples", asp = asp, controls = controls, unstained = unstained,
                                   restore = saved$samples, app.state = app.state )
-  run.page.server( "run", cytometer = cytometer, controls = controls, samples = samples, unstained = unstained,
-                   run.dir = run.dir, restore = saved$run, app.state = app.state )
+  correction.setup <- reactiveVal( NULL )
+  run <- run.page.server( "run", cytometer = cytometer, controls = controls, samples = samples, unstained = unstained,
+                          run.dir = run.dir, correction = correction.setup, restore = saved$run, app.state = app.state )
+  correction.page.server( "correction", cytometer = cytometer, samples = samples, unstained = unstained,
+                          run.dir = run.dir, run = run, setup = correction.setup, restore = saved$correction,
+                          app.state = app.state )
   review.page.server( "review", cytometer = cytometer, run.dir = run.dir )
 
   # The session is written a second after the last change.
   keep <- reactiveVal( TRUE )
   state <- debounce( reactive( list( cytometer = input$cytometer, unstained = unstained(),
                                      control = app.state$control, samples = app.state$samples,
-                                     run = app.state$run ) ), 1000 )
+                                     run = app.state$run, correction = app.state$correction ) ), 1000 )
   observe( {
     s <- state()
     if ( isolate( keep() ) ) .app.write.state( s )

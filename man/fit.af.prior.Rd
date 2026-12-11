@@ -22,8 +22,9 @@ fit.af.prior(
 \item{model}{An \code{autospectral.model} holding the spectra, the AF profile
 with its envelope, the spillover spread and the noise model.}
 
-\item{af.profile}{Character, the AF profile the sample is unmixed with.
-Default: the model's only profile.}
+\item{af.profile}{Character, the AF profile the sample is unmixed with,
+or several combined (separated by \code{";"}). Default: the model's only
+profile.}
 
 \item{asp}{The AutoSpectral parameter list (detector ceiling
 \code{asp$expr.data.max}, scatter parameters).}

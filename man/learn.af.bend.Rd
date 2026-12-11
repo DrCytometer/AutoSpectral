@@ -21,8 +21,8 @@ learn.af.bend(
 \item{model}{An \code{autospectral.model} with the AF profile and the noise
 model.}
 
-\item{af.profile}{Character, the AF profile. Default: the model's only
-profile.}
+\item{af.profile}{Character, the AF profile, or several combined
+(separated by \code{";"}). Default: the model's only profile.}
 
 \item{asp}{The AutoSpectral parameter list (\code{asp$expr.data.max}, the
 scatter parameter for SSC).}

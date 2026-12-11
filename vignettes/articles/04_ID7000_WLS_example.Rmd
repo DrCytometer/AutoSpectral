@@ -120,4 +120,4 @@ knitr::include_graphics("figures/ID7000/Leuven_AutoSpectral_SBV570_PE.jpg")
 
 Under WLS, the double negatives form a broad, tilted cluster at zero, and the SBV570-positive cells spread both up and down in PE as they get brighter. With noise weights and per-cell AF, the double negatives are a tight spot, and the SBV570-positive cells stay closer to zero in PE.
 
-`method = "WLS"` remains available, along with the other 1.x methods; see the Legacy pipelines page.
+`method = "WLS"` remains available, along with the other 1.x methods; see the [Legacy pipelines](https://drcytometer.github.io/AutoSpectral/articles/Legacy_Pipelines.html) page.

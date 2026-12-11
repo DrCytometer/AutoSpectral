@@ -63,8 +63,10 @@ each file of a group with the group's active corrected rows in place of
 the base rows. The base spectra are not changed; untick a row with
 \code{set.correction.active()}.
 
-Bead files take no part. A group whose files, unstained sample, settings
-and model are unchanged since it was stored is kept unless \code{refit}.
+Bead files take no part. The events are read in the gating the model's
+spread was measured in (\code{gating} of \code{get.spillover.spread()}). A group
+whose files, unstained sample, settings and model are unchanged since it
+was stored is kept unless \code{refit}.
 }
 \seealso{
 \code{\link[=fix.my.unmix]{fix.my.unmix()}}, \code{\link[=set.correction.active]{set.correction.active()}}, \code{\link[=unmix.corrected]{unmix.corrected()}}

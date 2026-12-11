@@ -16,7 +16,9 @@
 // Dragging an axis, as in Honeychrome: in the half of the axis nearest zero
 // it changes W (outwards widens the linear region); in the far half it
 // rescales T (outwards stretches the data). Double-clicking an axis resets
-// it. Each channel keeps its scale while the page is open.
+// it. Each channel keeps its scale while the page is open, and every plot
+// showing that channel (the two comparison plots of the Spectral correction
+// page) is redrawn with it.
 
 (function () {
   'use strict';
@@ -223,6 +225,14 @@
     return null;
   }
 
+  // Redraws every other plot that shows the channel `name`.
+  function redrawOthers(id, name) {
+    for (const other of Object.keys(plots)) {
+      const q = plots[other];
+      if (other !== id && q.data && (q.data.x.name === name || q.data.y.name === name)) render(other);
+    }
+  }
+
   function attach(id) {
     const el = document.getElementById(id);
     if (!el) return null;
@@ -256,6 +266,7 @@
       if (p.drag.zone === 'W') s.W = Math.max(0, Math.min(DEFAULT_M / 2, p.drag.W + delta * W_PER_PX));
       else s.T = Math.max(100, Math.min(1e10, p.drag.T * Math.exp(-delta / T_PX_PER_E)));
       redraw();
+      redrawOthers(id, p.drag.name);
     });
     window.addEventListener('mouseup', () => { p.drag = null; });
     canvas.addEventListener('dblclick', (ev) => {
@@ -265,6 +276,7 @@
       const name = h.axis === 'x' ? p.data.x.name : p.data.y.name;
       scales[name] = { T: p.data.top, W: DEFAULT_W };
       redraw();
+      redrawOthers(id, name);
     });
     return p;
   }

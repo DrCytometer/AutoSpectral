@@ -4,7 +4,7 @@
 \alias{compare.unmix}
 \title{Compare Unmixing Quality Across Two Spectral References}
 \usage{
-compare.unmix(
+\method{compare}{unmix}(
   single.stained.fcs,
   unstained.fcs,
   fluorophore,

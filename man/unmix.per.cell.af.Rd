@@ -31,7 +31,8 @@ and (for the positivity weighting with spread, and the noise-aware
 abundance) the spillover spread and the noise model. The AF choice
 uses the first-pass spread; the settled spread is for \code{unmix.m2pg()}.}
 
-\item{af.profile}{Character, the name of the AF profile in \code{model}.
+\item{af.profile}{Character, the name of the AF profile in \code{model}, or
+several, as a vector or separated by \code{";"} (combined into one library).
 Default: the model's only profile.}
 
 \item{asp}{The AutoSpectral parameter list; \code{asp$expr.data.max} is the
@@ -128,9 +129,15 @@ are reported with their AF allowed to bend a little along the learnt
 shapes (see \code{learn.af.bend()}). The AF abundance and AF Index are
 unchanged.
 
-Simplifications of this version: one AF profile per call; the prior mean
-depends on log SSC only; events refitted on their unsaturated detectors
-are not bent.
+\strong{Several AF profiles.} A sample can be given several profiles (for
+example lymphocytes and monocytes): their spectra are stacked into one
+library, each keeping its own envelope. Positivity is judged at the mean
+AF spectrum of the profile that best fits the cell's residual, with that
+profile's variance of the negative. The prior and the AF shape bend are
+those of the combined library.
+
+Simplifications of this version: the prior mean depends on log SSC only;
+events refitted on their unsaturated detectors are not bent.
 }
 \seealso{
 \code{\link[=fit.af.prior]{fit.af.prior()}}, \code{\link[=get.af.spectra]{get.af.spectra()}}, \code{\link[=autospectral.model]{autospectral.model()}}

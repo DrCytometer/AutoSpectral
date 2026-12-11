@@ -35,8 +35,8 @@ variances give the positivity prior.}
 \item{asp}{The AutoSpectral parameter list; \code{asp$expr.data.max} is the
 detector ceiling.}
 
-\item{af.profile}{Character, the AF profile in \code{model}. Default: the
-model's only profile.}
+\item{af.profile}{Character, the AF profile in \code{model}, or several
+combined (separated by \code{";"}). Default: the model's only profile.}
 
 \item{af.prior}{Optional \code{autospectral.af.prior} from \code{fit.af.prior()}:
 fixes each event's AF at its noise-aware abundance. Without it the AF

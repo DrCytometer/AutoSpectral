@@ -11,7 +11,9 @@ set.model.af.bend(model, asp, af.profile = NULL, refit = FALSE, verbose = TRUE)
 
 \item{asp}{The AutoSpectral parameter list.}
 
-\item{af.profile}{Optional character, the profiles to learn. Default: all.}
+\item{af.profile}{Optional character, the profiles (or combinations,
+separated by \code{";"}) to learn. Default: every profile and every
+combination in the sample table.}
 
 \item{refit}{Logical, learn every bend again. Default \code{FALSE}.}
 
@@ -21,11 +23,15 @@ set.model.af.bend(model, asp, af.profile = NULL, refit = FALSE, verbose = TRUE)
 The model with its \code{af.bend} part updated.
 }
 \description{
-Learns the AF shape bend of each AF profile in the model (or of the one
+Learns the AF shape bend of each AF profile in the model (or of the ones
 named) on the unstained sample its envelope records, with that sample's
 AF prior, and stores them in the model's \code{af.bend} part, keyed by profile.
-A stored bend is kept while its profile, the unstained file, the spread
-and the noise model are unchanged. See \code{learn.af.bend()}.
+A combination of profiles that a sample of the model's sample table is
+given (separated by \code{";"}) has a bend of its own, learnt with the combined
+library on the unstained sample of the first of its profiles that records
+one, as Honeychrome does. A stored bend is kept while its profile, the
+unstained file, the spread and the noise model are unchanged. See
+\code{learn.af.bend()}.
 }
 \seealso{
 \code{\link[=learn.af.bend]{learn.af.bend()}}

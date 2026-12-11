@@ -46,6 +46,8 @@ variants, each containing \code{basis} (components x detectors), \code{lambda}
 detectors). Fluorophores with insufficient variants are omitted.
 }
 \description{
+Deprecated in AutoSpectral 2.0.0: use the noise-aware per-cell AF and M2pg unmixing of \code{unmix.fcs( pipeline = "noise" )} instead.
+
 Converts the per-fluorophore variant deltas from \code{get.spectral.variants()}
 into a low-rank covariance basis for \code{unmix.gls()}. Each fluorophore's
 contribution to the detector-space covariance is

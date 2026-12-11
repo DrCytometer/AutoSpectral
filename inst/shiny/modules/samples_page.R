@@ -1,11 +1,13 @@
 # samples_page.R
 #
 # Samples page: the per-sample table of the noise-model unmixing (one row per
-# sample FCS file: AF profile, cells or beads, correction group), saved as a
-# CSV for run.autospectral( samples = ) and, when a model was opened, into
-# the model with set.model.samples() for unmix.folder(). AF profiles can be
-# suggested from scatter (suggest.af.profiles()), and sample files can be
-# added as unstained samples giving AF profiles of their own.
+# sample FCS file: AF profile, cells or beads), saved as a CSV for
+# run.autospectral( samples = ) and, when a model was opened, into the model
+# with set.model.samples() for unmix.folder(). A file can take several AF
+# profiles (for example lymphocytes and monocytes), kept separated by ";".
+# AF profiles can be suggested from scatter (suggest.af.profiles()), and
+# sample files can be added as unstained samples giving AF profiles of their
+# own. Correction groups are set on the Spectral correction page.
 
 .SAMPLE.COLUMNS <- c( "file", "particle", "af.profile", "correction.group" )
 
@@ -84,7 +86,7 @@
   profiles <- sources$name
   if ( !length( profiles ) )
     errors <- c( errors, "No AF profiles known: choose a control file or a saved model." )
-  unknown <- setdiff( stats::na.omit( tab$af.profile ), c( "auto", profiles ) )
+  unknown <- setdiff( .af.profile.names( tab$af.profile ), c( "auto", profiles ) )
   if ( length( profiles ) && length( unknown ) )
     errors <- c( errors, paste0( "AF profiles not given by the control file, model or additional unstained samples: ",
                                  paste( unknown, collapse = ", " ), "." ) )
@@ -101,7 +103,7 @@
   if ( any( bead.af ) )
     warnings <- c( warnings, paste0( "Bead files with an AF profile (beads are normally unmixed without AF): ",
                                      short( tab$file[ bead.af ] ), "." ) )
-  pending <- intersect( stats::na.omit( tab$af.profile ), sources$name[ sources$source == "to extract" ] )
+  pending <- intersect( .af.profile.names( tab$af.profile ), sources$name[ sources$source == "to extract" ] )
   if ( store.in.model && length( pending ) )
     warnings <- c( warnings, paste0( "AF profiles not yet in the model: ", paste( pending, collapse = ", " ),
                                      ". The sample list is saved, but not stored in the model until a run extracts them ",
@@ -163,10 +165,14 @@ samples.page.ui <- function( id, restore = NULL ) {
             tags$ul( class = "as-instructions",
                      tags$li( "Choose where the AF profiles come from: the control file of the run, or a saved model." ),
                      tags$li( "Add the folders of sample FCS files; files in subfolders are included." ),
-                     tags$li( "Select rows (the search box and 'Select all shown' help) and set their AF profile, cells or beads, and correction group." ),
+                     tags$li( paste( "Select rows (the search box and 'Select all shown' help) and set their AF profile and cells or",
+                                     "beads. Choose several AF profiles for a sample whose cells differ in AF (for example",
+                                     "lymphocytes and monocytes): they are combined into one AF library." ) ),
                      tags$li( paste( "'Suggest AF profiles' matches each cell file's forward and side scatter to the unstained samples",
                                      "the profiles come from, replacing the profiles set: the selected rows, or every cell file when",
-                                     "none is selected. Review the suggestions; poor fits are listed under Notes and warnings.",
+                                     "none is selected. A file gets every profile of the unstained sample it matches; untick",
+                                     "'One unstained sample per file' to allow up to three, each explaining at least 30% of its",
+                                     "events. Review the suggestions; poor fits are listed under Notes and warnings.",
                                      "'Undo suggestion' puts back the profiles as they were before." ) ),
                      tags$li( "A sample file that is itself unstained can give an AF profile of its own: select it and tick 'Use as unstained sample'." ),
                      tags$li( paste( "Save: the list is written as a CSV for run.autospectral( samples = ), with unstained_samples.csv",
@@ -180,7 +186,9 @@ samples.page.ui <- function( id, restore = NULL ) {
                       actionButton( ns( "select_shown" ), "Select all shown", class = "btn-tool" ),
                       actionButton( ns( "select_none" ), "Select none", class = "btn-tool" ),
                       actionButton( ns( "suggest" ), "Suggest AF profiles from scatter", class = "btn-tool" ),
-                      actionButton( ns( "undo_suggest" ), "Undo suggestion", class = "btn-tool" ) ),
+                      actionButton( ns( "undo_suggest" ), "Undo suggestion", class = "btn-tool" ),
+                      div( class = "tbl-toolbar-check",
+                           checkboxInput( ns( "suggest_single" ), "One unstained sample per file", value = TRUE ) ) ),
                  div( class = "as-dt-wrapper as-resizable", DT::DTOutput( ns( "samples_table" ) ) ),
 
                  conditionalPanel(
@@ -188,27 +196,23 @@ samples.page.ui <- function( id, restore = NULL ) {
                    div( class = "row-editor",
                         div( class = "editor-grid editor-grid-samples",
                              div( class = "editor-field",
-                                  tags$label( "AF profile" ),
-                                  selectInput( ns( "edit_profile" ), label = NULL, choices = c( "(keep)" = "" ), width = "100%" ) ),
+                                  tags$label( "AF profile(s)" ),
+                                  selectizeInput( ns( "edit_profile" ), label = NULL, choices = character( 0 ), multiple = TRUE,
+                                                  width = "100%", options = list( placeholder = "(keep)" ) ) ),
                              div( class = "editor-field",
                                   tags$label( "particle" ),
                                   selectInput( ns( "edit_particle" ), label = NULL,
                                                choices = c( "(keep)" = "", "cells", "beads" ), width = "100%" ) ),
-                             div( class = "editor-field",
-                                  tags$label( "correction.group" ),
-                                  selectizeInput( ns( "edit_group" ), label = NULL, choices = c( "(keep)" = "" ), width = "100%",
-                                                  options = list( create = TRUE, placeholder = "(keep)" ) ) ),
-                             div( class = "editor-field",
-                                  tags$label( "Clear group" ),
-                                  checkboxInput( ns( "clear_group" ), label = NULL, value = FALSE ) ),
                              div( class = "editor-field",
                                   tags$label( "Use as unstained sample" ),
                                   checkboxInput( ns( "as_unstained" ), label = NULL, value = FALSE ) ) ),
                         div( class = "editor-apply-row",
                              actionButton( ns( "apply_edit" ), "Apply to selected row(s)", class = "btn-as-primary btn-inline" ),
                              p( class = "row-editor-hint",
-                                paste( "Fields left at (keep) are not changed. 'Use as unstained sample' gives each selected",
-                                       "cell file an AF profile of its own, named after the file, and unmixes it with that profile." ) ) ) ) )
+                                paste( "Fields left at (keep) are not changed. Several AF profiles are combined into one",
+                                       "library; (no AF) unmixes the file without AF. 'Use as unstained sample' gives each",
+                                       "selected cell file an AF profile of its own, named after the file, and unmixes it with",
+                                       "that profile." ) ) ) ) )
             ),
             div( class = "as-card",
                  div( class = "as-card-header", span( class = "dot dot-green" ), "Check" ),
@@ -343,8 +347,8 @@ samples.page.server <- function( id, asp, controls, unstained, restore = NULL, a
 
     observe( {
       p <- profiles()
-      updateSelectInput( session, "edit_profile",
-                         choices = c( "(keep)" = "", stats::setNames( p, p ), "(no AF)" = "<none>" ) )
+      updateSelectizeInput( session, "edit_profile", choices = c( stats::setNames( p, p ), "(no AF)" = "<none>" ),
+                            selected = character( 0 ), server = FALSE )
     } )
 
     .app.unstained.server( input, output, session, unstained, roots,
@@ -460,7 +464,6 @@ samples.page.server <- function( id, asp, controls, unstained, restore = NULL, a
         particle         = tab$particle,
         af.profile       = ifelse( is.na( tab$af.profile ), "(no AF)",
                                    ifelse( tab$af.profile == "auto", "not chosen", tab$af.profile ) ),
-        correction.group = ifelse( is.na( tab$correction.group ), "", tab$correction.group ),
         scatter.fit      = ifelse( is.na( fit ), "",
                                    sprintf( "%.1f%% outside%s", 100 * fit,
                                             ifelse( !is.na( fit ) & fit >= .AF.ASSIGN.POOR.FIT.SHARE, ": check", "" ) ) ),
@@ -481,11 +484,6 @@ samples.page.server <- function( id, asp, controls, unstained, restore = NULL, a
     output$row_selected <- reactive( length( input$samples_table_rows_selected ) > 0 )
     outputOptions( output, "row_selected", suspendWhenHidden = FALSE )
 
-    observe( {
-      groups <- sort( unique( stats::na.omit( rv$table$correction.group ) ) )
-      updateSelectizeInput( session, "edit_group", choices = c( "(keep)" = "", groups ), server = FALSE )
-    } )
-
     # ---- Apply editor ----
     observeEvent( input$apply_edit, {
       req( rv$table )
@@ -502,13 +500,9 @@ samples.page.server <- function( id, asp, controls, unstained, restore = NULL, a
         if ( input$edit_particle == "beads" ) tab$af.profile[ sel ] <- NA_character_
         if ( input$edit_particle == "cells" ) tab$af.profile[ was.beads ] <- "auto"
       }
-      if ( nzchar( input$edit_profile ) )
-        tab$af.profile[ sel ] <- if ( input$edit_profile == "<none>" ) NA_character_ else input$edit_profile
-      if ( isTRUE( input$clear_group ) ) {
-        tab$correction.group[ sel ] <- NA_character_
-      } else if ( length( input$edit_group ) && nzchar( input$edit_group ) ) {
-        tab$correction.group[ sel ] <- input$edit_group
-      }
+      chosen <- input$edit_profile
+      if ( length( chosen ) )
+        tab$af.profile[ sel ] <- if ( "<none>" %in% chosen ) NA_character_ else paste( chosen, collapse = ";" )
       if ( isTRUE( input$as_unstained ) ) {
         cells <- sel[ tab$particle[ sel ] %in% "cells" ]
         if ( length( cells ) < length( sel ) ) notes( "Use as unstained sample", "Bead files were not added as unstained samples." )
@@ -520,7 +514,7 @@ samples.page.server <- function( id, asp, controls, unstained, restore = NULL, a
         }
       }
       rv$table <- tab
-      updateCheckboxInput( session, "clear_group", value = FALSE )
+      updateSelectizeInput( session, "edit_profile", selected = character( 0 ) )
       updateCheckboxInput( session, "as_unstained", value = FALSE )
       showNotification( paste0( "Applied to ", length( sel ), " row(s)." ), type = "message" )
     } )
@@ -549,6 +543,7 @@ samples.page.server <- function( id, asp, controls, unstained, restore = NULL, a
       res <- withProgress( message = "Suggesting AF profiles", value = 0, {
         n.steps <- length( unique( refs$path ) ) + length( targets )
         tryCatch( suggest.af.profiles( tab$file[ targets ], stats::setNames( refs$path, refs$name ), asp(),
+                                       max.references = if ( isFALSE( input$suggest_single ) ) 3L else 1L,
                                        progress = function( text ) incProgress( 1 / n.steps, detail = text ) ),
                   error = function( e ) e )
       } )
@@ -559,12 +554,12 @@ samples.page.server <- function( id, asp, controls, unstained, restore = NULL, a
       s <- res$suggestions
       hit <- match( s$file, tab$file )
       rv$undo <- list( file = s$file, af.profile = tab$af.profile[ hit ], fit = rv$fit )
-      tab$af.profile[ hit ] <- s$af.profile
+      tab$af.profile[ hit ] <- s$af.profiles
       rv$table <- tab
       fit <- rv$fit
       fit[ basename( s$file ) ] <- s$outside
       rv$fit <- fit
-      used <- table( s$af.profile )
+      used <- table( s$af.profiles )
       out <- paste0( "Profiles suggested for ", nrow( s ), " of ", length( targets ), " cell file(s): ",
                      paste0( names( used ), " ", as.integer( used ), collapse = ", " ), "." )
       poor <- s[ s$poor.fit, , drop = FALSE ]
@@ -661,6 +656,6 @@ samples.page.server <- function( id, asp, controls, unstained, restore = NULL, a
     } )
 
     reactive( list( table = rv$table, model.path = rv$model.path, folders = rv$folders,
-                    control.dir = rv$control.dir, control.file = rv$control.file ) )
+                    control.dir = rv$control.dir, control.file = rv$control.file, sources = sources() ) )
   } )
 }

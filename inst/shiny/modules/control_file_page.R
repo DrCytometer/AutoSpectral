@@ -25,7 +25,7 @@
 
 # Words of each cytometer's $CYT keyword, by a word of its parameter-set name.
 .CYT.PATTERNS <- c( Aurora = "aurora|northern", ID7000 = "id7000|sony", Discover = "discover", Opteon = "opteon",
-                    Mosaic = "mosaic", Xenith = "xenith", Symphony = "symphony", CytoStellar = "stellar" )
+                    Mosaic = "mosaic", Xenith = "xenith", Bigfoot = "bigfoot", Symphony = "symphony", CytoStellar = "stellar" )
 
 # A note naming the control files whose $CYT keyword does not look like the
 # cytometer chosen at the top of the app.

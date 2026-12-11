@@ -15,6 +15,9 @@ fix.my.unmix(
   seed = .SC.SEED,
   smooth.updates = TRUE,
   fixed.fluorophores = NULL,
+  gating = "automated",
+  singlet.quantiles = .GATING.SINGLET.QUANTILES,
+  remove.doublets = TRUE,
   settings = list(),
   true.spectra = NULL,
   use.rcpp = TRUE,
@@ -50,6 +53,13 @@ and in total from the fully stained samples. Default \code{400000}.}
 
 \item{fixed.fluorophores}{Character, fluorophores never corrected (for
 example FlowCode tags). They still count as target channels.}
+
+\item{gating, singlet.quantiles, remove.doublets}{Which events of the fully
+stained samples, the unstained sample and the controls are read, as in
+\code{get.spillover.spread()}: \code{"automated"} (default), the cleaning
+\code{get.spectra.automated()} applies (scatter maxima removed and the
+Area/Height singlet gate), as Honeychrome reads its Singlets gate; a
+\code{flow.control} from \code{define.flow.control()}; or \code{"none"}, every event.}
 
 \item{settings}{Named list of further settings (see Details). The ones
 worth changing: \code{spread.kappa} (2 to 4, default 3), \code{unstained.threshold}
@@ -132,8 +142,8 @@ S <- S + (trust x E) S, rows rescaled to a unit diagonal and their
 back-solved rows held in the plausibility box; the noise SD of an event
 in a target channel is sqrt( var_t + line_st x + square_st x^2 ).
 
-The events are read from the files (an equal share of \code{max.events} from
-each, seeded), and every event is unmixed by per-cell AF with its own
+The events are read from the files in \code{gating} (an equal share of
+\code{max.events} from each, seeded), and every event is unmixed by per-cell AF with its own
 file's AF profile from the model's sample table (beads by least squares).
 }
 \details{

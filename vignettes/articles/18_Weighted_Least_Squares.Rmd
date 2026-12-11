@@ -34,9 +34,7 @@ For every detector, the noise model predicts how noisy a reading is from how bri
 
 $$\mathrm{Var}(y_d) = \sigma_{0,d}^2 + \frac{\mu_d}{\kappa_d}$$
 
-The **cross-over**, $\sigma_0^2 \kappa$, is the brightness at which the two are equal: below it the floor dominates, above it photon noise. It differs a lot between instruments: on the ID7000 of the [ID7000 example](04_ID7000_WLS_example.html) it is 66 raw units at the median detector, so almost any real signal is photon-limited; on the 5-laser Aurora of the 47-colour [complex panel example](02b_Control_File_Complex_Example.html) it is about 9,000, and on the FACSDiscover A8 around 20,000, so the floor dominates everything dim, including most AF.
-
-<!-- CHECK: the A8 cross-over (about 19,500) is from the Honeychrome noise guide (OMIP-102); re-measure in R. -->
+The **cross-over**, $\sigma_0^2 \kappa$, is the brightness at which the two are equal: below it the floor dominates, above it photon noise. It differs a lot between instruments: on the ID7000 of the [ID7000 example](04_ID7000_WLS_example.html) it is 66 raw units at the median detector, so almost any real signal is photon-limited; on the 5-laser Aurora of the 47-colour [complex panel example](02b_Control_File_Complex_Example.html) it is about 9,000, and on the FACSDiscover A8 of OMIP-102 about 23,000, so the floor dominates everything dim, including most AF.
 
 Photons from one cell are split independently across the detectors, so each detector's noise is its own: the model is one variance per detector, not a table of correlations between detectors.
 
@@ -100,7 +98,7 @@ knitr::include_graphics("figures/Noise/detector_weights_PE_bead.png")
 
 **Samples without AF** (bead samples, or files with `af.profile = NA`) are unmixed by M2pg without AF; the width of each negative then comes from the noise model's measurement of the negatives without AF.
 
-**AF shape bend and variant terms.** M2pg can be told that, in some cells, a spectrum may vary in known directions: the AF of high-AF cells along the AF shape bend (on by default), and a bright dye's spectrum along its variant term (with `use.variants = TRUE`). It then gives less weight to whatever part of the cell such a variation could explain, rather than reporting it in other fluorophores. See the [Per-Cell Autofluorescence](10_Single_Cell_AutoFluorescence.html) and [Spectral Variation](11_Per_Cell_Optimization.html) pages.
+**AF shape bend and variant terms.** M2pg can be told that, in some cells, a spectrum may vary in known directions: the AF of high-AF cells along the AF shape bend (on by default), and a bright dye's spectrum along its variant term (also on by default, `use.variants = TRUE`). It then gives less weight to whatever part of the cell such a variation could explain, rather than reporting it in other fluorophores. See the [Per-Cell Autofluorescence](10_Single_Cell_AutoFluorescence.html) and [Spectral Variation](11_Per_Cell_Optimization.html) pages.
 
 # How wide is a negative? The settled spread
 
@@ -120,9 +118,9 @@ knitr::include_graphics("figures/Noise/settled_spread_ID7000.png")
 knitr::include_graphics("figures/Noise/settled_spread_rounds_ID7000.png")
 ```
 
-On the Leuven ID7000 controls the spread settled in 4 rounds, at a median of 0.24 times the first-pass spread: most dyes add about a quarter as much spread to their neighbours under noise-weighted unmixing with per-cell AF as under plain least squares. A few rows grow (BUV563, BUV615, BV785, SBB675, APC-Fire 810).
+On the Leuven ID7000 controls the spread settled in 4 rounds, at a median of 0.24 times the first-pass spread: most dyes add about a quarter as much spread to their neighbours under noise-weighted unmixing with per-cell AF as under plain least squares. A few rows grow: BUV615, BV711, BV605, BUV661, BUV563, BV785 and SBB675. For four of them (BUV615, BV711, BV605 and BUV661) the first pass measured no spread into most other dyes, and the settled spread does.
 
-<!-- CHECK: the rows that grow in the settled spread heatmap, and why. -->
+<!-- CHECK: why the first pass measures no spread for BUV615, BV711, BV605 and BUV661 into most dyes (21 to 32 of 39 targets zero) while the settled spread does; see site_v2_settled_rows.R. -->
 
 # What weighting buys, and what it costs
 
@@ -140,7 +138,7 @@ knitr::include_graphics("figures/Noise/PE_bead_spread_all_channels.png")
 
 This illustration is deliberately simplified (fixed bead background, no positivity prior, no per-cell AF) so that the weighting is the only difference. These four figures were made with Honeychrome, which shares this noise model.
 
-On whole experiments, M2pg against per-cell AF with equal weights, on the same held-out events (ratios; below 1 is narrower, above 1 better separated):
+On whole experiments, M2pg against per-cell AF with equal weights, on the same held-out events, as measured in Honeychrome on 22 October 2026, before the settled spread and the AF shape bend were added (ratios; below 1 is narrower, above 1 better separated):
 
 | Experiment (cytometer) | Negative width | Single-stain spread | Stain index | Bias on dim double positives |
 |---|---|---|---|---|
@@ -148,8 +146,6 @@ On whole experiments, M2pg against per-cell AF with equal weights, on the same h
 | 7C panel (Aurora) | 0.71 | 0.71 | 1.40 | +13.3% |
 | UCL IMMPROVE (Aurora) | 0.66 | 0.66 | 1.51 | +13.7% |
 | OMIP-102 (FACSDiscover A8) | 0.75 | 0.74 | 1.33 | +13.9% |
-
-<!-- CHECK: these figures were measured in Honeychrome (noise guide, 22 Oct 2026), before the settled spread and AF shape bend. Repeat on the R pipeline before release, or label them as Honeychrome's. -->
 
 * Negatives are 23 to 34% narrower, so dim populations separate from negatives more easily.
 * Spillover spread from single stains falls by 26 to 40%.
@@ -210,7 +206,7 @@ Main options:
 
 ## The older weighted methods
 
-`calculate.weights()`, `unmix.wls()` and `unmix.poisson()` remain for the `OLS`, `WLS` and `Poisson` methods of `unmix.fcs()`. WLS there weights each detector by one over its mean signal in the sample (Poisson variance only, no floor, one set of weights for all cells); Poisson unmixing updates the weights per cell from the fitted signal. Both are special cases of the model above with $\sigma_0 = 0$. They are described on the Legacy pipelines page.
+`calculate.weights()`, `unmix.wls()` and `unmix.poisson()` remain for the `OLS`, `WLS` and `Poisson` methods of `unmix.fcs()`. WLS there weights each detector by one over its mean signal in the sample (Poisson variance only, no floor, one set of weights for all cells); Poisson unmixing updates the weights per cell from the fitted signal. Both are special cases of the model above with $\sigma_0 = 0$. They are described on the [Legacy pipelines](https://drcytometer.github.io/AutoSpectral/articles/Legacy_Pipelines.html) page.
 
 # Mathematical formulation
 

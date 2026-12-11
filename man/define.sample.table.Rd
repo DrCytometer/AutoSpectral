@@ -25,8 +25,8 @@ file (overrides the default above).}
 }
 \value{
 A data frame: \code{file}, \code{particle} (\code{"cells"} or \code{"beads"}),
-\code{af.profile} (a profile name, \code{"auto"}, or \code{NA} for no AF) and
-\code{correction.group}.
+\code{af.profile} (a profile name, several separated by \code{";"}, \code{"auto"}, or
+\code{NA} for no AF) and \code{correction.group}.
 }
 \description{
 Makes the table of per-sample choices the noise-model unmixing uses: one

@@ -17,7 +17,7 @@ run.autospectral(
   variants = TRUE,
   af.shape.bend = TRUE,
   correction = c("table", "all", "folder", "none"),
-  use.variants = FALSE,
+  use.variants = TRUE,
   prior.lambda = 1,
   stop.after = NULL,
   figures = TRUE,
@@ -28,6 +28,7 @@ run.autospectral(
   terms.args = list(),
   settle.args = list(),
   correction.args = list(),
+  correction.apply = NULL,
   unmix.args = list(),
   refit = FALSE,
   threads = NULL,
@@ -79,7 +80,7 @@ correction. Bead files and the run's unstained samples are never in a
 group.}
 
 \item{use.variants, prior.lambda}{Unmixing settings, as in \code{unmix.fcs()}.
-Defaults \code{FALSE} and \code{1}.}
+Defaults \code{TRUE} and \code{1}.}
 
 \item{stop.after}{Optional stage name: end the run after that stage
 (\code{"control.file"}, \code{"samples"}, \code{"spectra"}, \code{"af.profiles"},
@@ -100,6 +101,16 @@ and settled spread, unless their own argument lists set them.}
 \item{correction.args}{Named list of further arguments to
 \code{set.model.corrections()} (for example \code{max.events}, \code{smooth.updates},
 \code{fixed.fluorophores}, \code{unstained}, \code{settings}).}
+
+\item{correction.apply}{Optional character, the sample folders (as the
+run's file table names them: the sample folder's name, then any
+subfolder) whose files are unmixed with the corrected spectra, as
+Honeychrome's "Apply the corrections to the samples of": each cell file
+there that is not an unstained sample takes its own correction group,
+else the group of its folder, else the group of all samples; files of
+other folders keep the base spectra. \code{character( 0 )} keeps the
+corrections without using them. Default \code{NULL}: the files of the
+correction groups, each with its own group.}
 
 \item{unmix.args}{Named list of further arguments to \code{unmix.fcs()}.}
 

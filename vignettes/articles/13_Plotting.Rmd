@@ -173,3 +173,32 @@ create.biplot( omip102.data,
 ```
 ![OMIP102 biplot](figures/OMIP102_biplot4.jpg)
 
+
+# Plotting the results of a 2.0 run
+
+A run of the AutoSpectral app or `run.autospectral()` draws the figures of every step into its run folder (spectra, AF spectra, spillover spread heatmap, noise model and settled spread). The app's Review page shows them for any run folder, with a Spectral QC table and plot, the spillover spread heatmap, the variant terms and an interactive biaxial plot of any unmixed file; see [The AutoSpectral App](https://drcytometer.github.io/AutoSpectral/articles/AutoSpectral_App.html).
+
+From R, the run's model holds the spectra and AF profiles, so the functions above work on them directly:
+
+```{r, eval=FALSE}
+asp <- get.autospectral.param( cytometer = "aurora", figures = TRUE )
+model <- readRDS( "AutoSpectral_run/autospectral_model.rds" )
+
+spectral.trace( model$spectra, asp, title = "Run spectra", plot.dir = "figure_review" )
+spectral.heatmap( model$spectra, title = "Run spectra", plot.dir = "figure_review" )
+
+# each spectrum against the cytometer's library spectrum (cosine similarity,
+# higher is better; PASS at 0.98 or above, FAIL below 0.90)
+spectral.reference.plot( model$spectra, asp, plot.dir = "figure_review" )
+
+# one AF profile as a heatmap
+spectral.heatmap( model$af.profiles[[ 1 ]], title = "AF profile", plot.dir = "figure_review" )
+```
+
+The unmixed files are in the run's `unmixed/` folder, in subfolders named after the sample folders. Read one and plot it as above:
+
+```{r, eval=FALSE}
+lung <- readFCS( "AutoSpectral_run/unmixed/Stained/D5 Lung_Set1 AutoSpectral.fcs" )
+
+create.biplot( lung, "BUV395-A", "BV421-A", asp, title = "Lung AutoSpectral" )
+```

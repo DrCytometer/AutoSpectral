@@ -229,3 +229,11 @@ input::-webkit-strong-password-auto-fill-button {
   visibility: hidden; display: none !important; pointer-events: none; width: 0; height: 0; margin: 0;
 }
 
+
+/* Spectral correction page */
+.as-compare { display: flex; flex-wrap: wrap; gap: 16px; }
+.as-compare .as-biaxial { flex: 1 1 420px; }
+.as-group-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+.as-group-table th, .as-group-table td { padding: 4px 8px; border-bottom: 1px solid #e3e9ef; text-align: left; vertical-align: middle; }
+.as-group-table td .form-group { margin-bottom: 0; }
+.tbl-toolbar-check .form-group, .tbl-toolbar-check .checkbox { margin: 0; }

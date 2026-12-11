@@ -33,7 +33,7 @@ PE-Vio770 varies around YG1, where the PE donor emits: tandem breakdown, a range
 
 # From picking variants to variant terms
 
-AutoSpectral 1.x dealt with this by **picking**: it built a set of variant spectra for each dye from the control and, for each cell, chose the variants that best explained that cell. That is still available in the `joint` and `legacy` pipelines (see the Legacy pipelines page).
+AutoSpectral 1.x dealt with this by **picking**: it built a set of variant spectra for each dye from the control and, for each cell, chose the variants that best explained that cell. That is still available in the `joint` and `legacy` pipelines (see the [Legacy pipelines](https://drcytometer.github.io/AutoSpectral/articles/Legacy_Pipelines.html) page).
 
 Version 2.0 does it differently. For each dye, it **learns how the spectrum varies** from the dye's single-stained control: in which directions, and by how much at a given brightness. This description is the dye's **variant term**. When a sample is unmixed with the terms, no variant is picked and no spectrum is changed. Instead, the noise-weighted fit (M2pg) is told that, in a cell bright for the dye, the dye's spectrum may differ along the term's directions by an amount that grows with the cell's brightness, and it gives less weight to whatever part of the cell's light such a difference could explain.
 
@@ -57,15 +57,13 @@ For every dye, whether or not it keeps a term, `var.angle` reports the size of i
 
 # Using the terms
 
-The terms are learnt by default when the model is prepared (`variants = TRUE` in `prepare.unmixing()` and `run.autospectral()`), but used only when asked (`use.variants = TRUE` in `unmix.fcs()`, `unmix.folder()` and `run.autospectral()`). In the app, "Learn spectral variant terms" and "Use the variant terms when unmixing" are both ticked by default on the Run page.
+The terms are learnt and used by default: `variants = TRUE` in `prepare.unmixing()` and `run.autospectral()` learns them, and `use.variants = TRUE` in `unmix.fcs()`, `unmix.folder()` and `run.autospectral()` uses them. In the app, "Learn spectral variant terms" and "Use the variant terms when unmixing" are both ticked on the Run page. A file is unmixed with the terms when the model holds current terms and the file's AF is fixed before the fluorophores are fitted; otherwise (no terms learnt, or data clamped at zero, as on the Attune Xenith and Bigfoot) it is unmixed without them, without a warning. Pass `use.variants = FALSE` to leave them out.
 
 When used, M2pg runs a second pass. Each event that is bright for a dye with a term (above the dye's positivity threshold) gets that term's allowance, scaled by the event's first-pass abundance of the dye. The allowance is brought in gradually: from nothing where the term would add a tenth of the negatives' variance, to its full size where it would add as much as the negatives' variance. Dim events are unmixed as without terms.
 
 The terms act only where each event's AF is fixed before the fluorophores are fitted, which is the case with the noise-aware AF amount (the default) and for samples without AF (beads).
 
-Using the terms narrows the negatives beside dyes with strong variation. Because the fit gives less weight to the directions a term describes, fluorophores whose spectra lie along those directions can lose a little precision in cells bright for the dye. Look at the effect on your own panel before relying on it.
-
-<!-- CHECK: wording of the trade-off and the reason use.variants is off by default. Honeychrome's Spectral Variants page reports an improvement pair and a trade-off pair for each sample (e.g. BATF liver: Qdot 545 -> PE-Cy7 x0.61, Alexa Fluor 700 -> BB790 x1.39). -->
+Using the terms narrows the negatives beside dyes with strong variation. Because the fit gives less weight to the directions a term describes, fluorophores whose spectra lie along those directions can lose a little precision in cells bright for the dye. Compare a run with `use.variants = FALSE` on your own panel if a pair of very similar dyes matters to you.
 
 <!-- FIGURE: a dye pair with terms off and on, once the trade-off wording is settled. -->
 
@@ -85,7 +83,7 @@ On beads, a large `var.angle` on a tandem is a hint of breakdown in the control 
 
 # Running it
 
-With the app or `run.autospectral()` the terms are learnt as part of the run; tick "Use the variant terms when unmixing", or pass `use.variants = TRUE`. With your own model:
+With the app or `run.autospectral()` the terms are learnt and used as part of the run. With your own model:
 
 ```{r, eval=FALSE}
 model <- set.model.variant.terms( model, control.dir = "./SSC",
@@ -93,7 +91,7 @@ model <- set.model.variant.terms( model, control.dir = "./SSC",
                                   asp = asp )
 
 unmix.folder( fcs.dir = "./Fully stained", asp = asp, model = model,
-              pipeline = "noise", use.variants = TRUE )
+              pipeline = "noise" )
 ```
 
 Stored terms stay in use while the noise model, the AF row they were learnt with and the control file are unchanged. If one of those changes, the model stops using them, with a warning, until `set.model.variant.terms()` is run again.

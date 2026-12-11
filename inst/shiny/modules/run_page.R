@@ -9,22 +9,13 @@
 # what the run writes (stages.csv, unmixed_files.csv, the model, figures,
 # unmixed files, spectral_correction/, run.lock while it goes on).
 #
-# Spectral correction settings offered (the others stay at their defaults):
-# the groups, the events per group, smooth updates and what they keep, the
-# positivity boundary (spread kappa, unstained quantile and margin), the
-# plausibility floor, the shared-direction check and the fluorophores kept
-# fixed, with Honeychrome's ranges.
+# The spectral correction is set up on the Spectral correction page, whose
+# Fix Unmix starts this page's run up to its correction stage; Start gives
+# the run the same correction.
 
 .RUN.SETTINGS.FILE <- "run_settings.rds"
 .RUN.SCRIPT.FILE   <- "run_autospectral.R"
 .RUN.LOG.FILE      <- "run_log.txt"
-
-.APP.CORRECTION.CHOICES <- c( "As set on the Samples page" = "table", "One group of all cell samples" = "all",
-                              "One group per sample folder" = "folder", "None" = "none" )
-# Spectral correction settings on the page: input id, setting, default.
-.APP.CORRECTION.SETTINGS <- list(
-  c( "sc_kappa", "spread.kappa", 3 ), c( "sc_quantile", "unstained.threshold", 0.95 ),
-  c( "sc_margin", "unstained.margin", 1.3 ), c( "sc_floor", "plausibility.floor", 0.003 ) )
 
 # ---- Recent runs ----
 # Kept in the user's AutoSpectral settings folder, newest first.
@@ -162,41 +153,6 @@
   stopped
 }
 
-# The arguments of set.model.corrections() the page sets: only settings
-# changed from their defaults, held to the page's ranges.
-.app.correction.args <- function( input ) {
-  if ( identical( input$correction, "none" ) ) return( NULL )
-  settings <- list()
-  lim <- list( spread.kappa = c( 2, 4 ), unstained.threshold = c( 0.95, 0.99 ), unstained.margin = c( 1.3, 2 ),
-               plausibility.floor = c( 0.003, 0.01 ) )
-  for ( x in .APP.CORRECTION.SETTINGS ) {
-    v <- input[[ x[ 1 ] ]]
-    if ( is.null( v ) || is.na( v ) ) next
-    v <- min( max( v, lim[[ x[ 2 ] ]][ 1 ] ), lim[[ x[ 2 ] ]][ 2 ] )
-    if ( !isTRUE( all.equal( v, as.numeric( x[ 3 ] ) ) ) ) settings[[ x[ 2 ] ]] <- v
-  }
-  if ( isTRUE( input$sc_shared ) ) settings$shared.direction <- TRUE
-  if ( identical( input$sc_mode, "consensus" ) ) settings$smooth.mode <- "consensus"
-  fixed <- trimws( strsplit( if ( is.null( input$sc_fixed ) ) "" else input$sc_fixed, "," )[[ 1 ]] )
-  ev <- input$sc_events
-  out <- list( max.events = if ( is.null( ev ) || is.na( ev ) ) 400000L else as.integer( max( ev, 10000 ) ),
-               smooth.updates = !isFALSE( input$sc_smooth ),
-               fixed.fluorophores = if ( any( nzchar( fixed ) ) ) fixed[ nzchar( fixed ) ] else NULL,
-               settings = if ( length( settings ) ) settings else NULL )
-  out[ !vapply( out, is.null, logical( 1 ) ) ]
-}
-
-# One line on the correction groups Start will use.
-.app.correction.summary <- function( choice, tab ) {
-  if ( identical( choice, "none" ) ) return( "none" )
-  if ( identical( choice, "all" ) ) return( "one group of all cell samples" )
-  if ( identical( choice, "folder" ) ) return( "one group per sample folder" )
-  g <- if ( is.null( tab ) ) character( 0 ) else stats::na.omit( tab$correction.group[ tab$particle %in% "cells" ] )
-  g <- g[ nzchar( g ) ]
-  if ( !length( g ) ) "none set on the Samples page" else
-    paste0( length( unique( g ) ), " group(s) from the Samples page (", length( g ), " file(s))" )
-}
-
 # What stops a run before it starts, from the settings the other pages hold.
 .app.run.problems <- function( ctl, samples, dir ) {
   out <- character( 0 )
@@ -245,25 +201,6 @@ run.page.ui <- function( id ) {
             checkboxInput( ns( "use_variants" ), "Use the variant terms when unmixing", value = TRUE ),
             checkboxInput( ns( "af_shape_bend" ), "Learn AF shape bends", value = TRUE ),
 
-            div( class = "as-section-label", "Spectral correction" ),
-            selectInput( ns( "correction" ), "Correction groups", choices = .APP.CORRECTION.CHOICES ),
-            conditionalPanel( "input.correction != 'none'", ns = ns,
-              tags$details( class = "as-advanced",
-                            tags$summary( "Correction settings" ),
-                            numericInput( ns( "sc_events" ), "Events per group", value = 400000, min = 10000, step = 50000 ),
-                            checkboxInput( ns( "sc_smooth" ), "Smooth updates (rounds averaged; slower)", value = TRUE ),
-                            selectInput( ns( "sc_mode" ), "Smooth updates: keep",
-                                         choices = c( "Every round's result, averaged" = "damped",
-                                                      "Only corrections the rounds agree on" = "consensus" ) ),
-                            numericInput( ns( "sc_kappa" ), "Spread kappa (SDs)", value = 3, min = 2, max = 4, step = 0.5 ),
-                            numericInput( ns( "sc_quantile" ), "Unstained quantile", value = 0.95, min = 0.95, max = 0.99, step = 0.01 ),
-                            numericInput( ns( "sc_margin" ), "Unstained margin", value = 1.3, min = 1.3, max = 2, step = 0.1 ),
-                            numericInput( ns( "sc_floor" ), "Plausible change: at least (peak = 1)", value = 0.003,
-                                          min = 0.003, max = 0.01, step = 0.001 ),
-                            checkboxInput( ns( "sc_shared" ), "Shrink coefficients unrelated dyes share (co-expression)",
-                                           value = FALSE ),
-                            textInput( ns( "sc_fixed" ), "Fluorophores kept fixed (comma-separated)", value = "" ) ) ),
-
             tags$details( class = "as-advanced",
                           tags$summary( "Advanced" ),
                           numericInput( ns( "prior_lambda" ), "Positivity prior strength", value = 1, min = 0, step = 0.5 ),
@@ -282,9 +219,9 @@ run.page.ui <- function( id ) {
                                      "press Start. Its run_autospectral.R makes the same run from R or a terminal, without the app." ) ),
                      tags$li( "The run goes on in its own R process: closing the app or the browser does not stop it. Open its folder again to follow it." ),
                      tags$li( "Start on a stopped or finished run carries on: finished stages whose inputs are unchanged are kept, and finished files are not unmixed again." ),
-                     tags$li( paste( "Spectral correction runs on each correction group's fully stained files and unmixes them with the",
-                                     "group's corrected spectra; bead files and unstained samples are left out. Untick rows on the",
-                                     "Review page, then Start again to unmix those groups again." ) ),
+                     tags$li( paste( "Spectral correction is set up on its own page, whose Fix Unmix runs this run up to",
+                                     "its correction stage. Start then unmixes with the corrected spectra; after unticking",
+                                     "corrected rows there, Start unmixes those groups' files again." ) ),
                      tags$li( "On a Mac the computer is kept from idle sleep during the run; closing the lid still puts it to sleep." ) )
        ),
 
@@ -306,10 +243,14 @@ run.page.ui <- function( id ) {
 
 # `cytometer`: the banner's selection (reactive label); `controls` and
 # `samples`: the other pages' reactives; `unstained`: the shared list;
-# `run.dir`: the app's current run folder (reactiveVal, shared with Review).
+# `run.dir`: the app's current run folder (reactiveVal, shared with Review);
+# `correction`: the Spectral correction page's setup (reactiveVal).
 # `restore`: the page as the last session left it; `app.state`: the app's
-# reactiveValues the page keeps its own part of the session in.
-run.page.server <- function( id, cytometer, controls, samples, unstained, run.dir, restore = NULL, app.state = NULL ) {
+# reactiveValues the page keeps its own part of the session in. Returns
+# list( start, state ): start( stop.after ) starts the run as Start does,
+# returning TRUE when it started; state the run folder's state (reactive).
+run.page.server <- function( id, cytometer, controls, samples, unstained, run.dir, correction = reactiveVal( NULL ),
+                             restore = NULL, app.state = NULL ) {
   moduleServer( id, function( input, output, session ) {
 
     roots <- .app.roots()
@@ -369,19 +310,8 @@ run.page.server <- function( id, cytometer, controls, samples, unstained, run.di
       updateNumericInput( session, "prior_lambda", value = if ( is.null( a$prior.lambda ) ) 1 else a$prior.lambda )
       updateCheckboxInput( session, "figures", value = !isFALSE( a$figures ) )
       updateNumericInput( session, "threads", value = if ( is.null( a$threads ) ) NA else a$threads )
-      updateSelectInput( session, "stop_after", selected = if ( is.null( a$stop.after ) ) "" else a$stop.after )
-      updateSelectInput( session, "correction", selected = if ( is.null( a$correction ) ) "table" else a$correction )
-      ca <- a$correction.args
-      updateNumericInput( session, "sc_events", value = if ( is.null( ca$max.events ) ) 400000 else ca$max.events )
-      updateCheckboxInput( session, "sc_smooth", value = !isFALSE( ca$smooth.updates ) )
-      updateSelectInput( session, "sc_mode", selected = if ( is.null( ca$settings$smooth.mode ) ) "damped" else
-        ca$settings$smooth.mode )
-      for ( x in .APP.CORRECTION.SETTINGS ) {
-        v <- ca$settings[[ x[ 2 ] ]]
-        updateNumericInput( session, x[ 1 ], value = if ( is.null( v ) ) as.numeric( x[ 3 ] ) else v )
-      }
-      updateCheckboxInput( session, "sc_shared", value = isTRUE( ca$settings$shared.direction ) )
-      updateTextInput( session, "sc_fixed", value = paste( ca$fixed.fluorophores, collapse = ", " ) )
+      updateSelectInput( session, "stop_after", selected = if ( is.null( a$stop.after ) || identical( a$stop.after, "correction" ) )
+        "" else a$stop.after )
       if ( !is.null( s$cytometer.label ) && !identical( s$cytometer.label, cytometer() ) )
         notes( "Opening the run", paste0( "This run was started for the ", s$cytometer.label,
                                           "; the cytometer at the top is set to ", cytometer(), "." ) )
@@ -426,7 +356,7 @@ run.page.server <- function( id, cytometer, controls, samples, unstained, run.di
         paste0( "Sample files:     ", if ( is.null( tab ) ) 0 else nrow( tab ),
                 if ( !is.null( tab ) ) paste0( " (", sum( tab$particle == "beads" ), " bead files)" ) else "" ),
         paste0( "Extra unstained:  ", nrow( unstained() ) ),
-        paste0( "Correction:       ", .app.correction.summary( input$correction, tab ) ),
+        paste0( "Correction:       ", .app.correction.summary( correction() ) ),
         paste0( "Spectra:          ", if ( input$spectra_source == "csv" )
           ( if ( is.null( rv$spectra.file ) ) "(no CSV chosen)" else rv$spectra.file ) else "extracted from the controls" ) )
       p <- problems()
@@ -436,23 +366,24 @@ run.page.server <- function( id, cytometer, controls, samples, unstained, run.di
     observe( .app.check.class( "inputs_panel", if ( length( problems() ) ) "has-warnings" else "all-ok" ) )
 
     # ---- Start, stop ----
-    observeEvent( input$start, {
+    # Starts the run (Start, or Fix Unmix with stop.after = "correction").
+    .start <- function( stop.after = NULL ) {
       p <- problems()
       if ( input$spectra_source == "csv" && is.null( rv$spectra.file ) ) p <- c( p, "Choose the spectra CSV." )
       if ( length( p ) ) {
         notes( "Starting the run", p )
-        return()
+        return( FALSE )
       }
       d <- target.dir()
       if ( is.null( run.dir() ) ) {
         if ( dir.exists( d ) && length( list.files( d ) ) ) {
           notes( "Starting the run", paste0( d, " already exists and is not empty: rename the new run, or open it as an existing run." ) )
-          return()
+          return( FALSE )
         }
         dir.create( d, recursive = TRUE, showWarnings = FALSE )
         if ( !dir.exists( d ) ) {
           notes( "Starting the run", paste0( "Could not make the folder ", d, "." ) )
-          return()
+          return( FALSE )
         }
         run.dir( normalizePath( d ) )
         d <- run.dir()
@@ -460,10 +391,15 @@ run.page.server <- function( id, cytometer, controls, samples, unstained, run.di
       st <- .app.run.state( d )
       if ( st$alive ) {
         notes( "Starting the run", "A run is already going on in this folder." )
-        return()
+        return( FALSE )
       }
       s <- samples()
       thr <- input$threads
+      sc <- correction()
+      corrected <- isTRUE( sc$active ) && !is.null( sc$groups ) && nrow( sc$groups ) > 0
+      table <- s$table
+      table$correction.group <- if ( corrected ) sc$groups$group[ match( table$file, sc$groups$file ) ] else NA_character_
+      if ( is.null( stop.after ) && nzchar( input$stop_after ) ) stop.after <- input$stop_after
       settings <- list(
         cytometer = .CYTOMETER.CHOICES[[ cytometer() ]], cytometer.label = cytometer(),
         args = list(
@@ -475,20 +411,23 @@ run.page.server <- function( id, cytometer, controls, samples, unstained, run.di
           prior.lambda = if ( is.na( input$prior_lambda ) ) 1 else input$prior_lambda,
           figures = isTRUE( input$figures ),
           threads = if ( is.null( thr ) || is.na( thr ) ) NULL else as.integer( thr ),
-          stop.after = if ( nzchar( input$stop_after ) ) input$stop_after else NULL,
-          correction = input$correction,
-          correction.args = .app.correction.args( input ) ) )
-      proc <- tryCatch( .app.start.run( d, settings, s$table, unstained() ), error = function( e ) e )
+          stop.after = stop.after,
+          correction = if ( corrected ) "table" else "none",
+          correction.args = if ( corrected ) sc$args else NULL,
+          correction.apply = if ( corrected ) sc$apply else NULL ) )
+      proc <- tryCatch( .app.start.run( d, settings, table, unstained() ), error = function( e ) e )
       if ( inherits( proc, "error" ) ) {
         notes( "Starting the run", conditionMessage( proc ) )
-        return()
+        return( FALSE )
       }
       rv$proc <- proc
       .app.remember.run( d )
       .refresh.recent( d )
       showNotification( paste0( "Run started (process ", proc$get_pid(), "). It goes on if the app is closed." ),
                         type = "message", duration = 8 )
-    } )
+      TRUE
+    }
+    observeEvent( input$start, .start() )
 
     observeEvent( input$stop, {
       d <- run.dir()
@@ -523,5 +462,7 @@ run.page.server <- function( id, cytometer, controls, samples, unstained, run.di
       st <- state()
       if ( is.null( st ) || !length( st$log ) ) "No log yet." else paste( gsub( "\033\\[[0-9;]*m", "", st$log ), collapse = "\n" )
     } )
+
+    list( start = .start, state = state )
   } )
 }

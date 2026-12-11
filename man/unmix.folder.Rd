@@ -43,7 +43,7 @@ unmix.folder(
   af.assignment = NULL,
   prior.lambda = 1,
   af.shape.bend = TRUE,
-  use.variants = FALSE,
+  use.variants = TRUE,
   noise.weights = c("auto", "noise.model", "clamped"),
   use.corrections = TRUE,
   ...

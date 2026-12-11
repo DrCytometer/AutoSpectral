@@ -44,8 +44,6 @@ Download the demo data from [Mendeley Data](https://data.mendeley.com/datasets/c
 * `Raw/Set1/Unstained`: an unstained sample of each tissue.
 * `Unmixed/Set1`: the same files unmixed in SpectroFlo, for comparison.
 
-<!-- CHECK: folder names in the Mendeley archive (taken from the 1.x Automated Workflow article). -->
-
 # Starting the app
 
 ```{r launch, eval=FALSE}

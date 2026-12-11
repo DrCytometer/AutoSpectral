@@ -15,6 +15,7 @@ learn.variant.terms(
   gating = "automated",
   singlet.quantiles = .GATING.SINGLET.QUANTILES,
   remove.doublets = TRUE,
+  af.basis = NULL,
   verbose = TRUE
 )
 }
@@ -53,6 +54,14 @@ Use the gating the spectra were isolated with.}
 \code{gating = "automated"}, as in \code{get.spectra.automated()}. Defaults
 \code{c( 0.85, 0.975 )} and \code{TRUE}.}
 
+\item{af.basis}{Optional numeric matrix, detectors x k: directions of AF
+variation (for example the leading right singular vectors of the AF
+profile) removed from each cell control's covariance before its term is
+chosen, C becoming P C P with P the projector orthogonal to them. In
+cell controls, AF that grows with the dye (larger cells carrying more
+of both) is otherwise learnt as the dye's spectral variation. Default
+\code{NULL}: nothing is removed. Bead controls are not changed.}
+
 \item{verbose}{Logical. Default \code{TRUE}.}
 }
 \value{
@@ -60,7 +69,8 @@ A list of class \code{autospectral.variant.terms}: \code{dyes} (data
 frame per fluorophore: \code{fluorophore}, \code{file}, \code{particle}, \code{events},
 \code{shapes}, \code{dye.q99}, \code{rho.q99}, \code{var.angle}, \code{term}, \code{reason}), \code{terms} (named by
 fluorophore: \code{shapes} (L x detectors), \code{var}, \code{threshold}, \code{ramp}),
-\code{shared.removed}, \code{gating} (a description of the event gating), \code{inputs},
+\code{shared.removed}, \code{gating} (a description of the event gating),
+\code{af.removed} (the fingerprint of \code{af.basis}, \code{NULL} without), \code{inputs},
 \code{controls.fingerprint} and \code{extracted}
 (the AF profile extracted on the way, named, to be added to the
 model), with a \code{built.from} record.

@@ -44,7 +44,7 @@ unmix.fcs(
   particle = NULL,
   prior.lambda = 1,
   af.shape.bend = TRUE,
-  use.variants = FALSE,
+  use.variants = TRUE,
   noise.weights = c("auto", "noise.model", "clamped"),
   use.corrections = TRUE,
   ...
@@ -220,8 +220,8 @@ at least the noise model and the spillover spread, and the AF profiles
 for AF. Required by \code{pipeline = "noise"}; not used otherwise.}
 
 \item{af.profile}{Character, \code{pipeline = "noise"} only: the AF profile the
-file is unmixed with, or \code{NA} for no AF. Default \code{NULL}: from the model
-(see above).}
+file is unmixed with, several combined into one library (separated by
+\code{";"}), or \code{NA} for no AF. Default \code{NULL}: from the model (see above).}
 
 \item{particle}{\code{"cells"} or \code{"beads"}, \code{pipeline = "noise"} only.
 Default \code{NULL}: from the model's sample table or the file name.}
@@ -235,7 +235,10 @@ shape bend on high-AF events. Default \code{TRUE}; no effect without a bend
 in the model.}
 
 \item{use.variants}{Logical, \code{pipeline = "noise"} only: use the model's
-spectral variant terms (\code{set.model.variant.terms()}). Default \code{FALSE}.
+spectral variant terms (\code{set.model.variant.terms()}). Default \code{TRUE}:
+used for each file the model has current terms for and whose AF is
+fixed before the fluorophores are fitted; files without them (no terms
+learnt, data clamped at zero) are unmixed without them, silently.
 The discrete variants of \code{spectra.variants} are for \code{"joint"} and
 \code{"legacy"}.}
 

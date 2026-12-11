@@ -67,7 +67,7 @@ spectral.matrix <- read.spectra( "Automated_autospectral_spectra.csv" )
 unmix.folder( "./Raw samples", spectral.matrix, asp, flow.control, method = "WLS" )
 ```
 
-`read.spectra()` reads a spectra CSV from `./table_spectra` by default; `remove.af = TRUE` drops an `AF` row. See the Legacy pipelines page for the 1.x unmixing options.
+`read.spectra()` reads a spectra CSV from `./table_spectra` by default; `remove.af = TRUE` drops an `AF` row. See the [Legacy pipelines](https://drcytometer.github.io/AutoSpectral/articles/Legacy_Pipelines.html) page for the 1.x unmixing options.
 
 ----------
 
