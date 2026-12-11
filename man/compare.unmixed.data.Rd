@@ -4,7 +4,7 @@
 \alias{compare.unmixed.data}
 \title{Compare Two or More Sets of Already-Unmixed Data}
 \usage{
-\method{compare}{unmixed.data}(
+compare.unmixed.data(
   data.list,
   channels,
   asp,
