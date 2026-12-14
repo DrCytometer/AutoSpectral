@@ -120,7 +120,7 @@ CD14,,,,,,,,,,,,,TRUE
 CD140a,PDGFRalpha,PDGFRA,Platelet-derived growth factor receptor alpha,,,,,,,,,,FALSE
 CD140b,PDGFRbeta,PDGFRB,Platelet-derived growth factor receptor beta,,,,,,,,,,FALSE
 CD141,BDCA-3,Thrombomodulin,BDCA3,BDCA_3,BDCA.3,,,,,,,,TRUE
-CD142,Tissue Factor,TF,F3,Coagulation factor III,,,,,,,,,FALSE
+CD142,Tissue Factor,TF,Coagulation factor III,,,,,,,,,,FALSE
 CD143,ACE,,,,,,,,,,,,FALSE
 CD144,VE-Cadherin,CDH5,Vascular endothelial cadherin,,,,,,,,,,FALSE
 CD146,MCAM,CD146 (MCAM),,,,,,,,,,,TRUE
