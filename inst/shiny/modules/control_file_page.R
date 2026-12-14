@@ -23,6 +23,50 @@
         notes = c( made$notes, .app.cytometer.notes( control.dir, files, asp ) ) )
 }
 
+# Stained controls sharing a fluorophore name (cells and beads of one
+# conjugate, say), collapsed to one row each. The cells control is shown
+# where there is one, otherwise the first; the others are kept aside in
+# `alts`, by fluorophore, with their own settings, to be switched in from
+# the filename drop-down. Returns list( df, alts ).
+.app.collapse.duplicates <- function( df ) {
+  key <- df$fluorophore
+  stained <- !is.na( key ) & key != "" & key != "No match" & !( df$is_unstained %in% TRUE )
+  dup <- stained & ( duplicated( key ) | duplicated( key, fromLast = TRUE ) )
+  if ( !any( dup ) ) return( list( df = df, alts = list() ) )
+  keep <- !dup
+  alts <- list()
+  for ( f in unique( key[ dup ] ) ) {
+    idx <- which( dup & key == f )
+    shown <- idx[ which.max( df$control.type[ idx ] %in% "cells" ) ]
+    keep[ shown ] <- TRUE
+    alts[[ f ]] <- df[ setdiff( idx, shown ), , drop = FALSE ]
+  }
+  out <- df[ keep, , drop = FALSE ]
+  rownames( out ) <- NULL
+  list( df = out, alts = alts )
+}
+
+.app.duplicate.note <- function( alts ) {
+  if ( !length( alts ) ) return( character( 0 ) )
+  paste0( length( alts ), " fluorophores have more than one control (", paste( names( alts ), collapse = ", " ),
+          "). Each is shown as one row; the filename drop-down switches between its controls." )
+}
+
+# The filename cell of a row with alternative controls: a drop-down that
+# reports the chosen file to `input.id` without selecting the table row.
+.app.control.select <- function( input.id, row, current, files ) {
+  files <- sort( unique( files ) )
+  opts <- vapply( files, function( f )
+    paste0( "<option value=\"", htmltools::htmlEscape( f, attribute = TRUE ), "\"",
+            if ( identical( f, current ) ) " selected" else "", ">", htmltools::htmlEscape( f ), "</option>" ),
+    character( 1 ) )
+  paste0( "<select class=\"as-dup-select\"",
+          " onmousedown=\"event.stopPropagation();\" onclick=\"event.stopPropagation();\"",
+          " ondblclick=\"event.stopPropagation();\"",
+          " onchange=\"Shiny.setInputValue('", input.id, "', {row: ", row,
+          ", file: this.value}, {priority: 'event'});\">", paste( opts, collapse = "" ), "</select>" )
+}
+
 # Words of each cytometer's $CYT keyword, by a word of its parameter-set name.
 .CYT.PATTERNS <- c( Aurora = "aurora|northern", ID7000 = "id7000|sony", Discover = "discover", Opteon = "opteon",
                     Mosaic = "mosaic", Xenith = "xenith", Bigfoot = "bigfoot", Symphony = "symphony", CytoStellar = "stellar" )
@@ -144,6 +188,8 @@ control.file.page.ui <- function( id, restore = NULL ) {
             tags$ul( class = "as-instructions",
                      tags$li( "Select the cytometer (top right) and browse to the control folder; FCS files in its subfolders are included." ),
                      tags$li( "Click 'Load controls' to auto-fill the table." ),
+                     tags$li( paste( "A fluorophore with more than one control (cells and beads, say) takes one row;",
+                                     "the filename drop-down switches between its controls. Only the control shown is saved." ) ),
                      tags$li( "Select one or more rows to open the editor." ),
                      tags$li( paste( "When multiple rows are selected, fields that differ are greyed and inactive.",
                                      "Tick the corresponding overwrite checkbox to activate them." ) ),
@@ -283,7 +329,7 @@ control.file.page.server <- function( id, asp, unstained, restore = NULL, app.st
       if ( is.null( d ) ) "No directory selected" else d
     } )
 
-    rv <- reactiveValues( tbl = NULL, detectors = character( 0 ) )
+    rv <- reactiveValues( tbl = NULL, detectors = character( 0 ), alts = list() )
 
     # ---- The last session ----
     if ( !is.null( restore$control.dir ) && dir.exists( restore$control.dir ) ) fcs_dir( restore$control.dir )
@@ -291,12 +337,13 @@ control.file.page.server <- function( id, asp, unstained, restore = NULL, app.st
     if ( is.data.frame( restore$table ) ) {
       detectors <- .app.or( restore$detectors, character( 0 ) )
       rv$tbl <- restore$table
+      rv$alts <- .app.or( restore$alts, list() )
       rv$detectors <- detectors
       updateSelectInput( session, "edit_channel", choices = c( "(unknown / leave blank)" = "", detectors ) )
     }
     if ( !is.null( app.state ) )
       observe( app.state$control <- list( control.dir = fcs_dir(), control.file = saved_file(), table = rv$tbl,
-                                          detectors = rv$detectors, mode = input$mode,
+                                          alts = rv$alts, detectors = rv$detectors, mode = input$mode,
                                           output.filename = input$output_filename,
                                           save.location = input$save_location ) )
 
@@ -310,10 +357,12 @@ control.file.page.server <- function( id, asp, unstained, restore = NULL, app.st
                                           NULL
                                         } ) )
       if ( is.null( result ) ) return()
-      rv$tbl <- result$df
+      collapsed <- .app.collapse.duplicates( result$df )
+      rv$tbl <- collapsed$df
+      rv$alts <- collapsed$alts
       rv$detectors <- result$detectors
       updateSelectInput( session, "edit_channel", choices = c( "(unknown / leave blank)" = "", result$detectors ) )
-      notes( paste( "Loading", basename( fcs_dir() ) ), result$notes )
+      notes( paste( "Loading", basename( fcs_dir() ) ), c( result$notes, .app.duplicate.note( collapsed$alts ) ) )
       showNotification( paste0( nrow( result$df ), " control files loaded." ), type = "message" )
     } )
 
@@ -334,7 +383,11 @@ control.file.page.server <- function( id, asp, unstained, restore = NULL, app.st
         notes( paste( "Opening", basename( f ) ), paste0( "Control folder set to ", found$dir, "." ) )
       notes( paste( "Opening", basename( f ) ), .app.control.dir.note( found ) )
       fcs_dir( found$dir )
+      collapsed <- .app.collapse.duplicates( df )
+      notes( paste( "Opening", basename( f ) ), .app.duplicate.note( collapsed$alts ) )
+      df <- collapsed$df
       rv$tbl <- df
+      rv$alts <- collapsed$alts
       first <- file.path( fcs_dir(), df$filename[ 1 ] )
       rv$detectors <- if ( file.exists( first ) ) tryCatch( .app.detectors( fcs_dir(), df$filename[ 1 ], asp() ),
                                                              error = function( e ) character( 0 ) ) else character( 0 )
@@ -352,6 +405,11 @@ control.file.page.server <- function( id, asp, unstained, restore = NULL, app.st
 
       display <- df
       for ( cn in bool_cols ) display[[ cn ]] <- ifelse( is.na( display[[ cn ]] ), FALSE, display[[ cn ]] )
+      display$filename <- htmltools::htmlEscape( display$filename )
+      alts <- rv$alts
+      for ( r in which( df$fluorophore %in% names( alts ) ) )
+        display$filename[ r ] <- .app.control.select( session$ns( "swap_control" ), r, df$filename[ r ],
+                                                      c( df$filename[ r ], alts[[ df$fluorophore[ r ] ]]$filename ) )
 
       editor_cols <- c( "channel", "control.type", "universal.negative",
                         "large.gate", "is.viability", "gate.define", "is_unstained" )
@@ -372,7 +430,7 @@ control.file.page.server <- function( id, asp, unstained, restore = NULL, app.st
       DT::datatable( display,
                      selection = list( mode = "multiple", target = "row" ),
                      editable = list( target = "cell", disable = list( columns = disable_idx ) ),
-                     rownames = FALSE, escape = TRUE,
+                     rownames = FALSE, escape = setdiff( colnames( display ), "filename" ),
                      options = list( dom = "ti", paging = FALSE, ordering = FALSE, autoWidth = FALSE,
                                      columnDefs = col_defs ),
                      class = "stripe hover compact" )
@@ -384,7 +442,39 @@ control.file.page.server <- function( id, asp, unstained, restore = NULL, app.st
       df <- rv$tbl
       col <- info$col + 1L
       if ( col < 1 || col > ncol( df ) ) return()
+      cn <- colnames( df )[ col ]
+      old <- df$fluorophore[ info$row ]
+      has.alts <- old %in% names( rv$alts )
+      if ( cn == "filename" && has.alts ) return()
       df[ info$row, col ] <- info$value
+      if ( cn == "fluorophore" && has.alts && !info$value %in% names( rv$alts ) ) {
+        alts <- rv$alts
+        names( alts )[ names( alts ) == old ] <- info$value
+        alts[[ info$value ]]$fluorophore <- info$value
+        rv$alts <- alts
+      }
+      rv$tbl <- df
+    } )
+
+    # ---- Switch a fluorophore's control ----
+    # The chosen control takes the row, keeping the row's fluorophore and
+    # marker; the control it replaces is kept aside with its own settings.
+    observeEvent( input$swap_control, {
+      s <- input$swap_control
+      df <- rv$tbl
+      r <- as.integer( s$row )
+      if ( is.null( df ) || is.na( r ) || r < 1 || r > nrow( df ) ) return()
+      f <- df$fluorophore[ r ]
+      alts <- rv$alts
+      alt <- alts[[ f ]]
+      i <- match( s$file, alt$filename )
+      if ( is.null( alt ) || is.na( i ) ) return()
+      incoming <- alt[ i, colnames( df ), drop = FALSE ]
+      incoming$fluorophore <- df$fluorophore[ r ]
+      incoming$marker <- df$marker[ r ]
+      alts[[ f ]] <- rbind( alt[ -i, , drop = FALSE ], df[ r, colnames( alt ), drop = FALSE ] )
+      df[ r, ] <- incoming
+      rv$alts <- alts
       rv$tbl <- df
     } )
 
@@ -529,6 +619,7 @@ control.file.page.server <- function( id, asp, unstained, restore = NULL, app.st
     observeEvent( input$confirm_delete, {
       req( rv$tbl )
       rv$tbl <- rv$tbl[ -input$controls_table_rows_selected, , drop = FALSE ]
+      rv$alts <- rv$alts[ names( rv$alts ) %in% rv$tbl$fluorophore ]
       removeModal()
     } )
 
@@ -657,6 +748,7 @@ control.file.page.server <- function( id, asp, unstained, restore = NULL, app.st
     } )
     observeEvent( input$confirm_clear, {
       rv$tbl <- NULL
+      rv$alts <- list()
       removeModal()
       showNotification( "Table cleared.", type = "warning" )
     } )

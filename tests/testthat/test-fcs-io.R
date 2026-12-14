@@ -29,3 +29,26 @@ test_that( "a detector without a voltage keyword reads as NA", {
   expect_equal( AutoSpectral:::.extract.spectral.voltages( header, c( "V1-A", "V2-A", "V3-A" ), "V" ),
                 c( "V1-A" = NA, "V2-A" = "450", "V3-A" = NA ) )
 } )
+
+test_that( "concatenateFCS keeps only keywords true for every input file", {
+  mat <- matrix( ( 1:120 ) / 4, ncol = 2, dimnames = list( NULL, c( "C1", "C2" ) ) )
+  dir <- tempfile( "fcs_" )
+  dir.create( dir )
+  keys.for <- function( btim, range, marker ) {
+    list( "$P1N" = "C1", "$P1R" = range, "$P1S" = "CD4", "$P1DISPLAY" = "LOG",
+          "$P2N" = "C2", "$P2R" = "262144", "$P2S" = marker,
+          "$DATE" = "01-DEC-2026", "$BTIM" = btim, "$CYT" = "Aurora",
+          "TUBE NAME" = "Tube 1", "CREATOR" = "SpectroFlo" )
+  }
+  writeFCS( mat, keys.for( "10:00:00", "262144", "CD8" ), "a.fcs", dir )
+  writeFCS( mat, keys.for( "11:00:00", "4194304", "CD3" ), "b.fcs", dir )
+
+  out <- concatenateFCS( file.path( dir, c( "a.fcs", "b.fcs" ) ), output.dir = dir )
+  kw <- readFCSheader( out )[[ 1 ]]
+  expect_equal( unname( kw[ c( "$TOT", "$DATE", "$CYT", "TUBE NAME", "$P1S", "$P1R", "P1DISPLAY" ) ] ),
+                c( "120", "01-DEC-2026", "Aurora", "Tube 1", "CD4", "4194304", "LOG" ) )
+  expect_equal( unname( kw[ "$ORIGINALITY" ] ), "Appended" )
+  expect_false( any( c( "$BTIM", "$P2S", "CREATOR", "$P1DISPLAY" ) %in% names( kw ) ) )
+  expect_match( unname( kw[ "$LAST_MODIFIED" ] ), "^\\d{2}-[A-Z]{3}-\\d{4} \\d{2}:\\d{2}:\\d{2}\\.\\d{2}$" )
+  expect_equal( unname( readFCS( out ) ), unname( rbind( mat, mat ) ) )
+} )

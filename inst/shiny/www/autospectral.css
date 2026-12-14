@@ -240,3 +240,6 @@ input::-webkit-strong-password-auto-fill-button {
 /* Channel list opened by clicking a biaxial axis label */
 .as-axis-menu { min-width: 200px; font-size: 13px; border: 1px solid #1f2d3d; border-radius: 4px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); background: #ffffff; padding: 2px; }
+
+/* Filename drop-down of a fluorophore with more than one control */
+.as-dup-select { width: 100%; font-size: inherit; padding: 1px 2px; border: 1px solid #00b4d8; border-radius: 3px; background: #f4fbfd; color: #3a5068; }
