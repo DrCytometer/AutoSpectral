@@ -67,14 +67,51 @@ concatenateFCS <- function(
     if ( i %% 5 == 0 ) gc()
   }
 
-  # readFCSheader() returns a named character vector rather than a list;
-  # convert so downstream key assignment/writeFCS() behave identically to
-  # the previous readFCS(return.keywords = TRUE)$keywords
-  final.keywords <- as.list( headers[[ 1 ]] )
+  # Carry over only keywords that stay true for the combined file: the
+  # acquisition and sample keywords define.keywords() carries, the parameter
+  # keywords, the spillover matrix and AutoSpectral's record of the unmixing,
+  # each only when every input file gives it the same value. A parameter's
+  # range ($PnR) is the largest over the files. Everything else describes a
+  # single input file (its timing, byte offsets, vendor settings) and is
+  # dropped. PnDISPLAY and PnTYPE are not FCS 3.1 keywords, so they are
+  # written without '$'.
+  carry.extra <- c( "$SPILLOVER", "$SPILL", "SPILL", "SPECTRA", "FLUOROCHROMES",
+                    "UNMIXINGMETHOD", "AUTOFLUORESCENCE", "WEIGHTS",
+                    "AUTOSPECTRALPIPELINE", "UNMIXINGSETTINGS", "AUTOSPECTRAL",
+                    "AUTOSPECTRALRCPP" )
+  first <- headers[[ 1 ]]
+  key.names <- toupper( names( first ) )
+  is.param <- grepl( "^\\$?P\\d+[A-Z]+$", key.names )
+  is.range <- grepl( "^\\$P\\d+R$", key.names )
+  is.standard <- grepl( "^\\$", key.names ) &
+    sub( "^\\$", "", key.names ) %in% .fcs.carry.standard
+  carried <- is.param | is.standard | key.names %in% c( .fcs.carry.vendor, carry.extra )
+  agree <- vapply( names( first ), function( k ) {
+    all( vapply( headers, function( kw ) identical( unname( kw[ k ] ), unname( first[ k ] ) ),
+                 logical( 1 ) ) )
+  }, logical( 1 ) )
 
-  # update $TOT (Total events) and $FIL (Filename)
+  final.keywords <- as.list( first[ carried & ( agree | is.range ) ] )
+  for ( k in names( first )[ carried & is.range ] ) {
+    ranges <- vapply( headers, function( kw ) as.numeric( kw[ k ] ), numeric( 1 ) )
+    final.keywords[[ k ]] <- format( max( ranges, na.rm = TRUE ), scientific = FALSE, trim = TRUE )
+  }
+  names( final.keywords ) <- sub( "^\\$(P\\d+(DISPLAY|TYPE))$", "\\1", names( final.keywords ),
+                                  ignore.case = TRUE )
+  final.keywords <- final.keywords[ !duplicated( names( final.keywords ) ) ]
+
+  # The combined file keeps every input event and adds the others' events
+  # (FCS 3.1 $ORIGINALITY/Appended/), unless an input was already modified
+  data.modified <- any( vapply( headers, function( kw ) {
+    identical( unname( kw[ "$ORIGINALITY" ] ), "DataModified" )
+  }, logical( 1 ) ) )
+
   final.keywords[[ "$TOT" ]] <- as.character( nrow( combined.mat ) )
   final.keywords[[ "$FIL" ]] <- output.name
+  final.keywords[[ "$ORIGINALITY" ]] <- if ( data.modified ) "DataModified" else "Appended"
+  final.keywords[[ "$LAST_MODIFIED" ]] <- .fcs.last.modified()
+  final.keywords[[ "$LAST_MODIFIER" ]] <- sprintf( "AutoSpectral_%s",
+                                                   utils::packageVersion( "AutoSpectral" ) )
 
   if ( !dir.exists( output.dir ) ) dir.create( output.dir )
 

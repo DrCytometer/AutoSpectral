@@ -78,15 +78,9 @@ define.keywords <- function(
   # channel settings, raw spillover, vendor unmixing setup), and vendor
   # software can refuse to open a file whose own keywords contradict it.
   # Parameter keywords are rebuilt below.
-  carry.standard <- c(
-    "ABRT", "BTIM", "CELLS", "COM", "CYT", "CYTSN", "DATE", "ETIM", "EXP",
-    "INST", "LOST", "OP", "PLATEID", "PLATENAME", "PROJ", "SMNO", "SRC", "SYS",
-    "TIMESTEP", "TR", "VOL", "WELLID"
-  )
-  carry.vendor <- c("TUBE NAME", "TUBENAME", "EXPERIMENT NAME", "GROUPNAME")
   key.names <- toupper(names(fcs.keywords))
-  is.standard <- grepl("^\\$", key.names) & sub("^\\$", "", key.names) %in% carry.standard
-  non.param.keys <- fcs.keywords[is.standard | key.names %in% carry.vendor]
+  is.standard <- grepl("^\\$", key.names) & sub("^\\$", "", key.names) %in% .fcs.carry.standard
+  non.param.keys <- fcs.keywords[is.standard | key.names %in% .fcs.carry.vendor]
 
   # Build parameter lookup from original file
   pN.keys <- grep("^\\$?P\\d+N$", names(fcs.keywords), value = TRUE)
@@ -262,15 +256,6 @@ define.keywords <- function(
     "0"
   }
 
-  # $LAST_MODIFIED needs English month abbreviations and a '.' decimal
-  # separator whatever the locale (FCS 3.1: dd-mmm-yyyy hh:mm:ss[.cc]).
-  lt <- as.POSIXlt(Sys.time())
-  last.modified <- sprintf(
-    "%02d-%s-%04d %02d:%02d:%05.2f",
-    lt$mday, toupper(month.abb[lt$mon + 1]), lt$year + 1900,
-    lt$hour, lt$min, floor(lt$sec * 100) / 100
-  )
-
   new.keywords <- utils::modifyList(new.keywords, list(
     "$FIL" = file.name,
     "$PAR" = as.character(n.param),
@@ -282,7 +267,7 @@ define.keywords <- function(
     "FLUOROCHROMES" = paste(rownames(spectra), collapse = ","),
     "AUTOSPECTRAL" = asp.ver,
     "AUTOSPECTRALRCPP" = rcpp.ver,
-    '$LAST_MODIFIED' = last.modified,
+    '$LAST_MODIFIED' = .fcs.last.modified(),
     '$LAST_MODIFIER' = sprintf("AutoSpectral_%s", utils::packageVersion("AutoSpectral")),
     '$ORIGINALITY' = "DataModified"
   ))
@@ -317,4 +302,26 @@ define.keywords <- function(
   }
 
   return(new.keywords)
+}
+
+
+# Standard FCS 3.1 keywords describing the acquisition and the sample, and
+# vendor sample-identifier keywords used for grouping in analysis software:
+# the keywords of a source file that can stay true for a file written from it.
+.fcs.carry.standard <- c(
+  "ABRT", "BTIM", "CELLS", "COM", "CYT", "CYTSN", "DATE", "ETIM", "EXP",
+  "INST", "LOST", "OP", "PLATEID", "PLATENAME", "PROJ", "SMNO", "SRC", "SYS",
+  "TIMESTEP", "TR", "VOL", "WELLID"
+)
+.fcs.carry.vendor <- c("TUBE NAME", "TUBENAME", "EXPERIMENT NAME", "GROUPNAME")
+
+# The current time as $LAST_MODIFIED: English month abbreviations and a '.'
+# decimal separator whatever the locale (FCS 3.1: dd-mmm-yyyy hh:mm:ss[.cc]).
+.fcs.last.modified <- function() {
+  lt <- as.POSIXlt(Sys.time())
+  sprintf(
+    "%02d-%s-%04d %02d:%02d:%05.2f",
+    lt$mday, toupper(month.abb[lt$mon + 1]), lt$year + 1900,
+    lt$hour, lt$min, floor(lt$sec * 100) / 100
+  )
 }

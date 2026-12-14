@@ -357,6 +357,15 @@ folders, so control files may list controls in subfolders of `control.dir`.
 
 ## Changes
 
+- `concatenateFCS()` keeps only the keywords that stay true for the combined
+file, as `define.keywords()` does for unmixed files: the standard FCS 3.1
+acquisition and sample keywords, the vendor sample-identifier keywords, the
+parameter keywords, the spillover matrix and AutoSpectral's unmixing record,
+each only when every input file gives it the same value (so `$BTIM`, `$ETIM`
+and a marker label that differs between files are dropped). `$PnR` is the
+largest range over the files, `PnDISPLAY` and `PnTYPE` are written without
+`$`, and the file gets `$ORIGINALITY` (`Appended`, or `DataModified` when an
+input was already modified), `$LAST_MODIFIED` and `$LAST_MODIFIER`.
 - `check.control.file()` returns a data frame with no rows when it finds no
 issues, as documented, instead of `TRUE`.
 - `run.autospectral()`: a sample file without every detector of the model
