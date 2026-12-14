@@ -233,7 +233,8 @@ suggest.af.profiles <- function( samples, references, asp, max.references = 1L, 
   d <- ncol( x )
   set.seed( seed )
   labels <- if ( k == 1L ) rep( 1L, n ) else
-    stats::kmeans( x, centers = k, iter.max = 300L, nstart = 1L )$cluster
+    stats::kmeans( x, centers = k, iter.max = 300L, nstart = 1L,
+                   algorithm = "Lloyd" )$cluster
   resp <- matrix( 0, n, k )
   resp[ cbind( seq_len( n ), labels ) ] <- 1
 
