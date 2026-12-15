@@ -56,6 +56,8 @@ The central ideas are as follows:
 - By formalizing the unmixing workflow, we make it reproducible and
   available to users of any experience level, from a point-and-click app
   or from R scripts.
+- Spectral unmixing errors have a structure to them that allows us to
+  partially identify and correct them.
 
 At the moment, the following cytometers are supported:
 
@@ -89,7 +91,7 @@ it will help. Here are some other tools that may also help:
 What AutoSpectral cannot do:
 
 - Magic. Blind spectral unmixing of 50-color panels is not currently
-  implemented.
+  recommended. It may be possible with spectral correction.
 - Fix bad controls. If you have two colors in your “single-color”
   sample, it probably won’t work (see control cleaning, though). If you
   have no signal, it won’t work. If your controls were run on a
@@ -105,13 +107,13 @@ What AutoSpectral cannot do:
   BB515 and FITC, it’ll probably help quite a bit, though.
 - Fix non-specific staining. If you’re struggling with this, check out
   the blocking articles on the Colibri blog.
-- Fix instrument errors. If your laser wasn’t working, this won’t help.
-- Fix all unmixing errors. AutoSpectral currently has some ability to
-  fix unmixing errors, provided the controls are a representation of the
-  sample. You can see some examples of errors being fixed in the
-  pre-print, but you can also see some examples of errors not being
-  fixed in the deliberately poorly designed 42-color Aurora data
-  example. This is something I’m still working on.
+- Fix instrument errors. If your laser wasn’t working at all, this won’t
+  help. Spectral correction may fix this sort of issue, based on user
+  feedback.
+- Fix all unmixing errors. AutoSpectral 2.0 now has more ability to fix
+  unmixing errors, provided the controls look something like the
+  fluorophores they represent. This is imperfect, and requires running
+  spectral correction.
 - Adjust for running samples on different voltages/gains. Sony
   recommends running multi-colour samples on potentially very different
   voltage settings from the single-colour controls. This means the
@@ -122,7 +124,8 @@ What AutoSpectral cannot do:
   do the same adjustment process. This is broadly true for other
   instruments as well–if you run your controls once a month and run
   samples later in the month without any new controls, your unmixing may
-  not be very good.
+  not be very good. That said, with the spectral correction workflow,
+  much of this can now be addressed fairly well, I think.
 
 ## Installation
 
@@ -266,8 +269,7 @@ and in the
 - AutoSpectral may not work well for unmixing of samples run on
   different PMT/APD voltage settings than what were used for the
   controls.
-- Data from the A5SE may be more problematic–I’m looking into this.
-- This is my first R package.
+- Data from the A5SE may be more problematic–not certain.
 - R is not exactly a fast or modern programming language.
 - The documentation is probably not amazingly clear. You can help with
   this by highlighting points that are unclear, or, even better,
@@ -290,6 +292,10 @@ Similarly, there is a marker database to detect (and standardize) marker
 names if they appear in the single-stained FCS control file names. Feel
 free to add more markers or synonyms to the [marker
 database](https://docs.google.com/spreadsheets/d/16FAinR_Nfnl00mpHvmQFJT_uJJY3VUWk29yAaQ7HHn8/edit?usp=sharing).
+
+If you are developing your own open-source tools, you are welcome to use
+the marker and fluorophore information from AutoSpectral if it is
+helpful.
 
 This work has received funding from the KU Leuven C1 program, the
 European Union’s Horizon 2020 research and innovation programme under

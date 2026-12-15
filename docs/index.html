@@ -103,6 +103,7 @@
 <li>Autofluorescence is variable on a cell-to-cell basis, both in magnitude and in type. We can figure out, more or less, what this should be for each cell. Manually defining multiple autofluorescence signatures is the established approach to this problem (Niewold et al., 2020; Wanner et al., 2022; Jameson et al., 2022; Roet et al., 2024; Pilkington, 2024); AutoSpectral automates the choice of signature for each cell.</li>
 <li>Fluorophore emissions are variable, and this variability manifests on the level of the cell. Again, we can more or less figure this out and deal with it. Spectral collinearity between fluorophores amplifies the resulting errors (Novo, 2022; Kmet &amp; Novo, 2025; Mage et al., 2026).</li>
 <li>By formalizing the unmixing workflow, we make it reproducible and available to users of any experience level, from a point-and-click app or from R scripts.</li>
+<li>Spectral unmixing errors have a structure to them that allows us to partially identify and correct them.</li>
 </ul>
 <p>At the moment, the following cytometers are supported:</p>
 <ul>
@@ -131,13 +132,13 @@
 </ul>
 <p>What AutoSpectral cannot do:</p>
 <ul>
-<li>Magic. Blind spectral unmixing of 50-color panels is not currently implemented.</li>
+<li>Magic. Blind spectral unmixing of 50-color panels is not currently recommended. It may be possible with spectral correction.</li>
 <li>Fix bad controls. If you have two colors in your “single-color” sample, it probably won’t work (see control cleaning, though). If you have no signal, it won’t work. If your controls were run on a different machine, that won’t work. If your controls were acquired with different instrument settings or using a different antibody/fluorophore, it may not work well. Note that this is likely to affect ID7000 samples, where Sony suggests running the controls on one set of voltages and the samples on another. I haven’t put any time into figuring out how that works yet. It may well be that the unmixing with AutoSpectral works fine in this situation.</li>
 <li>Fix poor panel design. If you have unmixing spread from using BV785 and BV786 in combination, AutoSpectral won’t fix that. If you’re using BB515 and FITC, it’ll probably help quite a bit, though.</li>
 <li>Fix non-specific staining. If you’re struggling with this, check out the blocking articles on the Colibri blog.</li>
-<li>Fix instrument errors. If your laser wasn’t working, this won’t help.</li>
-<li>Fix all unmixing errors. AutoSpectral currently has some ability to fix unmixing errors, provided the controls are a representation of the sample. You can see some examples of errors being fixed in the pre-print, but you can also see some examples of errors not being fixed in the deliberately poorly designed 42-color Aurora data example. This is something I’m still working on.</li>
-<li>Adjust for running samples on different voltages/gains. Sony recommends running multi-colour samples on potentially very different voltage settings from the single-colour controls. This means the spectral profiles of your fluorophores will not be accurate except on in Sony’s software, where you have access to all the QC, voltage settings and PMT linearity curves needed to make the adjustment. None of this information is in the FCS files, so AutoSpectral can’t really do the same adjustment process. This is broadly true for other instruments as well–if you run your controls once a month and run samples later in the month without any new controls, your unmixing may not be very good.</li>
+<li>Fix instrument errors. If your laser wasn’t working at all, this won’t help. Spectral correction may fix this sort of issue, based on user feedback.</li>
+<li>Fix all unmixing errors. AutoSpectral 2.0 now has more ability to fix unmixing errors, provided the controls look something like the fluorophores they represent. This is imperfect, and requires running spectral correction.</li>
+<li>Adjust for running samples on different voltages/gains. Sony recommends running multi-colour samples on potentially very different voltage settings from the single-colour controls. This means the spectral profiles of your fluorophores will not be accurate except on in Sony’s software, where you have access to all the QC, voltage settings and PMT linearity curves needed to make the adjustment. None of this information is in the FCS files, so AutoSpectral can’t really do the same adjustment process. This is broadly true for other instruments as well–if you run your controls once a month and run samples later in the month without any new controls, your unmixing may not be very good. That said, with the spectral correction workflow, much of this can now be addressed fairly well, I think.</li>
 </ul>
 </div>
 <div class="section level2">
@@ -203,14 +204,14 @@
 <ul>
 <li>Not all unmixing errors will be fixed. Still working on this.</li>
 <li>AutoSpectral may not work well for unmixing of samples run on different PMT/APD voltage settings than what were used for the controls.</li>
-<li>Data from the A5SE may be more problematic–I’m looking into this.</li>
-<li>This is my first R package.</li>
+<li>Data from the A5SE may be more problematic–not certain.</li>
 <li>R is not exactly a fast or modern programming language.</li>
 <li>The documentation is probably not amazingly clear. You can help with this by highlighting points that are unclear, or, even better, providing example workflows and explanations for other users.</li>
 </ul>
 <p>If you want to use data from another cytometer and are wiling to provide files for establishing the workflow, contact the author/maintainer. See existing information, which may also assist you in setting up your control file, in the <a href="https://docs.google.com/spreadsheets/d/1wj7QPkgpsuPNeVKyt-WWdBu5R48aZTgEbH8-_bpKeBY/edit?usp=sharing" class="external-link">cytometer database</a>.</p>
 <p>AutoSpectral relies on a database of information containing fluorophore emission details. If your fluorophore is not detected automatically by <code><a href="reference/create.control.file.html">create.control.file()</a></code> and you want to add it, visit the Google sheet for the <a href="https://docs.google.com/spreadsheets/d/14j4lAQ6dkjDBKMborDv_MkSptyNBqZiBsq5jNNSCoiQ/edit?usp=sharing" class="external-link">fluorophore database</a> and add it there. New fluorophores will be incorporated into updates.</p>
 <p>Similarly, there is a marker database to detect (and standardize) marker names if they appear in the single-stained FCS control file names. Feel free to add more markers or synonyms to the <a href="https://docs.google.com/spreadsheets/d/16FAinR_Nfnl00mpHvmQFJT_uJJY3VUWk29yAaQ7HHn8/edit?usp=sharing" class="external-link">marker database</a>.</p>
+<p>If you are developing your own open-source tools, you are welcome to use the marker and fluorophore information from AutoSpectral if it is helpful.</p>
 <p>This work has received funding from the KU Leuven C1 program, the European Union’s Horizon 2020 research and innovation programme under grant agreement No 874707 (EXIMIOUS), Wellcome Investigator Award 222442/A/21/Z, and UKRI Proactive Vaccinology Award MR/Y004450/1 (IMMPROVE).</p>
 <p>AutoSpectral is provided under an AGPL3 licence.</p>
 </div>

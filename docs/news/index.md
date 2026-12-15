@@ -28,7 +28,7 @@
   takes an `autospectral.model` and FCS file paths; the 1.x arguments
   (`flow.control`, `variants`, `bg.mode`, `af.spectra` and the others)
   are gone.
-- Spectral Correction has four settings, off by default, that put a
+- Spectral Correction has four settings, on by default, that put a
   graded answer in the place of a yes or no (as Honeychrome’s):
   `stable.draws` (every subsample and split of the events follows one
   fixed random order, so a set that gains or loses an event keeps the
@@ -38,8 +38,18 @@
   pair’s coverage, rise and span tests scale its trust along a ramp
   about each cut instead of refusing it), and `hypernegative.graded` (a
   coefficient only partly let through by the hypernegative weight stays
-  whole, with its trust scaled by that part). With the defaults the
-  results are unchanged.
+  whole, with its trust scaled by that part). With them a change in the
+  ninth decimal of the starting spectra no longer changes the result.
+- Spectral Correction follows Honeychrome’s of 15 Dec 2026:
+  `plausibility.ramp` (default 2) keeps the plausibility box as a ramp
+  in the rounds whose gates are lifted, so less of a co-expressed dye is
+  taken into a corrected spectrum (`plausibility.ramp.parts`, default
+  phase two’s candidate rows and the row after its step);
+  `residual.ramp` (off) scales a row’s step by its held-out residual in
+  those rounds; the lasso path is solved to a duality gap (`glasso.tol`,
+  default 1e-12). With AutoSpectralRcpp, the candidate coefficients’
+  proportion check and hypernegative weight (`check.kernel`) and the
+  joint lasso (`lasso.kernel`) run in compiled code, with R’s numbers.
 - [`set.model.corrections()`](https://drcytometer.github.io/AutoSpectral/reference/set.model.corrections.md):
   runs Spectral Correction for each correction group of the model’s
   sample table, measures the spillover spread again on the controls
@@ -471,6 +481,19 @@
   returns it.
 
 ### Changes
+
+- [`concatenateFCS()`](https://drcytometer.github.io/AutoSpectral/reference/concatenateFCS.md)
+  keeps only the keywords that stay true for the combined file, as
+  [`define.keywords()`](https://drcytometer.github.io/AutoSpectral/reference/define.keywords.md)
+  does for unmixed files: the standard FCS 3.1 acquisition and sample
+  keywords, the vendor sample-identifier keywords, the parameter
+  keywords, the spillover matrix and AutoSpectral’s unmixing record,
+  each only when every input file gives it the same value (so `$BTIM`,
+  `$ETIM` and a marker label that differs between files are dropped).
+  `$PnR` is the largest range over the files, `PnDISPLAY` and `PnTYPE`
+  are written without `$`, and the file gets `$ORIGINALITY` (`Appended`,
+  or `DataModified` when an input was already modified),
+  `$LAST_MODIFIED` and `$LAST_MODIFIER`.
 
 - [`check.control.file()`](https://drcytometer.github.io/AutoSpectral/reference/check.control.file.md)
   returns a data frame with no rows when it finds no issues, as
