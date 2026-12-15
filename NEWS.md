@@ -1,4 +1,4 @@
-# AutoSpectral 2.0.0 (in development)
+# AutoSpectral 2.0.0
 
 ## New features
 
