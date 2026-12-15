@@ -41,9 +41,17 @@
 # simplifications, which are kept):
 #   * random draws use R's generator, so the events drawn are not the ones
 #     Honeychrome draws; results are close, not identical;
-#   * the joint lasso is a coordinate descent on the Gram matrix (sklearn's
-#     lasso_path in Honeychrome), converging to the same minimiser within
-#     its tolerance.
+#   * the joint lasso is a coordinate descent on the Gram matrix with
+#     scikit-learn's objective and duality-gap stop (lasso_path in
+#     Honeychrome), solved to glasso.tol.
+#
+# Compiled kernels. With use.kernel and AutoSpectralRcpp installed, the pair
+# slopes of a source run in fix_envelope_source_rcpp(), the proportion check
+# and hypernegative weight of every candidate coefficient in
+# fix_pair_checks_rcpp() (check.kernel) and the joint lasso of every target
+# in fix_glasso_targets_rcpp() (lasso.kernel, with stable.draws and
+# glasso.share). The checks give R's numbers; the lasso gives R's to about
+# 1e-13 with the path solved tightly, as it is by default.
 
 .SC.AF.NAME <- "AF"
 
@@ -75,9 +83,10 @@
   max.mask.passes = 3L, line.start = "refused", line.backoff = numeric( 0 ), line.band = 2,
   line.min.share = 0.4, line.zero.ratio = 0.25, line.min.slope = 0.02, mask.tolerance = 0.05,
   glasso.check = TRUE, glasso.warm = TRUE, glasso.n.lambda = 40L, glasso.lambda.min.ratio = 1e-3,
-  glasso.margin.frac = 0.05, glasso.tolerance = 1e-4, glasso.refit = TRUE,
+  glasso.margin.frac = 0.05, glasso.tolerance = 1e-4, glasso.refit = TRUE, glasso.tol = 1e-12,
   af.gate = FALSE, af.gate.max = 0.8,
   plausibility.ratio = 1, plausibility.floor = 0.003, plausibility.reject = 0.5, plausibility.reset = TRUE,
+  plausibility.ramp = 2, plausibility.ramp.parts = c( "trial", "step" ),
   shared.direction = FALSE, shared.cosine = 0.5, shared.min.slope = 0.01, shared.alignment = 0.5,
   shared.power = 1, af.penalty = FALSE, af.penalty.margin = 0.3, af.penalty.width = 0.3,
   af.exclude = 0L, af.trend = TRUE, source.dominant = TRUE, spread.addback = FALSE,
@@ -95,9 +104,10 @@
   max.vif = 500, max.condition.increase = 1.05, peak.shift.min.rel = 0.7, leakage.margin = -0.1,
   min.deg.start = 0.1, huber.k = 1.345, huber.max.iter = 100L, huber.tol = 1e-4,
   residual.gate = "restricted", residual.margin = 0, restricted.folds = 5L, restricted.min.z = 3,
-  use.kernel = TRUE, n.threads = 1L, keep.history = FALSE, seed = 42L,
-  stable.draws = FALSE, glasso.share = FALSE, eligibility.ramp = FALSE, eligibility.low = 0.5,
-  eligibility.high = 2, hypernegative.graded = FALSE,
+  residual.ramp = FALSE,
+  use.kernel = TRUE, check.kernel = TRUE, lasso.kernel = TRUE, n.threads = 1L, keep.history = FALSE, seed = 42L,
+  stable.draws = TRUE, glasso.share = TRUE, eligibility.ramp = TRUE, eligibility.low = 0.5,
+  eligibility.high = 2, hypernegative.graded = TRUE,
   smooth.updates = TRUE, smooth.rounds = 10L, smooth.fraction = 0.5, smooth.mode = "damped",
   smooth.step = "row", relax.from = 6L, relax.settings = .SC.GATES.LIFTED,
   consensus.min.rounds = 0.6, consensus.max.spread = 0.5,
@@ -189,7 +199,11 @@
       s$shared.alignment >= 0 && s$shared.alignment <= 1,
     "The AF penalty needs a positive width." = s$af.penalty.width > 0,
     "The AF exclusion needs a number of directions of 0 (off) or more." = s$af.exclude >= 0,
-    "The eligibility ramp needs 0 < low < high." = s$eligibility.low > 0 && s$eligibility.low < s$eligibility.high
+    "The eligibility ramp needs 0 < low < high." = s$eligibility.low > 0 && s$eligibility.low < s$eligibility.high,
+    "The plausibility ramp's parts may be 'projection', 'trial' and 'step'." =
+      all( s$plausibility.ramp.parts %in% c( "projection", "trial", "step" ) ),
+    "The plausibility ramp must be 0 (off) or above 1." = s$plausibility.ramp == 0 || s$plausibility.ramp > 1,
+    "The lasso path's tolerance (glasso.tol) must be positive." = s$glasso.tol > 0
   )
   failed <- names( checks )[ !vapply( checks, isTRUE, logical( 1 ) ) ]
   if ( length( failed ) ) stop( failed[ 1 ], call. = FALSE )
@@ -744,10 +758,63 @@
 # Joint lasso
 # ---------------------------------------------------------------------------
 
+# Coefficients (sources x penalties) of the lasso path on the Gram matrix
+# `gram` (Z'Z) and `xy` (Z'y) of standardised sources, by cyclic coordinate
+# descent warm-started down the penalties `alphas` (lambda times the number
+# of events). Each penalty is solved until its duality gap falls under `tol`
+# times `y.norm2` (the centred target's sum of squares), the gap being read
+# once a sweep changes no coefficient by more than `tol` of the largest:
+# scikit-learn's objective and stopping rule. Runs in AutoSpectralRcpp when
+# it has fix_lasso_gap_path_rcpp(), with the same numbers.
+.sc.lasso.cd <- function( gram, xy, alphas, y.norm2, tol, max.iter = 10000L ) {
+  if ( .sc.kernel( "fix_lasso_gap_path_rcpp" ) )
+    return( AutoSpectralRcpp::fix_lasso_gap_path_rcpp( gram, as.numeric( xy ), as.numeric( alphas ), y.norm2, tol,
+                                                       as.integer( max.iter ) ) )
+  p <- length( xy )
+  path <- matrix( 0, p, length( alphas ) )
+  w <- h <- numeric( p )   # h: gram %*% w
+  gap.tol <- tol * y.norm2
+  for ( l in seq_along( alphas ) ) {
+    alpha <- alphas[ l ]
+    for ( sweep in seq_len( max.iter ) ) {
+      w.max <- d.w.max <- 0
+      for ( a in seq_len( p ) ) {
+        diag.a <- gram[ a, a ]
+        if ( diag.a == 0 ) next
+        before <- w[ a ]
+        if ( before != 0 ) h <- h - before * gram[ , a ]
+        pull <- xy[ a ] - h[ a ]
+        size <- abs( pull ) - alpha
+        now <- if ( size > 0 ) sign( pull ) * size / diag.a else 0
+        w[ a ] <- now
+        if ( now != 0 ) h <- h + now * gram[ , a ]
+        d.w.max <- max( d.w.max, abs( now - before ) )
+        w.max <- max( w.max, abs( now ) )
+      }
+      if ( w.max == 0 || d.w.max / w.max <= tol || sweep == max.iter ) {
+        q.dot.w <- sum( w * xy )
+        r.norm2 <- y.norm2 + sum( w * h ) - 2 * q.dot.w
+        dual <- max( abs( xy - h ) )
+        shrink <- 1
+        gap <- r.norm2
+        if ( dual > alpha ) {
+          shrink <- alpha / dual
+          gap <- 0.5 * ( r.norm2 + r.norm2 * shrink * shrink )
+        }
+        gap <- gap + alpha * sum( abs( w ) ) - shrink * y.norm2 + shrink * q.dot.w
+        if ( gap < gap.tol ) break
+      }
+    }
+    path[ , l ] <- w
+  }
+  path
+}
+
 # Lasso path of y on X with centred, standardised predictors and an
 # unpenalised intercept: minimises ||y - a - Z b||^2 / 2n + lambda |b|_1.
-# `lambdas` NULL builds the path from lambda.max down.
-.sc.lasso.path <- function( X, y, lambdas, n.lambda, lambda.min.ratio ) {
+# `lambdas` NULL builds the path from lambda.max down. `tol` is the duality
+# gap each penalty is solved to, as a share of the sum of squares of y.
+.sc.lasso.path <- function( X, y, lambdas, n.lambda, lambda.min.ratio, tol = 1e-4 ) {
   n <- nrow( X )
   p <- ncol( X )
   x.centre <- colMeans( X )
@@ -758,16 +825,16 @@
   x.scale[ !( x.scale > 0 ) ] <- 1
   z <- sweep( xc, 2, x.scale, "/" )
   xy <- as.numeric( crossprod( z, yc ) )
-  if ( is.null( lambdas ) ) {
+  built <- is.null( lambdas )
+  if ( built ) {
     lambda.max <- max( abs( xy ) ) / n
     if ( !is.finite( lambda.max ) || lambda.max <= 0 )
       return( list( lambda = rep( 0, n.lambda ), beta = matrix( 0, p, n.lambda ), intercept = rep( y.mean, n.lambda ) ) )
     lambdas <- lambda.max * lambda.min.ratio^seq( 0, 1, length.out = n.lambda )
   }
-  gram <- crossprod( z ) / n
-  diag.g <- diag( gram )
-  diag.g[ !( diag.g > 0 ) ] <- 1
-  beta <- .lasso.cd.path( gram, xy / n, diag.g, lambdas, tol = 1e-7, max.iter = 10000L ) / x.scale
+  beta <- .sc.lasso.cd( crossprod( z ), xy, lambdas * n, sum( yc * yc ), tol ) / x.scale
+  # at the largest penalty no source enters: zero by definition, not left to rounding
+  if ( built ) beta[ , 1 ] <- 0
   list( lambda = lambdas, beta = beta, intercept = y.mean - as.numeric( x.centre %*% beta ) )
 }
 
@@ -784,7 +851,7 @@
 # from least squares (centred, no intercept column) on every source any of
 # them keeps, so its size can be compared with the pair slope.
 .sc.glasso.row <- function( X, y, s, half = NULL, with.share = FALSE ) {
-  full <- .sc.lasso.path( X, y, NULL, s$glasso.n.lambda, s$glasso.lambda.min.ratio )
+  full <- .sc.lasso.path( X, y, NULL, s$glasso.n.lambda, s$glasso.lambda.min.ratio, s$glasso.tol )
   grid <- full$lambda
   if ( !any( grid > 0 ) ) {
     if ( with.share ) return( list( beta = rep( 0, ncol( X ) ), share = rep( 0, ncol( X ) ) ) )
@@ -793,7 +860,8 @@
   if ( is.null( half ) ) half <- ( seq_along( y ) - 1L ) %% 2L
   half.paths <- list()
   holdout <- function( train, test ) {
-    fit <- .sc.lasso.path( X[ train, , drop = FALSE ], y[ train ], grid, s$glasso.n.lambda, s$glasso.lambda.min.ratio )
+    fit <- .sc.lasso.path( X[ train, , drop = FALSE ], y[ train ], grid, s$glasso.n.lambda, s$glasso.lambda.min.ratio,
+                           s$glasso.tol )
     half.paths[[ length( half.paths ) + 1L ]] <<- fit$beta
     pred <- X[ test, , drop = FALSE ] %*% fit$beta + matrix( fit$intercept, sum( test ), length( grid ), byrow = TRUE )
     colMeans( ( y[ test ] - pred )^2 )
@@ -827,6 +895,57 @@
   list( beta = beta, share = share )
 }
 
+# .sc.glasso.matrix() for every target in AutoSpectralRcpp's
+# fix_glasso_targets_rcpp(), for the events' fixed random order with the
+# share of the fits. Returns list( beta, share ) (source x target) and
+# `left`, the targets the kernel could not solve, for the caller to fit.
+#
+# The kernel reads the events in place and makes every fit of a target from
+# one pass over its subsample: the sums and cross-products of the
+# fluorophores over the events of even and of odd index give the path on
+# all events, the path on each half and each half's error on the other
+# half's path. The path is .sc.lasso.cd()'s, solved to glasso.tol. Solved
+# tightly (glasso.tol of 1e-10 or less) the path has one solution and the
+# kernel's coefficients and shares are R's to about 1e-13 (the refits solve
+# the normal equations). At 1e-4 a path is stopped while sources at the
+# edge of the fit are still entering and leaving, so the two can differ on
+# some targets by a source kept in one more or one fewer of the fits.
+.sc.glasso.kernel <- function( u, tm, lifted, thresholds, neg.var, s, priority ) {
+  n.fluor <- ncol( u )
+  k <- AutoSpectralRcpp::fix_glasso_targets_rcpp(
+    u = u, tm = tm, lifted = lifted, priority = as.numeric( priority ),
+    min_negative = as.integer( s$min.negative.events ), max_events = as.integer( s$max.truncated.events ),
+    max_passes = as.integer( s$max.mask.passes ), mask_tolerance = s$mask.tolerance,
+    n_lambda = as.integer( s$glasso.n.lambda ), lambda_min_ratio = s$glasso.lambda.min.ratio,
+    margin_frac = s$glasso.margin.frac, refit = isTRUE( s$glasso.refit ), tolerance = s$glasso.tolerance,
+    max_coefficient = s$max.coefficient, cd_tol = s$glasso.tol, cd_max_iter = 10000L,
+    key_base = .SC.STREAM[[ "lasso" ]] * 1000, order_turn = .SC.ORDER.TURN,
+    n_threads = as.integer( max( s$n.threads, 1L ) ) )
+  beta <- k$beta
+  kept.in <- k$share
+  for ( t in which( k$status != 2L ) ) {
+    noise <- sqrt( max( neg.var[ t ], 0 ) )
+    for ( src in which( beta[ , t ] != 0 ) ) {
+      span <- k$span[ src, t ]
+      span.cut <- s$min.span * abs( thresholds[ src ] )
+      rise.cut <- s$min.rise * noise
+      if ( s$eligibility.ramp ) {
+        kept.in[ src, t ] <- kept.in[ src, t ] *
+          .sc.cut.ramp( span, span.cut, s$eligibility.low, s$eligibility.high ) *
+          .sc.cut.ramp( abs( beta[ src, t ] ) * span, rise.cut, s$eligibility.low, s$eligibility.high )
+        if ( kept.in[ src, t ] <= 0 ) beta[ src, t ] <- 0
+      } else if ( !( span > span.cut && abs( beta[ src, t ] ) * span >= rise.cut ) ) {
+        beta[ src, t ] <- 0
+      }
+    }
+  }
+  kept.in[ beta == 0 ] <- 0
+  left <- which( k$status == 2L )
+  beta[ , left ] <- 0
+  kept.in[ , left ] <- 0
+  list( beta = beta, share = kept.in, left = left )
+}
+
 # Residual spillover matrix (source x target) by the joint lasso of each
 # target's negative events on every other fluorophore; `warm` (source x
 # target slopes) is removed from the first negativity mask.
@@ -838,6 +957,8 @@
 # (.sc.glasso.row()). The negativity mask then removes each coefficient
 # times its share, and with eligibility.ramp the span and rise tests scale
 # the share along their ramps where otherwise they zero the coefficient.
+# With both, lasso.kernel and use.kernel the targets are fitted in
+# AutoSpectralRcpp when it has the kernel (.sc.glasso.kernel()).
 .sc.glasso.matrix <- function( u, tm, thresholds, neg.var, s, warm = NULL, priority = NULL, with.share = FALSE ) {
   n.fluor <- ncol( u )
   out <- matrix( 0, n.fluor, n.fluor )
@@ -848,7 +969,15 @@
     diag( warm.off ) <- 0
     lifted.all <- u %*% warm.off
   }
-  for ( t in seq_len( n.fluor ) ) {
+  targets <- seq_len( n.fluor )
+  if ( isTRUE( s$use.kernel ) && isTRUE( s$lasso.kernel ) && !is.null( priority ) && with.share &&
+       .sc.kernel( "fix_glasso_targets_rcpp" ) ) {
+    fitted <- .sc.glasso.kernel( u, tm, lifted.all, thresholds, neg.var, s, priority )
+    out <- fitted$beta
+    share.out <- fitted$share
+    targets <- fitted$left
+  }
+  for ( t in targets ) {
     sources <- setdiff( seq_len( n.fluor ), t )
     lifted <- if ( is.null( lifted.all ) ) 0 else lifted.all[ , t ]
     neg.mask <- u[ , t ] - lifted <= tm[ , t ]
@@ -970,13 +1099,17 @@
 #' @param majority.taken Tandems whose majority line has been taken.
 #' @param variants Optional spectral variants for the leakage prior.
 #' @param true.spectra Optional ground truth, diagnostic only.
+#' @param box.ramp Above 1, the plausibility box holds a detector back along
+#'   a ramp from its bound to this multiple of it
+#'   (`.fix.clip.to.plausible()`) and refuses no row; `.sc.smooth()` passes
+#'   `plausibility.ramp` in the rounds whose gates are lifted.
 #'
 #' @return A list of class `autospectral.fix` (see `fix.my.unmix()`).
 #'
 #' @noRd
 .sc.fix <- function( spectra, unstained, stained, background, s, spread = NULL, pair.noise = NULL,
                      tandems = NULL, reference = NULL, majority.taken = character( 0 ), variants = NULL,
-                     true.spectra = NULL, progress = NULL ) {
+                     true.spectra = NULL, progress = NULL, box.ramp = 0 ) {
 
   say <- if ( is.null( progress ) ) function( text ) NULL else progress
   fnames <- rownames( spectra )
@@ -1031,6 +1164,7 @@
     stop( "The reference spectra must match the panel spectra.", call. = FALSE )
   reference <- reference / pmax( apply( reference, 1, max ), .SC.EPS )
   plausible <- s$plausibility.ratio > 0
+  box.trial <- plausible && ( !( box.ramp > 1 ) || "trial" %in% s$plausibility.ramp.parts )
   allow <- if ( plausible ) .fix.plausible.change( reference, s$plausibility.ratio, s$plausibility.floor ) else NULL
   ref.cosine <- if ( s$shared.direction ) .sc.cosine.similarity( reference ) else NULL
   af.out <- .sc.af.directions( bg$af.spectra, s$af.exclude )
@@ -1347,10 +1481,55 @@
 
     # the share of the source's positive population a coefficient leaves
     # below the channel's negative boundary, read on the events' own noise
-    upos <- pmax( u, 0 )
+    upos <- if ( s$hypernegative.scope == "exclusive" ) pmax( u, 0 ) else NULL
     frac.range <- max( s$max.hypernegative.frac - s$min.hypernegative.frac, .SC.EPS )
+    checked <- NULL
+    if ( isTRUE( s$use.kernel ) && isTRUE( s$check.kernel ) && length( cand$src ) &&
+         s$hypernegative.rule == "weight" && s$hypernegative.scope == "pair" && s$min.hypernegative.events >= 1 &&
+         .sc.kernel( "fix_pair_checks_rcpp" ) ) {
+      pairs <- cbind( cand$src, cand$ch )
+      checked <- AutoSpectralRcpp::fix_pair_checks_rcpp(
+        u = u, t_clear = t.clear,
+        dominant = if ( s$hypernegative.dominant && !is.null( dominant ) ) as.integer( dominant ) else NULL,
+        src = as.integer( cand$src - 1L ), ch = as.integer( cand$ch - 1L ), marker = marker[ pairs ],
+        floor_var = as.numeric( neg.var[ cand$ch ] ), line = noise.line[ pairs ], square = noise.square[ pairs ],
+        base_in = tail.base[ pairs ], proportion = isTRUE( s$proportion.check ), line_min_slope = s$line.min.slope,
+        line_band = s$line.band, min_events = as.integer( s$min.hypernegative.events ), k = s$hypernegative.k,
+        low = s$hypernegative.low, high = s$hypernegative.high, floor_share = s$hypernegative.floor,
+        normal_tail = stats::pnorm( -s$hypernegative.k ), n_threads = as.integer( max( s$n.threads, 1L ) ) )
+    }
     for ( i in seq_along( cand$src ) ) {
       src <- cand$src[ i ]; ch <- cand$ch[ i ]; r <- cand$r[ i ]
+      if ( !is.null( checked ) ) {
+        if ( is.finite( checked$on_line[ i ] ) ) {
+          on.line <- checked$on_line[ i ]
+          trust[ src, ch ] <- trust[ src, ch ] * .fix.smoothstep( on.line, 0.5 * s$line.min.share, s$line.min.share )
+          pair.log[[ r ]][ c( "proportion.share", "trust" ) ] <- list( on.line, trust[ src, ch ] )
+        }
+        if ( checked$n[ i ] < s$min.hypernegative.events ) next
+        if ( is.na( tail.base[ src, ch ] ) ) tail.base[ src, ch ] <- checked$base[ i ]
+        base <- tail.base[ src, ch ]
+        part <- 1
+        share <- checked$weight[ i ]
+        after <- checked$after[ i ]
+        if ( share < 1 ) {
+          part <- checked$part[ i ]
+          after.part <- if ( part > 0 ) checked$after_part[ i ] else after
+          if ( s$hypernegative.graded ) {
+            share <- part
+            after <- after.part
+            taken.part[ src, ch ] <- part
+          } else {
+            share <- if ( part > 0 ) 1 else 0
+            after <- after.part
+            marker[ src, ch ] <- marker[ src, ch ] * part
+          }
+        }
+        trust[ src, ch ] <- trust[ src, ch ] * share
+        pair.log[[ r ]][ c( "hypernegative.base", "hypernegative.after", "hypernegative.new", "hypernegative.part",
+                            "trust" ) ] <- list( base, after, max( after - base, 0 ), part, trust[ src, ch ] )
+        next
+      }
       source.pos <- u[ , src ] > t.clear[ , src ]
       if ( s$hypernegative.dominant && !is.null( dominant ) ) source.pos <- source.pos & dominant == src
       if ( s$proportion.check && abs( marker[ src, ch ] ) >= s$line.min.slope &&
@@ -1505,8 +1684,9 @@
       break
     }
     nxt <- nxt / dg
-    if ( plausible ) {
-      pp <- .fix.plausible.project( nxt, spectra.fluor, reference, allow, rows = !fixed, basis = !excluded, free = free )
+    if ( plausible && ( !( box.ramp > 1 ) || "projection" %in% s$plausibility.ramp.parts ) ) {
+      pp <- .fix.plausible.project( nxt, spectra.fluor, reference, allow, rows = !fixed, basis = !excluded, free = free,
+                                    ramp = box.ramp )
       nxt <- pp$spillover
       for ( src in which( pp$share > 0 ) ) source.log[[ src ]]$plausible.project <- pp$share[ src ]
     }
@@ -1610,7 +1790,8 @@
           row <- pmax( row - as.numeric( amounts[ taken.out ] %*% reference[ taken.out, , drop = FALSE ] ), 0 )
           row <- if ( max( row ) > 0 ) row / max( row ) else spectra.new[ f, ]
         }
-        if ( plausible ) .fix.clip.to.plausible( row, reference[ f, ], allow[ f, ], s$plausibility.reset )$row else row
+        if ( box.trial ) .fix.clip.to.plausible( row, reference[ f, ], allow[ f, ], s$plausibility.reset, box.ramp )$row else
+          row
       }
 
       held.out.change <- function( row.for, with.candidate, taken.out ) {
@@ -1662,8 +1843,8 @@
       judge <- function( target, box = TRUE, row.for = NULL ) {
         res <- list( reject = NA_character_, trial = NULL, like = NA_real_, implausible = NA_real_,
                      cond.after = NA_real_, leak.before = NA_real_, leak.after = NA_real_, resid.change = NA_real_,
-                     restricted.change = NA_real_, restricted.z = NA_real_, taken.out = integer( 0 ),
-                     gate.read = list() )
+                     restricted.change = NA_real_, restricted.z = NA_real_, residual.step = NA_real_,
+                     taken.out = integer( 0 ), gate.read = list() )
         stepped <- pmax( spectra.new[ f, ] + s$step * ( target - spectra.new[ f, ] ), 0 )
         if ( max( stepped ) <= 0 ) { res$reject <- "no.fit"; return( res ) }
         trial <- spectra.new
@@ -1692,11 +1873,11 @@
             trial[ f, ] <- if ( max( left ) > 0 ) left / max( left ) else spectra.new[ f, ]
           }
         }
-        if ( plausible && box ) {
-          clipped <- .fix.clip.to.plausible( trial[ f, ], reference[ f, ], allow[ f, ], s$plausibility.reset )
+        if ( box.trial && box ) {
+          clipped <- .fix.clip.to.plausible( trial[ f, ], reference[ f, ], allow[ f, ], s$plausibility.reset, box.ramp )
           trial[ f, ] <- clipped$row
           res$implausible <- clipped$frac
-          if ( clipped$frac > s$plausibility.reject ) res$reject <- "implausible"
+          if ( clipped$frac > s$plausibility.reject && !( box.ramp > 1 ) ) res$reject <- "implausible"
         }
         res$trial <- trial
         res$like <- .fix.af.likeness( trial[ f, ] - spectra.new[ f, ], bg$af.spectra )
@@ -1715,19 +1896,32 @@
         res$resid.change <- .sc.residual.change( residual[ positive, , drop = FALSE ], design, design.trial, leak.seed + 1L,
                                                  priority = if ( is.null( draw.order ) ) NULL else draw.order[ positive ],
                                                  key = leak.key )
-        if ( s$residual.gate == "restricted" ) {
+        ramp <- s$residual.ramp && s$residual.gate != "restricted"
+        if ( s$residual.gate == "restricted" || ramp ) {
           hc <- held.out.change( if ( is.null( row.for ) ) trial[ f, ] else row.for, design.trial, res$taken.out )
           res$restricted.change <- hc[ 1 ]
           res$restricted.z <- hc[ 2 ]
         }
+        if ( ramp && is.finite( res$restricted.z ) ) {
+          # the row goes the share of the way to the candidate that its held-out residual supports
+          res$residual.step <- .fix.smoothstep( -res$restricted.z, 0, s$restricted.min.z )
+          if ( res$residual.step < 1 ) {
+            part <- spectra.new[ f, ] + res$residual.step * ( trial[ f, ] - spectra.new[ f, ] )
+            trial[ f, ] <- part / max( part )
+            res$trial <- trial
+            res$cond.after <- .sc.condition.number( rbind( bg$basis, unname( trial ) ) )
+          }
+        }
         res$reject <- if ( res$cond.after > s$max.condition.increase * cond.curr ) "conditioning" else
           if ( is.finite( res$leak.before ) && is.finite( res$leak.after ) &&
                res$leak.after >= ( 1 + s$leakage.margin ) * res$leak.before ) "leakage" else
-            if ( is.finite( res$restricted.z ) && res$restricted.z > -s$restricted.min.z ) "residual" else
-              if ( is.finite( res$resid.change ) &&
-                   ( ( s$residual.gate == "no_increase" && res$resid.change > s$residual.margin ) ||
-                     ( s$residual.gate == "decrease" && res$resid.change > -s$residual.margin ) ) ) "residual" else
-                NA_character_
+            if ( ramp && isTRUE( res$residual.step <= 0 ) ) "residual" else
+              if ( s$residual.gate == "restricted" && is.finite( res$restricted.z ) &&
+                   res$restricted.z > -s$restricted.min.z ) "residual" else
+                if ( is.finite( res$resid.change ) &&
+                     ( ( s$residual.gate == "no_increase" && res$resid.change > s$residual.margin ) ||
+                       ( s$residual.gate == "decrease" && res$resid.change > -s$residual.margin ) ) ) "residual" else
+                  NA_character_
         res
       }
 
@@ -1746,11 +1940,13 @@
         change <- row / max( row ) - spectra.new[ f, ]
         qr.resid( qr( t( design ) ), change )
       }
-      combined.on <- function( events ) {
+      # `weight` given is used as it is
+      combined.on <- function( events, weight = NULL ) {
         part <- .sc.signature( residual[ events, , drop = FALSE ], spectra.new, u[ events, , drop = FALSE ], fnames[ f ],
                                active, background.raw, s )
         if ( is.null( part ) ) return( list( row = backsolved[ f, ], weight = 0 ) )
         added <- outside.span( part$signature )
+        if ( !is.null( weight ) ) return( list( row = backsolved[ f, ] + weight * added, weight = weight ) )
         weight <- 1
         if ( s$combined.part == "replicated" ) {
           sides <- if ( is.null( draw.order ) ) {
@@ -1778,8 +1974,8 @@
 
       outcome <- list( reject = reject, trial = NULL, like = NA_real_, implausible = NA_real_, cond.after = NA_real_,
                        leak.before = NA_real_, leak.after = NA_real_, resid.change = NA_real_,
-                       restricted.change = NA_real_, restricted.z = NA_real_, taken.out = integer( 0 ),
-                       gate.read = list() )
+                       restricted.change = NA_real_, restricted.z = NA_real_, residual.step = NA_real_,
+                       taken.out = integer( 0 ), gate.read = list() )
       tandem.reason <- ""
       rescued <- NA_character_
       candidate <- "remeasured"
@@ -1807,8 +2003,18 @@
           outside.size <- sqrt( sum( ( target - backsolved[ f, ] )^2 ) )
           candidate <- "combined"
         }
-        outcome <- judge( target, row.for = if ( use.backsolved || s$phase.two.adopt == "combined" ) NULL else
-          remeasured.on )
+        # the combined row of f with its out-of-span part measured on a part of
+        # its events, stepped as the candidate is (the folds of the restricted
+        # residual under residual.ramp)
+        combined.row.on <- function( events, taken.out ) {
+          stepped <- pmax( spectra.new[ f, ] + s$step * ( combined.on( events, outside.weight )$row - spectra.new[ f, ] ),
+                           0 )
+          if ( max( stepped ) > 0 ) stepped / max( stepped ) else NULL
+        }
+        row.for <- if ( use.backsolved ) NULL else if ( s$phase.two.adopt == "combined" ) {
+          if ( s$residual.ramp && s$residual.gate != "restricted" ) combined.row.on else NULL
+        } else remeasured.on
+        outcome <- judge( target, row.for = row.for )
       }
       if ( !is.na( outcome$reject ) && s$phase.two.rescue == "backsolved" && outcome$reject %in% s$rescue.reasons &&
            flagged[ f ] && !fixed[ f ] && source.log[[ f ]]$source.weight >= s$rescue.min.weight &&
@@ -1850,6 +2056,7 @@
         af.likeness = outcome$like, implausible.frac = outcome$implausible, leak.before = outcome$leak.before,
         leak.after = outcome$leak.after, condition.after = outcome$cond.after, resid.change = outcome$resid.change,
         restricted.change = outcome$restricted.change, restricted.z = outcome$restricted.z,
+        residual.step = outcome$residual.step,
         outside.weight = outside.weight, outside.size = outside.size,
         coexpressed = paste( fnames[ outcome$taken.out ], collapse = " | " ),
         coexpression.read = paste( vapply( outcome$gate.read, function( g )
@@ -1964,10 +2171,18 @@
     proj <- project( if ( consensus ) start else current, keep )
     s.round <- s
     s.round$seed <- s$seed + r - 1L
-    if ( s$relax.from > 0 && r >= s$relax.from ) s.round[ names( s$relax.settings ) ] <- s$relax.settings
+    box.ramp <- 0
+    if ( s$relax.from > 0 && r >= s$relax.from ) {
+      s.round[ names( s$relax.settings ) ] <- s$relax.settings
+      if ( s$plausibility.ramp > 1 && s$plausibility.ratio > 0 && !( s.round$plausibility.ratio > 0 ) ) {
+        # the box these settings lift stays as a ramp
+        s.round$plausibility.ratio <- s$plausibility.ratio
+        box.ramp <- s$plausibility.ramp
+      }
+    }
     result <- do.call( .sc.fix, c( list( spectra = if ( consensus ) start else current, unstained = proj$unstained,
                                          stained = proj$stained, background = proj$background, s = s.round,
-                                         reference = ref.rows, majority.taken = majority.taken,
+                                         reference = ref.rows, majority.taken = majority.taken, box.ramp = box.ramp,
                                          progress = function( text ) say( sprintf( "Round %d: %s", r, text ) ) ),
                                    args ) )
     majority.taken <- union( majority.taken, result$majority.taken )
@@ -1989,9 +2204,11 @@
         whole <- sig$index[ sig$candidate %in% "parent" & sig$fluorophore %in% majority.taken & sig$index %in% step ]
         if ( length( whole ) ) current[ whole, ] <- .sc.normalise.rows( result$spectra[ whole, , drop = FALSE ] )
       }
-      if ( !is.null( allow ) && s.round$plausibility.ratio > 0 )
+      if ( !is.null( allow ) && s.round$plausibility.ratio > 0 &&
+           ( !( box.ramp > 1 ) || "step" %in% s$plausibility.ramp.parts ) )
         for ( f in setdiff( step, unbounded ) )
-          current[ f, ] <- .fix.clip.to.plausible( current[ f, ], reference[ f, ], allow[ f, ], s$plausibility.reset )$row
+          current[ f, ] <- .fix.clip.to.plausible( current[ f, ], reference[ f, ], allow[ f, ], s$plausibility.reset,
+                                                   box.ramp )$row
     }
     log[[ r ]] <- data.frame( round = r, n.events = length( keep ), stop.reason = result$settings$stop.reason,
                               iterations = nrow( result$convergence.log ),

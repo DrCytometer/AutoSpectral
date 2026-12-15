@@ -151,18 +151,50 @@ Every setting of Honeychrome's Spectral Correction is available through
 \code{settings}, under its name with dots (for example \code{max.angle},
 \code{hypernegative.rule}); the defaults are Honeychrome's.
 
-Four settings, off by default, put a graded answer in the place of a yes
-or no. \code{stable.draws}: every subsample and split of the events follows
-one fixed random order of the events, so a set that gains or loses an
-event keeps the rest of its subsample. \code{glasso.share}: a pair's agreement
-with the joint lasso is scaled by the share of the lasso's fits (on all
-events and on each half, at the chosen penalty and its two neighbours)
-that keep the pair. \code{eligibility.ramp}: a pair's coverage, rise and span
-tests scale its trust along a ramp from \code{eligibility.low} (default 0.5)
-to \code{eligibility.high} (default 2) times each cut, where otherwise a pair
-below a cut is refused. \code{hypernegative.graded}: where the hypernegative
-weight lets only part of a coefficient through, the coefficient stays
-whole and its trust is multiplied by that part.
+Four settings, on by default, put a graded answer in the place of a yes
+or no, so that a change in the ninth decimal of the starting spectra no
+longer changes the result. \code{stable.draws}: every subsample and split of
+the events follows one fixed random order of the events, so a set that
+gains or loses an event keeps the rest of its subsample. \code{glasso.share}:
+a pair's agreement with the joint lasso is scaled by the share of the
+lasso's fits (on all events and on each half, at the chosen penalty and
+its two neighbours) that keep the pair. \code{eligibility.ramp}: a pair's
+coverage, rise and span tests scale its trust along a ramp from
+\code{eligibility.low} (default 0.5) to \code{eligibility.high} (default 2) times
+each cut, where otherwise a pair below a cut is refused.
+\code{hypernegative.graded}: where the hypernegative weight lets only part of
+a coefficient through, the coefficient stays whole and its trust is
+multiplied by that part.
+
+\code{plausibility.ramp} (default 2, 0 for off) acts in the later rounds of
+smooth updates, where the gates are lifted (\code{relax.from}). Under the
+gates a detector may change by no more than its plausibility bound.
+With the ramp, those later rounds keep the bound in a graded form: a
+change up to the bound is kept whole, beyond it the change is brought
+toward the bound along an S-curve in the logarithm of its size, and from
+\code{plausibility.ramp} times the bound it is the bound. No row is refused
+for the share of its change out of bounds. A second marker on a dye's
+cells adds signal where the dye had none, which is the change the ramp
+holds back, so less of a co-expressed dye is taken into a corrected
+spectrum. \code{plausibility.ramp.parts} names where those rounds apply the
+ramp: \code{"projection"} (phase one's back-solved rows), \code{"trial"} (phase
+two's candidate rows) and \code{"step"} (the row after its step). The default
+is \code{c( "trial", "step" )}: with the projection the result is not
+reproducible from a start changed in its ninth decimal.
+
+\code{residual.ramp} (default \code{FALSE}): in those later rounds the held-out
+residual of a row's own events, which the gates use as a yes or no,
+scales the row's step instead: no step where the residual does not fall
+with the candidate row, the whole step from a fall of \code{restricted.min.z}
+standard errors, an S-curve between.
+
+With \code{use.rcpp} and AutoSpectralRcpp installed, two further parts of
+phase one run in compiled code: the proportion check and hypernegative
+weight of every candidate coefficient (\code{check.kernel}, the same numbers
+as in R) and the joint lasso (\code{lasso.kernel}, the same to about 1e-13).
+\code{glasso.tol} (default 1e-12) is the duality gap the lasso path is solved
+to, as a share of the target's sum of squares: solved this tightly the
+path has one solution, so R and the compiled code agree.
 }
 \seealso{
 \code{\link[=set.model.corrections]{set.model.corrections()}}, \code{\link[=unmix.corrected]{unmix.corrected()}}

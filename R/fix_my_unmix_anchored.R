@@ -522,13 +522,17 @@
 
 #' A row with each detector's change from `reference` clipped to
 #' `+/- allow`, non-negative and peak-normalised. With `reset`, a detector
-#' outside the bounds takes no change at all rather than the bound.
+#' outside the bounds takes no change at all rather than the bound. With
+#' `ramp` (above 1) a detector outside the bounds is brought toward its bound
+#' and `reset` is not used: its change goes from kept whole at the bound to
+#' clipped to the bound at `ramp` times the bound, along an S-curve in the
+#' logarithm of its size.
 #'
 #' @return A list: `row` and `frac`, the share (Euclidean norm) of the change
 #'   that lay outside the bounds.
 #'
 #' @noRd
-.fix.clip.to.plausible <- function( row, reference, allow, reset = FALSE ) {
+.fix.clip.to.plausible <- function( row, reference, allow, reset = FALSE, ramp = 0 ) {
 
   change <- row - reference
   norm.c <- sqrt( sum( change^2 ) )
@@ -536,7 +540,11 @@
   if ( !( norm.c > 0 ) ) return( list( row = row, frac = 0 ) )
 
   clipped <- pmin( pmax( change, -allow ), allow )
-  kept    <- if ( reset ) ifelse( abs( change ) > allow, 0, change ) else clipped
+  kept    <- if ( ramp > 1 ) {
+    eps    <- .Machine$double.eps
+    beyond <- log( pmax( abs( change ), eps ) / pmax( allow, eps ) )
+    change + .fix.smoothstep( beyond, 0, log( ramp ) ) * ( clipped - change )
+  } else if ( reset ) ifelse( abs( change ) > allow, 0, change ) else clipped
 
   out  <- pmax( reference + kept, 0 )
   peak <- max( out )
@@ -559,6 +567,7 @@
 #' `free` (integer, one entry per row, `NA` for none) names one coefficient
 #' per row that is outside the bounds: its part of the back-solved row is not
 #' judged and it is not adjusted (a tandem's coefficient into its parent).
+#' `ramp` is `.fix.clip.to.plausible()`'s.
 #'
 #' @return A list: `spillover`, and `share`, per row the share of its change
 #'   from the reference outside the box before the first pass (0 inside).
@@ -566,7 +575,7 @@
 #' @noRd
 .fix.plausible.project <- function( spillover, spectra, reference, allow,
                                     passes = 3L, rows = NULL, basis = NULL,
-                                    free = NULL ) {
+                                    free = NULL, ramp = 0 ) {
 
   n <- nrow( spillover )
   share <- stats::setNames( rep( 0, n ), rownames( spillover ) )
@@ -593,7 +602,7 @@
       if ( !( peak > 0 ) ) break
 
       normed  <- row / peak
-      clipped <- .fix.clip.to.plausible( normed, reference[ f, ], allow[ f, ] )
+      clipped <- .fix.clip.to.plausible( normed, reference[ f, ], allow[ f, ], ramp = ramp )
 
       if ( pass == 1L ) share[ f ] <- clipped$frac
       if ( clipped$frac <= 1e-6 ) break

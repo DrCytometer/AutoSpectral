@@ -86,3 +86,35 @@ correction.run <- function( ex, settings = list() ) {
               correction.project( ex$stained, ex$wrong, lib ), ns$.sc.background( list( lib ), ncol( ex$wrong ) ),
               ns$.sc.settings( settings ), true.spectra = ex$truth )
 }
+
+# Correct spectra, but the cells positive for each `partners` dye also carry
+# `target` at `k` times their partner's abundance (a dim marker on the same
+# cells).
+correction.coexpressed <- function( n = 20000L, partners = c( "Dye 0", "Dye 6" ), target = "Dye 3", k = 0.04,
+                                    seed = 3L ) {
+  set.seed( seed )
+  truth <- correction.panel()
+  unstained <- correction.af.cells( n )
+  n.fluor <- nrow( truth )
+  on <- matrix( stats::runif( n * n.fluor ) < 0.25, n )
+  abundance <- ifelse( on, matrix( stats::rlnorm( n * n.fluor, log( 20000 ), 0.8 ), n ), 0 )
+  colnames( abundance ) <- rownames( truth )
+  extra <- rowSums( vapply( partners, function( p ) k * abundance[ , p ] * stats::rlnorm( n, 0, 0.2 ), numeric( n ) ) )
+  abundance[ , target ] <- ifelse( abundance[ , target ] > 0, abundance[ , target ], extra )
+  signal <- abundance %*% truth
+  stained <- correction.af.cells( n ) + signal + matrix( stats::rnorm( length( signal ) ), n ) * sqrt( signal )
+  list( truth = truth, wrong = truth, unstained = unstained, stained = stained )
+}
+
+# Four rounds of smooth updates from ex$wrong, the last two with the gates
+# lifted.
+correction.rounds <- function( ex, settings = list() ) {
+  ns <- asNamespace( "AutoSpectral" )
+  lib <- correction.af.library()
+  project <- function( spectra, keep )
+    list( unstained = correction.project( ex$unstained, spectra, lib ),
+          stained = correction.project( ex$stained[ keep, , drop = FALSE ], spectra, lib ),
+          background = ns$.sc.background( list( lib ), ncol( spectra ) ) )
+  ns$.sc.smooth( ex$wrong, project, nrow( ex$stained ),
+                 ns$.sc.settings( c( list( smooth.rounds = 4L, relax.from = 3L ), settings ) ), true.spectra = ex$truth )
+}

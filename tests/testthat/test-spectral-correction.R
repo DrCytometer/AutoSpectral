@@ -72,6 +72,87 @@ test_that( "the graded options recover an injected error and repeat exactly", {
   expect_true( all( logged$trust <= logged$hypernegative.part + 1e-12 ) )
 } )
 
+test_that( "the plausibility ramp grades the edge of the box", {
+  clip <- AutoSpectral:::.fix.clip.to.plausible
+  reference <- c( 1, 0.5, 0, 0, 0, 0 )
+  allow <- AutoSpectral:::.fix.plausible.change( reference, 1, 0.01 )
+  row <- reference + c( 0, 0.2, 0.01, 0.015, 0.02, 0.05 )
+  for ( reset in c( FALSE, TRUE ) ) {
+    ramped <- clip( row, reference, allow, reset = reset, ramp = 2 )
+    expect_equal( ramped$row[ 1:3 ], row[ 1:3 ] )
+    expect_equal( ramped$row[ 5:6 ], allow[ 5:6 ] )
+    expect_true( allow[ 4 ] < ramped$row[ 4 ] && ramped$row[ 4 ] < row[ 4 ] )
+    expect_equal( ramped$frac, clip( row, reference, allow, reset = reset )$frac )
+  }
+} )
+
+test_that( "the plausibility ramp keeps a co-expressed marker out of the rounds with the gates lifted", {
+  ex <- correction.coexpressed( 40000L )
+  taken <- function( res ) max( abs( t( qr.solve( t( ex$truth ), t( res$spectra - ex$truth ) ) )[ c( 1, 7 ), 4 ] ) )
+  off <- function( res ) sum( AutoSpectral:::.sc.row.angle( ex$truth, res$spectra ) )
+  free <- correction.rounds( ex, list( plausibility.ramp = 0 ) )
+  ramped <- correction.rounds( ex )
+  expect_gt( taken( free ), 0.01 )
+  expect_lt( taken( ramped ), 0.3 * taken( free ) )
+  expect_lt( off( ramped ), 0.5 * off( free ) )
+} )
+
+test_that( "the plausibility ramp keeps a real correction and its settings are checked", {
+  rec <- correction.rounds( correction.experiment( 20000L ) )$recovery
+  dye4 <- rec[ rec$fluorophore == "Dye 4", ]
+  expect_lt( dye4$deg.after, 0.2 * dye4$deg.start )
+  expect_error( AutoSpectral:::.sc.settings( list( plausibility.ramp = 0.5 ) ), "plausibility ramp" )
+  expect_error( AutoSpectral:::.sc.settings( list( plausibility.ramp.parts = "rows" ) ), "ramp's parts" )
+  expect_error( AutoSpectral:::.sc.settings( list( glasso.tol = 0 ) ), "glasso.tol" )
+} )
+
+test_that( "the check kernel gives the R run", {
+  skip_if_not( AutoSpectral:::.sc.kernel( "fix_pair_checks_rcpp" ), "AutoSpectralRcpp without the check kernel" )
+  ex <- correction.coexpressed()
+  for ( options in list( list(), list( hypernegative.graded = FALSE ), list( hypernegative.dominant = FALSE ),
+                         list( proportion.check = FALSE ) ) ) {
+    in.r <- correction.run( ex, c( options, list( check.kernel = FALSE ) ) )
+    in.kernel <- correction.run( ex, options )
+    expect_identical( in.kernel[ c( "spectra", "spillover", "trust" ) ], in.r[ c( "spectra", "spillover", "trust" ) ] )
+    expect_identical( in.kernel$coefficient.log, in.r$coefficient.log )
+  }
+} )
+
+test_that( "the lasso kernel agrees with the R lasso", {
+  skip_if_not( AutoSpectral:::.sc.kernel( "fix_glasso_targets_rcpp" ), "AutoSpectralRcpp without the lasso kernel" )
+  set.seed( 31 )
+  n <- 40000L
+  f <- 10L
+  u <- ifelse( matrix( stats::runif( n * f ) < 0.2, n ), matrix( stats::rlnorm( n * f, log( 20000 ), 0.8 ), n ), 0 )
+  spill <- matrix( 0, f, f )
+  spill[ cbind( c( 2, 8, 4 ), c( 5, 3, 9 ) ) ] <- c( 0.04, -0.03, 0.02 )
+  u <- u + u %*% spill + matrix( stats::rnorm( n * f, 0, 300 ), n )
+  thresholds <- rep( 1200, f )
+  tm <- matrix( 1200, n, f )
+  order <- stats::runif( n )
+  fit <- function( kernel ) AutoSpectral:::.sc.glasso.matrix(
+    u, tm, thresholds, rep( 300^2, f ), AutoSpectral:::.sc.settings( list( lasso.kernel = kernel,
+                                                                           max.truncated.events = 8000L ) ),
+    priority = order, with.share = TRUE )
+  in.kernel <- fit( TRUE )
+  in.r <- fit( FALSE )
+  for ( pair in list( c( 2, 5 ), c( 8, 3 ), c( 4, 9 ) ) ) {
+    expect_equal( in.kernel[ pair[ 1 ], pair[ 2 ] ], spill[ pair[ 1 ], pair[ 2 ] ], tolerance = 0.15 )
+    expect_equal( attr( in.kernel, "share" )[ pair[ 1 ], pair[ 2 ] ], 1 )
+  }
+  expect_identical( in.kernel != 0, in.r != 0 )
+  expect_equal( in.kernel, in.r, tolerance = 1e-9 )
+} )
+
+test_that( "the kernels recover an injected error", {
+  skip_if_not( AutoSpectral:::.sc.kernel( "fix_glasso_targets_rcpp" ), "AutoSpectralRcpp without the lasso kernel" )
+  rec <- correction.run( correction.experiment( 30000L ) )$recovery
+  dye4 <- rec[ rec$fluorophore == "Dye 4", ]
+  expect_true( dye4$accepted )
+  expect_lt( dye4$deg.after, 0.2 * dye4$deg.start )
+  expect_true( all( rec$deg.after[ rec$fluorophore != "Dye 4" ] < 0.5 ) )
+} )
+
 test_that( "correct.unmixing.signatures() is deprecated", {
   lifecycle::expect_deprecated( try( correct.unmixing.signatures( spectra = NULL ), silent = TRUE ) )
 } )
