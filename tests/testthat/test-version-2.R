@@ -73,4 +73,8 @@ test_that( "an unnamed af.assignment gives every cell file that profile", {
   expect_equal( tab$af.profile, c( "P2", NA ) )
   tab <- AutoSpectral:::.run.sample.table( files, plan, NULL, c( "a cells.fcs" = "P1" ), correction = "none" )
   expect_equal( tab$af.profile[ 1 ], "P1" )
+  # a cell file without AF may be unmixed, not corrected
+  none <- c( "a cells.fcs" = NA_character_ )
+  expect_true( is.na( AutoSpectral:::.run.sample.table( files, plan, NULL, none )$af.profile[ 1 ] ) )
+  expect_error( AutoSpectral:::.run.sample.table( files, plan, NULL, none, "all" ), "No AF profile assigned: a cells.fcs" )
 } )

@@ -16,7 +16,8 @@
 # Background. Every event is unmixed by per-cell AF with its own file's AF
 # profile (the positivity-weighted choice with the profile's envelope,
 # saturated detectors refitted, the AF abundance clamped), on the spectra of
-# the round; files without AF by least squares.
+# the round; bead files by least squares. A cell file or unstained sample
+# without an AF profile is refused.
 #
 # Storage. The model's `corrections` part holds, per group, the corrected
 # rows with an `active` flag each (set.correction.active()), the spread
@@ -85,7 +86,7 @@
 #' trusted part; phase one stops when every trusted coefficient has settled.
 #' Phase two takes each changed dye's spectrum again from the raw events it
 #' dominates (`extract.raw.signature()`, fitted jointly with the dyes present
-#' on those events) and adopts it only when it passes every gate: a
+#' on those events) and adopts it only when it passes its gates: a
 #' plausible size (a detector may at most double, or gain 0.3% of the peak),
 #' no autofluorescence-like change, no worse conditioning, less leakage into
 #' the channels its cells are negative for, no second marker taken into the
@@ -93,6 +94,8 @@
 #' from the fit (restricted residual gate). Phase one's own row, and for a
 #' tandem its row with only the parent fraction changed, are tried when the
 #' re-measured row fails a gate that says nothing against the row itself.
+#' A row that misses some of the gates by a small margin is moved part of
+#' the way instead of being refused (`gate.ramp`, see Details).
 #'
 #' **The maths** (u: compensated abundances; T: per-event boundaries):
 #' T = margin x q(unstained) + kappa sqrt( u+ line + u+^2 square ), with the
@@ -105,6 +108,8 @@
 #' The events are read from the files in `gating` (an equal share of
 #' `max.events` from each, seeded), and every event is unmixed by per-cell AF with its own
 #' file's AF profile from the model's sample table (beads by least squares).
+#' A cell file, or a cell unstained sample, without an AF profile stops the
+#' run: autofluorescence left in its events would be read as spectral error.
 #'
 #' @param model An `autospectral.model` with the spectra, the spillover
 #'   spread and the AF profiles of the files (see `prepare.unmixing()`).
@@ -136,8 +141,11 @@
 #'   (0.95 to 0.99, default 0.95), `unstained.margin` (1.3 to 2, default
 #'   1.3), `plausibility.floor` (0.003 to 0.01, default 0.003),
 #'   `shared.direction` (shrink coefficients unrelated dyes share, default
-#'   `FALSE`), `smooth.rounds` (default 10), `smooth.mode` (`"damped"`, or
-#'   `"consensus"` to keep only the corrections the rounds agree on).
+#'   `FALSE`), `gate.ramp` (1.5 to 3, default 2, 0 for off; higher takes more
+#'   of a row that misses a gate), `row.shrink.trust` (0 to 16, default 5; higher keeps rows
+#'   nearer their controls), `smooth.rounds` (default 10), `smooth.mode`
+#'   (`"damped"`, or `"consensus"` to keep only the corrections the rounds
+#'   agree on).
 #' @param true.spectra Optional known spectra, for testing: the result
 #'   reports how far each row moved toward them.
 #' @param use.rcpp Logical, use AutoSpectralRcpp's kernels when installed.
@@ -186,6 +194,39 @@
 #' scales the row's step instead: no step where the residual does not fall
 #' with the candidate row, the whole step from a fall of `restricted.min.z`
 #' standard errors, an S-curve between.
+#'
+#' `gate.ramp` (default 2, 0 for off) grades four of phase two's gates in the
+#' rounds that apply them. Without it a row that misses a gate by any margin
+#' is refused, and one that passes them all is moved the whole step to its
+#' candidate, so a row close to a cut is corrected in one run and not in the
+#' next. With it the gates scale the step. The fit (`max.resid`), the offset
+#' (`max.intercept`) and the share of the change outside the plausibility
+#' box (`plausibility.reject`) each allow the whole step at their cut and
+#' none at `gate.ramp` times it, where the row is refused, with an S-curve in
+#' the logarithm between: with t = log( value / cut ) / log( `gate.ramp` ),
+#' share = 1 - t^2 ( 3 - 2 t ). The leakage gate allows the whole step where
+#' the row's leakage falls to 1 + `leakage.margin` (0.9) of what it was and
+#' none where it does not fall. The row moves the product of the four shares
+#' of the way to its candidate. The remaining gates still refuse, and the
+#' candidates tried after a refusal are judged without the ramp. The columns
+#' `gate.share` and `gate.shares` of `signature.log` hold the share and the
+#' gates that lowered it.
+#'
+#' `row.shrink.trust` (default 5, 0 for off) decides how much of a row's
+#' correction is kept from how well the rounds of smooth updates agree on it.
+#' Every round that moves a row measures it on its own draw of the events, so
+#' the spectra the rounds returned show how uncertain their average is. The row
+#' is held at its control spectrum plus a trust times the averaged correction,
+#' trust = size / (size + `row.shrink.trust` x error), where `size` is the
+#' squared length of the averaged correction and `error` the squared standard
+#' error of the rounds' mean, both summed over the detectors. A correction many
+#' times larger than its uncertainty is kept almost whole, and one the rounds
+#' do not agree on stays near the control. The rounds of one run share events
+#' and each starts from the last, so they understate how far two runs with
+#' different seeds differ; the multiple of 5 makes up for that. A row moved by
+#' fewer than two rounds, or taken whole from a tandem's majority line, is not
+#' shrunk. The trust of each row is in the `shrink.trust` column of
+#' `signature.log`.
 #'
 #' With `use.rcpp` and AutoSpectralRcpp installed, two further parts of
 #' phase one run in compiled code: the proportion check and hypernegative
@@ -253,7 +294,8 @@ fix.my.unmix <- function(
   if ( is.null( unstained.sample ) ) unstained.sample <- .sc.default.unstained( model, files, profiles )
   if ( is.na( unstained.sample ) || !file.exists( unstained.sample ) )
     stop( "No unstained sample for the correction: give `unstained.sample`.", call. = FALSE )
-  u.profile <- .sc.unstained.profile( model, unstained.sample, profiles )
+  u.profile <- .sc.unstained.profile( model, unstained.sample )
+  .sc.check.af( model, c( files, unstained.sample ), c( profiles, u.profile ) )
 
   if ( verbose ) message( "\033[32m", "Spectral correction: reading the unstained sample ", basename( unstained.sample ), "\033[0m" )
   u.raw <- .sc.read.events( unstained.sample, model, max.events, seed, gating, asp )
@@ -448,8 +490,8 @@ print.autospectral.fix <- function( x, ... ) {
 
 # The unstained sample's AF profiles, as Honeychrome takes them: those its
 # row of the sample table names, else every profile measured on it, else the
-# one most of the stained events use.
-.sc.unstained.profile <- function( model, unstained, profiles ) {
+# model's only profile. NA for beads and where none of these holds.
+.sc.unstained.profile <- function( model, unstained ) {
   row <- .sample.row( model, unstained )
   assigned <- if ( is.null( row ) ) character( 0 ) else
     intersect( .af.profile.names( row$af.profile ), names( model$af.profiles ) )
@@ -459,9 +501,21 @@ print.autospectral.fix <- function( x, ... ) {
     !is.null( env ) && identical( tolower( basename( as.character( env$unstained.file ) ) ), tolower( basename( unstained ) ) )
   }, names( model$af.profiles ) )
   if ( length( measured ) ) return( paste( measured, collapse = ";" ) )
-  used <- profiles[ !is.na( profiles ) ]
-  if ( length( used ) ) return( names( sort( table( used ), decreasing = TRUE ) )[ 1 ] )
+  if ( is.null( row ) && length( model$af.profiles ) == 1L &&
+       !identical( .sample.particle( model, unstained ), "beads" ) ) return( names( model$af.profiles ) )
   NA_character_
+}
+
+# Stops where a cell file has no AF profile: its autofluorescence would be
+# read as spectral error. Beads are unmixed without AF and are not checked.
+.sc.check.af <- function( model, files, profiles ) {
+  bare <- vapply( files, function( f ) !identical( .sample.particle( model, f ), "beads" ), logical( 1 ) ) &
+    is.na( profiles )
+  if ( any( bare ) )
+    stop( "Spectral Correction needs an AF profile for every cell sample. No AF profile assigned: ",
+          paste( unique( basename( files[ bare ] ) ), collapse = ", " ),
+          ". Name each file's profile in the model's sample table (set.model.samples()).", call. = FALSE )
+  invisible( TRUE )
 }
 
 # Each control's spread in two terms (source x target over the panel): read
@@ -774,7 +828,8 @@ unmix.corrected <- function( fcs.dir, model, asp, control.dir = NULL, control.de
 }
 
 # What a group's correction is built from: the model's parts it reads, its
-# files and unstained sample, and the settings.
+# files and unstained sample, and the settings with their defaults, so a
+# correction stored under other defaults is run again.
 .sc.group.inputs <- function( model, files, unstained, control.def.file, max.events, seed, smooth.updates,
                               fixed.fluorophores, settings, gating.args = NULL ) {
   profiles <- .af.profile.names( vapply( files, function( f ) .sc.file.profile( model, f ), character( 1 ) ) )
@@ -788,7 +843,7 @@ unmix.corrected <- function( fcs.dir, model, asp, control.dir = NULL, control.de
       .gating.description( .event.gating( gating.args$gating, gating.args$singlet.quantiles,
                                           gating.args$remove.doublets ) ),
     settings = list( max.events = max.events, seed = seed, smooth.updates = smooth.updates,
-                     fixed = fixed.fluorophores, settings = settings ),
+                     fixed = fixed.fluorophores, settings = .sc.settings( settings ) ),
     version = as.character( utils::packageVersion( "AutoSpectral" ) ) ) )
 }
 

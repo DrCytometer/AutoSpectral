@@ -77,7 +77,7 @@ sample table's \code{correction.group} column (none set: no correction);
 \code{"all"} one group of every cell sample file without one; \code{"folder"}
 one group per sample folder for files without one; \code{"none"} no
 correction. Bead files and the run's unstained samples are never in a
-group.}
+group. A cell file in a group needs an AF profile.}
 
 \item{use.variants, prior.lambda}{Unmixing settings, as in \code{unmix.fcs()}.
 Defaults \code{FALSE} and \code{1}.}

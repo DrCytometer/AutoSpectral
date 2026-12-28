@@ -42,6 +42,21 @@ residual in those rounds; the lasso path is solved to a duality gap
 (`glasso.tol`, default 1e-12). With AutoSpectralRcpp, the candidate
 coefficients' proportion check and hypernegative weight (`check.kernel`) and
 the joint lasso (`lasso.kernel`) run in compiled code, with R's numbers.
+- Spectral Correction holds back a corrected spectrum the rounds of smooth
+updates do not agree on: `row.shrink.trust` (default 5, 0 for off, as
+Honeychrome's of 21 Dec 2026) keeps each row at its control spectrum plus a
+trust times the averaged correction, the trust read from the spread of the
+spectra the rounds returned (`shrink.trust` in `signature.log`). Runs with
+different seeds agree better. Corrections stored in a model or run folder are
+run again when the default settings differ from the ones they were made with.
+- Spectral Correction grades four of its gates: `gate.ramp` (default 2, 0 for
+off, as Honeychrome's of 27 Dec 2026) moves a re-measured row that misses the
+fit, offset, plausibility or leakage gate by a small margin part of the way to
+its candidate, where it was refused (`gate.share` and `gate.shares` in
+`signature.log`).
+- Spectral Correction stops when a cell file, or a cell unstained sample, has
+no AF profile, and names the files (as Honeychrome does). Those files were
+unmixed without AF before. Beads are not affected.
 - `set.model.corrections()`: runs Spectral Correction for each correction
 group of the model's sample table, measures the spillover spread again on
 the controls under each group's corrected spectra, and stores it in the
@@ -367,6 +382,12 @@ folders, so control files may list controls in subfolders of `control.dir`.
 
 ## Changes
 
+- `spectral.mismatch.plot()` compares the reference with several test spectra:
+`test.spectrum` may be a matrix with one spectrum per row, drawn as grouped
+bars in the colours of the traces, with one angle and cosine similarity each.
+Detectors are now labelled once, under the difference panel, which sits
+directly below the traces with the legend underneath; `trace.labels = TRUE`
+gives the previous layout. `panel.heights` sets the heights of the two panels.
 - `concatenateFCS()` keeps only the keywords that stay true for the combined
 file, as `define.keywords()` does for unmixed files: the standard FCS 3.1
 acquisition and sample keywords, the vendor sample-identifier keywords, the

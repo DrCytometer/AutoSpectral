@@ -104,7 +104,7 @@
   max.vif = 500, max.condition.increase = 1.05, peak.shift.min.rel = 0.7, leakage.margin = -0.1,
   min.deg.start = 0.1, huber.k = 1.345, huber.max.iter = 100L, huber.tol = 1e-4,
   residual.gate = "restricted", residual.margin = 0, restricted.folds = 5L, restricted.min.z = 3,
-  residual.ramp = FALSE,
+  residual.ramp = FALSE, gate.ramp = 2, row.shrink.trust = 5,
   use.kernel = TRUE, check.kernel = TRUE, lasso.kernel = TRUE, n.threads = 1L, keep.history = FALSE, seed = 42L,
   stable.draws = TRUE, glasso.share = TRUE, eligibility.ramp = TRUE, eligibility.low = 0.5,
   eligibility.high = 2, hypernegative.graded = TRUE,
@@ -203,6 +203,8 @@
     "The plausibility ramp's parts may be 'projection', 'trial' and 'step'." =
       all( s$plausibility.ramp.parts %in% c( "projection", "trial", "step" ) ),
     "The plausibility ramp must be 0 (off) or above 1." = s$plausibility.ramp == 0 || s$plausibility.ramp > 1,
+    "The gate ramp must be 0 (off) or above 1." = s$gate.ramp == 0 || s$gate.ramp > 1,
+    "The row shrink trust is 0 (off) or a positive multiple of the squared standard error." = s$row.shrink.trust >= 0,
     "The lasso path's tolerance (glasso.tol) must be positive." = s$glasso.tol > 0
   )
   failed <- names( checks )[ !vapply( checks, isTRUE, logical( 1 ) ) ]
@@ -1045,13 +1047,15 @@
   rss( design.trial ) / before - 1
 }
 
-# First acceptance gate a re-measured row fails, or NA.
-.sc.reject.reason <- function( st, threshold, s ) {
+# First acceptance gate a re-measured row fails, or NA. The fit and the
+# offset are refused past `reach` times their cuts (`gate.ramp`, which scales
+# the row's step between the two; 1 otherwise).
+.sc.reject.reason <- function( st, threshold, s, reach = 1 ) {
   if ( st$x.span <= s$min.span * abs( threshold ) ) return( "span" )
   et <- st$explained.total
   if ( !is.finite( et ) || et < s$min.explained || et > s$max.explained ) return( "explained" )
-  if ( st$resid.rel > s$max.resid ) return( "fit" )
-  if ( st$intercept.rel > s$max.intercept ) return( "offset" )
+  if ( st$resid.rel > reach * s$max.resid ) return( "fit" )
+  if ( st$intercept.rel > reach * s$max.intercept ) return( "offset" )
   if ( is.finite( st$bg.align ) && st$bg.align < s$min.bg.align ) return( "background.confound" )
   if ( st$clamp.frac > s$max.clamp.frac ) return( "negative.mass" )
   if ( st$deg.change > s$max.angle ) return( "angle" )
@@ -1767,7 +1771,18 @@
                                    active, background.raw, s )
         if ( is.null( cand.sig ) ) reject <- "no.fit"
       }
-      if ( is.na( reject ) ) reject <- .sc.reject.reason( cand.sig$stats, thresholds.final[ f ], s )
+      # gate: the share of the row's step it allows (gate.ramp)
+      graded <- s$gate.ramp > 1
+      gate.parts <- numeric( 0 )
+      if ( is.na( reject ) )
+        reject <- .sc.reject.reason( cand.sig$stats, thresholds.final[ f ], s, if ( graded ) s$gate.ramp else 1 )
+      if ( is.na( reject ) && graded ) {
+        # a fit or an offset past its cut and short of gate.ramp times it leaves the row a part of its step
+        gate.parts <- c( fit = 1 - .sc.cut.ramp( cand.sig$stats$resid.rel, s$max.resid, 1, s$gate.ramp ),
+                         offset = 1 - .sc.cut.ramp( cand.sig$stats$intercept.rel, s$max.intercept, 1, s$gate.ramp ) )
+        closed <- names( gate.parts )[ !( gate.parts > 0 ) ]
+        if ( length( closed ) ) reject <- closed[ 1 ]
+      }
       not.joint <- !is.null( cand.sig ) && s$multivariate && n.fluor > 1L && !isTRUE( cand.sig$stats$joint )
       if ( is.na( reject ) && not.joint && s$phase.two.fallback == "reject" ) reject <- "not.joint"
 
@@ -1840,11 +1855,14 @@
         c( sum( change ) / sum( was ), mean( change ) / ( spread / sqrt( length( change ) ) ) )
       }
 
-      judge <- function( target, box = TRUE, row.for = NULL ) {
+      # `graded`: a gate the row misses by less than its ramp scales the row's
+      # step in the place of refusing it (gate.ramp)
+      judge <- function( target, box = TRUE, row.for = NULL, graded = FALSE ) {
         res <- list( reject = NA_character_, trial = NULL, like = NA_real_, implausible = NA_real_,
                      cond.after = NA_real_, leak.before = NA_real_, leak.after = NA_real_, resid.change = NA_real_,
                      restricted.change = NA_real_, restricted.z = NA_real_, residual.step = NA_real_,
-                     taken.out = integer( 0 ), gate.read = list() )
+                     gate.share = NA_real_, gate.shares = "", taken.out = integer( 0 ), gate.read = list() )
+        shares <- if ( graded ) gate.parts else numeric( 0 )
         stepped <- pmax( spectra.new[ f, ] + s$step * ( target - spectra.new[ f, ] ), 0 )
         if ( max( stepped ) <= 0 ) { res$reject <- "no.fit"; return( res ) }
         trial <- spectra.new
@@ -1877,7 +1895,11 @@
           clipped <- .fix.clip.to.plausible( trial[ f, ], reference[ f, ], allow[ f, ], s$plausibility.reset, box.ramp )
           trial[ f, ] <- clipped$row
           res$implausible <- clipped$frac
-          if ( clipped$frac > s$plausibility.reject && !( box.ramp > 1 ) ) res$reject <- "implausible"
+          if ( clipped$frac > s$plausibility.reject && !( box.ramp > 1 ) ) {
+            share <- if ( graded ) 1 - .sc.cut.ramp( clipped$frac, s$plausibility.reject, 1, s$gate.ramp ) else 0
+            shares[ "implausible" ] <- share
+            if ( !( share > 0 ) ) res$reject <- "implausible"
+          }
         }
         res$trial <- trial
         res$like <- .fix.af.likeness( trial[ f, ] - spectra.new[ f, ], bg$af.spectra )
@@ -1912,9 +1934,27 @@
             res$cond.after <- .sc.condition.number( rbind( bg$basis, unname( trial ) ) )
           }
         }
+        leak.cut <- ( 1 + s$leakage.margin ) * res$leak.before
+        leak.refused <- is.finite( res$leak.before ) && is.finite( res$leak.after ) && res$leak.after >= leak.cut
+        if ( graded ) {
+          if ( leak.refused && res$leak.after < res$leak.before ) {
+            # leakage that falls, by less than the margin asks for
+            shares[ "leakage" ] <- 1 - .fix.smoothstep( res$leak.after, leak.cut, res$leak.before )
+            leak.refused <- FALSE
+          }
+          res$gate.share <- prod( shares )
+          partial <- shares[ shares < 1 ]
+          res$gate.shares <- paste( sprintf( "%s %.3f", names( partial ), partial ), collapse = " | " )
+          if ( res$gate.share < 1 ) {
+            # the row goes the share of the way to the candidate that its gates allow
+            part <- spectra.new[ f, ] + res$gate.share * ( trial[ f, ] - spectra.new[ f, ] )
+            trial[ f, ] <- part / max( part )
+            res$trial <- trial
+            res$cond.after <- .sc.condition.number( rbind( bg$basis, unname( trial ) ) )
+          }
+        }
         res$reject <- if ( res$cond.after > s$max.condition.increase * cond.curr ) "conditioning" else
-          if ( is.finite( res$leak.before ) && is.finite( res$leak.after ) &&
-               res$leak.after >= ( 1 + s$leakage.margin ) * res$leak.before ) "leakage" else
+          if ( leak.refused ) "leakage" else
             if ( ramp && isTRUE( res$residual.step <= 0 ) ) "residual" else
               if ( s$residual.gate == "restricted" && is.finite( res$restricted.z ) &&
                    res$restricted.z > -s$restricted.min.z ) "residual" else
@@ -1975,6 +2015,7 @@
       outcome <- list( reject = reject, trial = NULL, like = NA_real_, implausible = NA_real_, cond.after = NA_real_,
                        leak.before = NA_real_, leak.after = NA_real_, resid.change = NA_real_,
                        restricted.change = NA_real_, restricted.z = NA_real_, residual.step = NA_real_,
+                       gate.share = NA_real_, gate.shares = "",
                        taken.out = integer( 0 ), gate.read = list() )
       tandem.reason <- ""
       rescued <- NA_character_
@@ -2014,7 +2055,7 @@
         row.for <- if ( use.backsolved ) NULL else if ( s$phase.two.adopt == "combined" ) {
           if ( s$residual.ramp && s$residual.gate != "restricted" ) combined.row.on else NULL
         } else remeasured.on
-        outcome <- judge( target, row.for = row.for )
+        outcome <- judge( target, row.for = row.for, graded = graded )
       }
       if ( !is.na( outcome$reject ) && s$phase.two.rescue == "backsolved" && outcome$reject %in% s$rescue.reasons &&
            flagged[ f ] && !fixed[ f ] && source.log[[ f ]]$source.weight >= s$rescue.min.weight &&
@@ -2056,7 +2097,7 @@
         af.likeness = outcome$like, implausible.frac = outcome$implausible, leak.before = outcome$leak.before,
         leak.after = outcome$leak.after, condition.after = outcome$cond.after, resid.change = outcome$resid.change,
         restricted.change = outcome$restricted.change, restricted.z = outcome$restricted.z,
-        residual.step = outcome$residual.step,
+        residual.step = outcome$residual.step, gate.share = outcome$gate.share, gate.shares = outcome$gate.shares,
         outside.weight = outside.weight, outside.size = outside.size,
         coexpressed = paste( fnames[ outcome$taken.out ], collapse = " | " ),
         coexpression.read = paste( vapply( outcome$gate.read, function( g )
@@ -2125,6 +2166,21 @@
 # Smooth updates
 # ---------------------------------------------------------------------------
 
+# Trust in each row's averaged correction from how well the rounds that made
+# it agree: size / (size + scale * error), `size` the squared length of
+# `change` (fluorophores x detectors) and `error` the squared standard error
+# of the mean of the `n` rows the rounds returned, whose sum is `row.sum` and
+# whose summed squared lengths are `row.squares`. 1 for a row with fewer than
+# two rounds or with no change.
+.sc.shrink.trust <- function( change, row.sum, row.squares, n, scale = 1 ) {
+  mean.row <- row.sum / pmax( n, 1 )
+  varied <- pmax( row.squares - n * rowSums( mean.row^2 ), 0 )
+  error <- varied / pmax( n * ( n - 1 ), 1 )
+  size <- rowSums( change^2 )
+  trust <- size / pmax( size + scale * error, 1e-12 )
+  ifelse( n >= 2 & size > 0, trust, 1 )
+}
+
 #' @title Spectral Correction in Rounds
 #'
 #' @description
@@ -2134,9 +2190,11 @@
 #' spectra a step toward its result: 1 / (round + 1), or with
 #' `smooth.step = "row"` 1 / (steps the row has taken + 1). From round
 #' `relax.from` the settings in `relax.settings` apply (phase two's gates
-#' lifted). With `smooth.mode = "consensus"` every round runs from the start
-#' and a row is adopted as the mean of the rounds that accepted it when they
-#' agree.
+#' lifted). With `row.shrink.trust` above 0 each round starts from, and the
+#' result holds, every row at its start plus a trust times the correction the
+#' rounds have averaged (`.sc.shrink.trust()`). With
+#' `smooth.mode = "consensus"` every round runs from the start and a row is
+#' adopted as the mean of the rounds that accepted it when they agree.
 #'
 #' @return The last round's result with `spectra` the averaged spectra,
 #'   `spectra.start` the input, `smooth.log` the rounds and the signature
@@ -2162,13 +2220,22 @@
   unbounded <- integer( 0 )
   majority.taken <- character( 0 )
   steps.taken <- integer( nrow( start ) )
+  # `current` is the correction the rounds have averaged; `given`, what a round
+  # starts from and the result, holds each row at its start plus its trust
+  # times that correction
+  shrinking <- s$row.shrink.trust > 0 && !consensus
+  given <- start
+  row.trust <- rep( 1, nrow( start ) )
+  returned.sum <- 0 * start
+  returned.squares <- numeric( nrow( start ) )
+  whole.rows <- integer( 0 )
   result <- NULL
   seed.base <- .sc.seed( s$seed, 5L )
   for ( r in seq_len( rounds ) ) {
     say( sprintf( "Round %d of %d", r, rounds ) )
     keep <- if ( n.keep >= n.stained ) seq_len( n.stained ) else
       .sc.with.seed( .sc.seed( seed.base, r ), sort( sample.int( n.stained, n.keep ) ) )
-    proj <- project( if ( consensus ) start else current, keep )
+    proj <- project( if ( consensus ) start else given, keep )
     s.round <- s
     s.round$seed <- s$seed + r - 1L
     box.ramp <- 0
@@ -2180,18 +2247,18 @@
         box.ramp <- s$plausibility.ramp
       }
     }
-    result <- do.call( .sc.fix, c( list( spectra = if ( consensus ) start else current, unstained = proj$unstained,
+    result <- do.call( .sc.fix, c( list( spectra = if ( consensus ) start else given, unstained = proj$unstained,
                                          stained = proj$stained, background = proj$background, s = s.round,
                                          reference = ref.rows, majority.taken = majority.taken, box.ramp = box.ramp,
                                          progress = function( text ) say( sprintf( "Round %d: %s", r, text ) ) ),
                                    args ) )
     majority.taken <- union( majority.taken, result$majority.taken )
-    moved <- .sc.row.angle( current, result$spectra )
+    moved <- .sc.row.angle( given, result$spectra )
     if ( consensus ) {
       round.rows[[ r ]] <- result$spectra
       round.accepted[[ r ]] <- result$accepted
     } else {
-      step <- which( rowSums( result$spectra != current ) > 0 )
+      step <- which( rowSums( result$spectra != given ) > 0 )
       if ( length( step ) ) {
         size <- if ( s$smooth.step == "row" ) 1 / ( steps.taken[ step ] + 1 ) else 1 / r
         current[ step, ] <- .sc.normalise.rows( current[ step, , drop = FALSE ] +
@@ -2203,12 +2270,23 @@
         unbounded <- union( unbounded, sig$index[ sig$candidate %in% "parent" ] )
         whole <- sig$index[ sig$candidate %in% "parent" & sig$fluorophore %in% majority.taken & sig$index %in% step ]
         if ( length( whole ) ) current[ whole, ] <- .sc.normalise.rows( result$spectra[ whole, , drop = FALSE ] )
+        whole.rows <- union( whole.rows, whole )
       }
       if ( !is.null( allow ) && s.round$plausibility.ratio > 0 &&
            ( !( box.ramp > 1 ) || "step" %in% s$plausibility.ramp.parts ) )
         for ( f in setdiff( step, unbounded ) )
           current[ f, ] <- .fix.clip.to.plausible( current[ f, ], reference[ f, ], allow[ f, ], s$plausibility.reset,
                                                    box.ramp )$row
+      given <- current
+      if ( shrinking ) {
+        returned.sum[ step, ] <- returned.sum[ step, ] + result$spectra[ step, ]
+        returned.squares[ step ] <- returned.squares[ step ] + rowSums( result$spectra[ step, , drop = FALSE ]^2 )
+        row.trust <- .sc.shrink.trust( current - start, returned.sum, returned.squares, steps.taken, s$row.shrink.trust )
+        row.trust[ whole.rows ] <- 1                        # a tandem's majority line is taken whole
+        taken <- which( steps.taken > 0 )
+        given[ taken, ] <- .sc.normalise.rows( start[ taken, , drop = FALSE ] +
+                                                 row.trust[ taken ] * ( current - start )[ taken, , drop = FALSE ] )
+      }
     }
     log[[ r ]] <- data.frame( round = r, n.events = length( keep ), stop.reason = result$settings$stop.reason,
                               iterations = nrow( result$convergence.log ),
@@ -2239,6 +2317,7 @@
   if ( nrow( sig ) ) {
     sig$rounds.accepted <- vapply( sig$fluorophore, function( nm )
       sum( vapply( strsplit( log$accepted, " | ", fixed = TRUE ), function( a ) nm %in% a, logical( 1 ) ) ), numeric( 1 ) )
+    if ( shrinking ) sig$shrink.trust <- ifelse( steps.taken[ sig$index ] > 0, row.trust[ sig$index ], NA_real_ )
     sig$consensus.spread <- sig$consensus.move <- NA_real_
     for ( key in names( agreement ) ) {
       i <- match( as.integer( key ), sig$index )
@@ -2260,6 +2339,7 @@
   result$signature.log <- sig
   result$accepted[] <- FALSE
   if ( nrow( sig ) ) result$accepted[ sig$index ] <- sig$accepted
+  if ( !consensus ) current <- given
   result$spectra.start <- start
   result$spectra <- current
   result$smooth.log <- log

@@ -106,6 +106,91 @@ test_that( "the plausibility ramp keeps a real correction and its settings are c
   expect_error( AutoSpectral:::.sc.settings( list( glasso.tol = 0 ) ), "glasso.tol" )
 } )
 
+test_that( "the row shrink trust falls with the rounds' disagreement", {
+  trust <- AutoSpectral:::.sc.shrink.trust
+  # three rounds: the first row returned the same each time, the second as far apart as its change
+  returned <- list( rbind( c( 0.1, 0, 0 ), c( 0.2, 0, 0 ) ), rbind( c( 0.1, 0, 0 ), c( 0, 0, 0 ) ),
+                    rbind( c( 0.1, 0, 0 ), c( 0.1, 0, 0 ) ) )
+  total <- Reduce( `+`, returned )
+  squares <- Reduce( `+`, lapply( returned, function( m ) rowSums( m^2 ) ) )
+  expect_equal( trust( total / 3, total, squares, c( 3, 3 ) ), c( 1, 0.01 / ( 0.01 + 0.02 / 6 ) ) )
+  expect_equal( trust( total / 3, total, squares, c( 3, 3 ), 5 )[ 2 ], 0.01 / ( 0.01 + 5 * 0.02 / 6 ) )
+  one <- returned[[ 1 ]]
+  expect_equal( trust( one, one, rowSums( one^2 ), c( 1, 1 ), 5 ), c( 1, 1 ) )
+  expect_equal( trust( 0 * one, total, squares, c( 3, 3 ), 5 ), c( 1, 1 ) )
+} )
+
+test_that( "the row shrink trust keeps a steady correction and holds back the rest", {
+  ex <- correction.experiment( 20000L )
+  moved <- function( res ) AutoSpectral:::.sc.row.angle( ex$wrong, res$spectra )[ 5 ]
+  run <- function( scale ) correction.rounds( ex, list( row.shrink.trust = scale ) )
+  plain <- run( 0 )
+  steady <- run( 1 )
+  held <- run( 1e9 )
+  row <- function( res ) res$signature.log$shrink.trust[ res$signature.log$index == 5 ]
+  expect_false( "shrink.trust" %in% names( plain$signature.log ) )
+  expect_gt( row( steady ), 0.9 )
+  expect_lt( row( held ), 0.1 )
+  expect_gt( moved( steady ), 0.9 * moved( plain ) )
+  expect_lt( moved( held ), 0.1 * moved( steady ) )
+  expect_equal( AutoSpectral:::.sc.settings()$row.shrink.trust, 5 )
+  expect_error( AutoSpectral:::.sc.settings( list( row.shrink.trust = -1 ) ), "row shrink trust" )
+} )
+
+test_that( "the gate ramp moves a row part of the way past a cut it misses", {
+  ex <- correction.experiment( 30000L )
+  dye4 <- function( ... ) {
+    res <- correction.run( ex, utils::modifyList( list( gate.ramp = 0 ), list( ... ) ) )
+    entry <- as.list( res$signature.log[ res$signature.log$fluorophore == "Dye 4", ] )
+    c( entry, list( moved = AutoSpectral:::.sc.row.angle( ex$wrong, res$spectra )[ 5 ], spectra = res$spectra ) )
+  }
+  whole <- dye4()
+  expect_true( whole$accepted )
+  expect_true( is.na( whole$gate.share ) )
+  # no gate is missed with the cuts as they are, so the ramp changes nothing
+  expect_identical( dye4( gate.ramp = 2 )$spectra, whole$spectra )
+  # a fit at 1.5 times its cut: refused without the ramp, 0.374 of the step with it, refused by a ramp ending short of it
+  cut <- whole$resid.rel / 1.5
+  expect_equal( dye4( max.resid = cut )$reason, "fit" )
+  part <- dye4( max.resid = cut, gate.ramp = 2 )
+  expect_true( part$accepted )
+  expect_equal( part$gate.share, 0.374, tolerance = 0.005 )
+  expect_true( 0 < part$moved && part$moved < whole$moved )
+  expect_equal( dye4( max.resid = cut, gate.ramp = 1.4 )$reason, "fit" )
+  # leakage that falls, by less than the margin asks for
+  expect_equal( dye4( leakage.margin = -0.95 )$reason, "leakage" )
+  part <- dye4( leakage.margin = -0.95, gate.ramp = 2 )
+  expect_true( part$accepted )
+  expect_true( 0 < part$gate.share && part$gate.share < 1 )
+  expect_true( 0 < part$moved && part$moved < whole$moved )
+  expect_match( part$gate.shares, "^leakage" )
+  # a share of the change outside the plausibility box at 1.5 times its cut
+  box <- function( ... ) dye4( plausibility.ratio = 0.05, plausibility.floor = 0.001, leakage.margin = 1e9, ... )
+  cut <- box( plausibility.reject = 1 )$implausible.frac / 1.5
+  expect_equal( box( plausibility.reject = cut )$reason, "implausible" )
+  part <- box( plausibility.reject = cut, gate.ramp = 2 )
+  expect_true( part$accepted )
+  expect_equal( part$gate.share, 0.374, tolerance = 0.005 )
+  # settings that lift the gates lift their ramps
+  lifted <- AutoSpectral:::.SC.GATES.LIFTED
+  expect_identical( do.call( dye4, c( lifted, list( gate.ramp = 2 ) ) )$spectra, do.call( dye4, lifted )$spectra )
+  expect_equal( AutoSpectral:::.sc.settings()$gate.ramp, 2 )
+  expect_error( AutoSpectral:::.sc.settings( list( gate.ramp = 0.5 ) ), "gate ramp" )
+} )
+
+test_that( "a cell file without an AF profile stops the correction", {
+  check <- AutoSpectral:::.sc.check.af
+  unstained.profile <- AutoSpectral:::.sc.unstained.profile
+  model <- list( af.profiles = list( P1 = 1, P2 = 2 ),
+                 samples = data.frame( file = c( "a.fcs", "b.fcs", "c.fcs" ), particle = c( "cells", "cells", "beads" ),
+                                       af.profile = c( "P1", NA, NA ), stringsAsFactors = FALSE ) )
+  expect_true( check( model, c( "a.fcs", "c.fcs" ), c( "P1", NA ) ) )
+  expect_error( check( model, c( "a.fcs", "b.fcs", "c.fcs" ), c( "P1", NA, NA ) ), "assigned: b.fcs\\." )
+  expect_equal( unstained.profile( model, "a.fcs" ), "P1" )
+  expect_true( is.na( unstained.profile( model, "other.fcs" ) ) )
+  expect_equal( unstained.profile( list( af.profiles = list( P1 = 1 ) ), "other.fcs" ), "P1" )
+} )
+
 test_that( "the check kernel gives the R run", {
   skip_if_not( AutoSpectral:::.sc.kernel( "fix_pair_checks_rcpp" ), "AutoSpectralRcpp without the check kernel" )
   ex <- correction.coexpressed()
