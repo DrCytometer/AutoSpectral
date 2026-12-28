@@ -58,7 +58,10 @@ get.autospectral.param.id7000 <- function( autosp.param )
     "voltage/gain consistency between single-stained controls and ",
     "experiment samples for this cytometer. Please ensure controls and ",
     "samples are run with matched instrument settings. Samples run using ",
-    "One-Max or All-Max may exhibit inaccurate unmixing.",
+    "One-Max or All-Max may exhibit inaccurate unmixing. If the unmixing ",
+    "looks wrong, spectral correction (`fix.my.unmix()`, applied with ",
+    "`set.model.corrections()`) can refine the spectra from the samples ",
+    "themselves.",
     call. = FALSE
   )
 

@@ -496,7 +496,9 @@ validate.control.file <- function(
             sprintf( " (largest change %+.1f%%)", voltage.mismatches$percent.change[
               which.max( abs( voltage.mismatches$percent.change ) ) ] )
           else "",
-          "."
+          ". If the unmixing looks wrong, spectral correction ",
+          "(`fix.my.unmix()`, applied with `set.model.corrections()`) can ",
+          "refine the spectra from the samples themselves."
         )
       )
   }

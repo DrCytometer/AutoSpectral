@@ -89,7 +89,7 @@
 #'   `"all"` one group of every cell sample file without one; `"folder"`
 #'   one group per sample folder for files without one; `"none"` no
 #'   correction. Bead files and the run's unstained samples are never in a
-#'   group.
+#'   group. A cell file in a group needs an AF profile.
 #' @param correction.apply Optional character, the sample folders (as the
 #'   run's file table names them: the sample folder's name, then any
 #'   subfolder) whose files are unmixed with the corrected spectra, as
@@ -355,6 +355,12 @@ run.autospectral <- function(
   if ( correction %in% c( "all", "folder" ) )
     table <- .assign.correction.groups( table, correction, files$path, files$folder,
                                         exclude = basename( table$file[ unstained ] ) )
+  bare <- table$particle == "cells" & !is.na( table$correction.group ) & is.na( table$af.profile )
+  if ( any( bare ) )
+    stop( "Spectral Correction needs an AF profile for every cell sample. No AF profile assigned: ",
+          paste( basename( table$file[ bare ] ), collapse = ", " ),
+          ". Give each file its profile with `af.assignment` or `samples`, or take it out of its correction group.",
+          call. = FALSE )
   table$folder <- files$folder
   table
 }
@@ -368,7 +374,8 @@ run.autospectral <- function(
   grouped <- sample.table[ sample.table$particle == "cells" & !is.na( sample.table$correction.group ), cols,
                            drop = FALSE ]
   fp <- .inputs.fingerprint( state$fingerprints[[ "prepare" ]], grouped, .files.info( grouped$file ),
-                             .control.inputs( control.dir, control.def.file ), args = args )
+                             .control.inputs( control.dir, control.def.file ), args = args,
+                             settings = .sc.settings( args$settings ) )
   state$correction.fps <- list()
   if ( !nrow( grouped ) ) {
     .skip.stage( state, "correction", fp, "no correction group", verbose )

@@ -69,7 +69,7 @@ reload.flow.control <- function(
 
   if ( nrow( voltage.mismatches ) > 0 ) {
     warning( sprintf(
-      "Detector voltage/gain settings differ by more than %g%% between single-stained controls for channel(s): %s. Unmixing may be inaccurate.",
+      "Detector voltage/gain settings differ by more than %g%% between single-stained controls for channel(s): %s. Unmixing may be inaccurate. If the unmixing looks wrong, spectral correction (`fix.my.unmix()`, applied with `set.model.corrections()`) can refine the spectra from the samples themselves.",
       100 * .voltage.tolerance( asp ),
       paste( unique( voltage.mismatches$channel ), collapse = ", " )
     ), call. = FALSE )

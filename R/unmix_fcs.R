@@ -499,6 +499,7 @@ unmix.fcs <- function(
 
     # determine which keyword suffix applies
     pnv.id <- .spectral.voltage.suffix( asp, fcs.keywords )
+    any.voltage.mismatch <- FALSE
 
     # check against each spectral voltage stored in flow.control
     for ( ch.name in names( flow.control$voltages ) ) {
@@ -519,6 +520,7 @@ unmix.fcs <- function(
         comparison <- .voltage.mismatch( ref.v, current.v, asp )
 
         if ( comparison$mismatch ) {
+          any.voltage.mismatch <- TRUE
           warning( sprintf(
             "Voltage/gain mismatch for channel %s beyond the %g%% tolerance! Controls: %s, Current: %s (%s). Unmixing may be inaccurate.",
             ch.name, 100 * .voltage.tolerance( asp ), ref.v, current.v,
@@ -532,6 +534,15 @@ unmix.fcs <- function(
         stop( paste( "Spectral channel", ch.name, "not found in target FCS file." ),
               call. = FALSE )
       }
+    }
+
+    if ( any.voltage.mismatch ) {
+      warning(
+        "If the unmixing of this file looks wrong, spectral correction ",
+        "(`fix.my.unmix()`, applied with `set.model.corrections()`) can refine ",
+        "the spectra from the samples themselves.",
+        call. = FALSE
+      )
     }
   }
 
