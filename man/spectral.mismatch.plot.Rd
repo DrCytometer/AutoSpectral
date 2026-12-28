@@ -30,7 +30,8 @@ spectral.mismatch.plot(
   angle.digits = 1,
   label.every = 1,
   label.angle = 45,
-  trace.labels = TRUE,
+  trace.labels = FALSE,
+  panel.heights = NULL,
   y.label = NULL,
   diff.label = NULL,
   diff.limits = NULL,
@@ -48,27 +49,29 @@ spectral.mismatch.plot(
 normalised spectral intensities for the reference spectrum. Names must
 correspond to detector channel names.}
 
-\item{test.spectrum}{A named numeric vector (or single-row matrix) of
-normalised spectral intensities for the test spectrum. Must have the same
-names as \code{ref.spectrum}.}
+\item{test.spectrum}{A named numeric vector of normalised spectral
+intensities for the test spectrum, or a matrix with one test spectrum per
+row. Must have the same (column) names as \code{ref.spectrum}.}
 
 \item{ref.label}{Character string used as the legend label for the reference
 spectrum. If \code{NULL} (default), the \code{rownames()} of \code{ref.spectrum} is used
 (\code{"Reference"} for a vector).}
 
-\item{test.label}{Character string used as the legend label for the test
-spectrum. If \code{NULL} (default), the \code{rownames()} of \code{test.spectrum} is used
-(\code{"Test"} for a vector).}
+\item{test.label}{Character vector of legend labels, one per test spectrum.
+If \code{NULL} (default), the \code{rownames()} of \code{test.spectrum} are used (\code{"Test"}
+for a vector).}
 
 \item{title}{Character string used as both the plot title and the JPEG
 filename stem. Default is \code{"Spectral comparison"}.}
 
-\item{bar.color}{Fill color for the spectral-difference bar chart.
-Default is \code{"lightblue"}.}
+\item{bar.color}{Fill color for the spectral-difference bar chart with one
+test spectrum. Default is \code{"lightblue"}. With several, the bars take the
+colors of the traces.}
 
-\item{fluorophore.colors}{Character vector of length 2 giving the line colors
-for the reference and test spectra respectively. Overrides \code{color.palette}
-when non-\code{NULL}. Default is \code{c("black", "red")}.}
+\item{fluorophore.colors}{Character vector giving the line colors for the
+reference and then each test spectrum. Overrides \code{color.palette} when
+non-\code{NULL}. Default is \code{c("black", "red")}, continued with further colors
+when there is more than one test spectrum.}
 
 \item{plot.dir}{Directory to save the JPEG file. If \code{NULL} (default), the
 current working directory is used. Created automatically if absent.}
@@ -111,7 +114,7 @@ the display. Normalisation, and by default the cosine similarity, still
 use all detectors. Default \code{NULL}.}
 
 \item{show.cosine}{Logical, default \code{FALSE}. Print the cosine similarity of
-the two spectra in the upper panel.}
+the reference and each test spectrum in the upper panel.}
 
 \item{cosine.on.plotted}{Logical, default \code{FALSE}. Calculate the cosine
 similarity on the displayed detectors only (otherwise on all detectors).}
@@ -133,9 +136,13 @@ label); \code{NULL} chooses n so that at most about 70 labels are shown.}
 \item{label.angle}{Numeric, default \code{45}. Angle of the detector labels
 (\code{90} for vertical labels).}
 
-\item{trace.labels}{Logical, default \code{TRUE}. Show detector labels under the
-upper panel as well as under the difference panel. \code{FALSE} labels the
-difference panel only.}
+\item{trace.labels}{Logical, default \code{FALSE}: the detectors are labelled
+once, under the difference panel. \code{TRUE} repeats the labels under the upper
+panel, which moves the difference panel further down.}
+
+\item{panel.heights}{Optional numeric vector of length 2, the relative heights
+of the upper and the difference panel (including their axis labels).
+Default \code{NULL}: \code{c( 1.5, 1 )}, or \code{c( 2, 1 )} with \code{trace.labels = TRUE}.}
 
 \item{y.label}{Optional title of the upper panel's y axis. Default \code{NULL}:
 \code{"Intensity (L2-normalized)"} with \code{normalization = "L2"}, otherwise
@@ -148,7 +155,9 @@ difference panel only.}
 limits for the difference panel, e.g. \code{c( -0.2, 0.2 )}, so that several
 figures share one scale. Default \code{NULL}: limits fitted to the data.}
 
-\item{legend.position}{Position of the trace legend. Default \code{"bottom"}.}
+\item{legend.position}{Position of the trace legend. Default \code{"bottom"},
+below the difference panel (below the upper panel with
+\code{trace.labels = TRUE}).}
 
 \item{legend.title}{Title of the trace legend. Default \code{"Fluorophore"};
 \code{NULL} for none.}
@@ -170,17 +179,20 @@ laser colours under the figure.}
 \value{
 The combined cowplot object is returned invisibly, with the cosine
 similarity as \code{attr(x, "cosine.similarity")}, the spectral angle in degrees
-as \code{attr(x, "spectral.angle")} and the lasers of the
+as \code{attr(x, "spectral.angle")} (both named by test label when there are
+several test spectra) and the lasers of the
 displayed detectors as \code{attr(x, "lasers")} (\code{NULL} if the lasers could not
 be assigned). With \code{save = TRUE} (default) the figure is also saved to disk
 as \verb{<plot.dir>/<title>.jpg}.
 }
 \description{
-Produces a two-panel diagnostic figure comparing two fluorophore spectra. The
-upper panel overlays the normalised spectral traces for a reference and a test
-spectrum across all detectors. The lower panel shows the per-detector spectral
-difference (reference minus test) as a bar chart, making it easy to identify
-channels where the spectra diverge.
+Produces a two-panel diagnostic figure comparing one or more test spectra
+with a reference spectrum. The upper panel overlays the normalised spectral
+traces across all detectors. The lower panel, directly below it on the same
+detector axis, shows the per-detector spectral difference (reference minus
+test) as a bar chart, making it easy to identify channels where the spectra
+diverge. With several test spectra the bars are grouped by detector and
+coloured like the traces.
 
 By default the combined figure is saved as a JPEG to \code{plot.dir} and returned
 invisibly as a \code{ggplot} / cowplot object so it can be embedded in downstream

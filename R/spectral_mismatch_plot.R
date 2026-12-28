@@ -3,11 +3,13 @@
 #' @title Spectral Mismatch Plot
 #'
 #' @description
-#' Produces a two-panel diagnostic figure comparing two fluorophore spectra. The
-#' upper panel overlays the normalised spectral traces for a reference and a test
-#' spectrum across all detectors. The lower panel shows the per-detector spectral
-#' difference (reference minus test) as a bar chart, making it easy to identify
-#' channels where the spectra diverge.
+#' Produces a two-panel diagnostic figure comparing one or more test spectra
+#' with a reference spectrum. The upper panel overlays the normalised spectral
+#' traces across all detectors. The lower panel, directly below it on the same
+#' detector axis, shows the per-detector spectral difference (reference minus
+#' test) as a bar chart, making it easy to identify channels where the spectra
+#' diverge. With several test spectra the bars are grouped by detector and
+#' coloured like the traces.
 #'
 #' By default the combined figure is saved as a JPEG to `plot.dir` and returned
 #' invisibly as a `ggplot` / cowplot object so it can be embedded in downstream
@@ -19,22 +21,24 @@
 #' @param ref.spectrum A named numeric vector (or single-row matrix) of
 #' normalised spectral intensities for the reference spectrum. Names must
 #' correspond to detector channel names.
-#' @param test.spectrum A named numeric vector (or single-row matrix) of
-#' normalised spectral intensities for the test spectrum. Must have the same
-#' names as `ref.spectrum`.
+#' @param test.spectrum A named numeric vector of normalised spectral
+#' intensities for the test spectrum, or a matrix with one test spectrum per
+#' row. Must have the same (column) names as `ref.spectrum`.
 #' @param ref.label Character string used as the legend label for the reference
 #' spectrum. If `NULL` (default), the `rownames()` of `ref.spectrum` is used
 #' (`"Reference"` for a vector).
-#' @param test.label Character string used as the legend label for the test
-#' spectrum. If `NULL` (default), the `rownames()` of `test.spectrum` is used
-#' (`"Test"` for a vector).
+#' @param test.label Character vector of legend labels, one per test spectrum.
+#' If `NULL` (default), the `rownames()` of `test.spectrum` are used (`"Test"`
+#' for a vector).
 #' @param title Character string used as both the plot title and the JPEG
 #' filename stem. Default is `"Spectral comparison"`.
-#' @param bar.color Fill color for the spectral-difference bar chart.
-#' Default is `"lightblue"`.
-#' @param fluorophore.colors Character vector of length 2 giving the line colors
-#' for the reference and test spectra respectively. Overrides `color.palette`
-#' when non-`NULL`. Default is `c("black", "red")`.
+#' @param bar.color Fill color for the spectral-difference bar chart with one
+#' test spectrum. Default is `"lightblue"`. With several, the bars take the
+#' colors of the traces.
+#' @param fluorophore.colors Character vector giving the line colors for the
+#' reference and then each test spectrum. Overrides `color.palette` when
+#' non-`NULL`. Default is `c("black", "red")`, continued with further colors
+#' when there is more than one test spectrum.
 #' @param plot.dir Directory to save the JPEG file. If `NULL` (default), the
 #' current working directory is used. Created automatically if absent.
 #' @param line.width Numeric. Line width for the spectral traces. Default `1`.
@@ -65,7 +69,7 @@
 #'   the display. Normalisation, and by default the cosine similarity, still
 #'   use all detectors. Default `NULL`.
 #' @param show.cosine Logical, default `FALSE`. Print the cosine similarity of
-#'   the two spectra in the upper panel.
+#'   the reference and each test spectrum in the upper panel.
 #' @param cosine.on.plotted Logical, default `FALSE`. Calculate the cosine
 #'   similarity on the displayed detectors only (otherwise on all detectors).
 #' @param cosine.digits Integer, default `3`. Decimal places of the printed
@@ -80,9 +84,12 @@
 #'   label); `NULL` chooses n so that at most about 70 labels are shown.
 #' @param label.angle Numeric, default `45`. Angle of the detector labels
 #'   (`90` for vertical labels).
-#' @param trace.labels Logical, default `TRUE`. Show detector labels under the
-#'   upper panel as well as under the difference panel. `FALSE` labels the
-#'   difference panel only.
+#' @param trace.labels Logical, default `FALSE`: the detectors are labelled
+#'   once, under the difference panel. `TRUE` repeats the labels under the upper
+#'   panel, which moves the difference panel further down.
+#' @param panel.heights Optional numeric vector of length 2, the relative heights
+#'   of the upper and the difference panel (including their axis labels).
+#'   Default `NULL`: `c( 1.5, 1 )`, or `c( 2, 1 )` with `trace.labels = TRUE`.
 #' @param y.label Optional title of the upper panel's y axis. Default `NULL`:
 #'   `"Intensity (L2-normalized)"` with `normalization = "L2"`, otherwise
 #'   `"Normalized Intensity"`.
@@ -91,7 +98,9 @@
 #' @param diff.limits Optional numeric vector of length 2 giving fixed y-axis
 #'   limits for the difference panel, e.g. `c( -0.2, 0.2 )`, so that several
 #'   figures share one scale. Default `NULL`: limits fitted to the data.
-#' @param legend.position Position of the trace legend. Default `"bottom"`.
+#' @param legend.position Position of the trace legend. Default `"bottom"`,
+#'   below the difference panel (below the upper panel with
+#'   `trace.labels = TRUE`).
 #' @param legend.title Title of the trace legend. Default `"Fluorophore"`;
 #'   `NULL` for none.
 #' @param bar.line.width Numeric, default `0.5`. Outline width of the
@@ -106,12 +115,13 @@
 #'
 #' @return The combined cowplot object is returned invisibly, with the cosine
 #' similarity as `attr(x, "cosine.similarity")`, the spectral angle in degrees
-#' as `attr(x, "spectral.angle")` and the lasers of the
+#' as `attr(x, "spectral.angle")` (both named by test label when there are
+#' several test spectra) and the lasers of the
 #' displayed detectors as `attr(x, "lasers")` (`NULL` if the lasers could not
 #' be assigned). With `save = TRUE` (default) the figure is also saved to disk
 #' as `<plot.dir>/<title>.jpg`.
 #'
-#' @importFrom ggplot2 ggplot aes geom_path geom_point geom_bar labs
+#' @importFrom ggplot2 ggplot aes geom_path geom_point geom_bar geom_col labs
 #' @importFrom ggplot2 theme_minimal theme element_text scale_color_manual
 #' @importFrom ggplot2 scale_color_viridis_d
 #' @importFrom cowplot plot_grid
@@ -145,7 +155,8 @@ spectral.mismatch.plot <- function(
     angle.digits       = 1,
     label.every        = 1,
     label.angle        = 45,
-    trace.labels       = TRUE,
+    trace.labels       = FALSE,
+    panel.heights      = NULL,
     y.label            = NULL,
     diff.label         = NULL,
     diff.limits        = NULL,
@@ -161,14 +172,17 @@ spectral.mismatch.plot <- function(
   normalization <- match.arg( normalization )
   if ( !is.null( diff.limits ) && !( is.numeric( diff.limits ) && length( diff.limits ) == 2 ) )
     stop( "`diff.limits` must be NULL or a numeric vector of length 2.", call. = FALSE )
+  if ( !is.null( panel.heights ) && !( is.numeric( panel.heights ) && length( panel.heights ) == 2 ) )
+    stop( "`panel.heights` must be NULL or a numeric vector of length 2.", call. = FALSE )
 
   # --- input validation ---
   if ( !is.numeric( as.matrix( ref.spectrum ) ) || !is.numeric( as.matrix( test.spectrum ) ) ) {
     stop( "`ref.spectrum` and `test.spectrum` must be numeric.", call. = FALSE )
   }
 
-  ref.spectrum  <- .mismatch.as.row( ref.spectrum, "Reference" )
-  test.spectrum <- .mismatch.as.row( test.spectrum, "Test" )
+  ref.spectrum  <- .mismatch.as.rows( ref.spectrum, "Reference" )[ 1, , drop = FALSE ]
+  test.spectrum <- .mismatch.as.rows( test.spectrum, "Test" )
+  n.test <- nrow( test.spectrum )
 
   if ( !identical( colnames( ref.spectrum ), colnames( test.spectrum ) ) ) {
     stop(
@@ -177,19 +191,24 @@ spectral.mismatch.plot <- function(
     )
   }
 
-  ref.name  <- if ( !is.null( ref.label ) )  ref.label  else rownames( ref.spectrum )
-  test.name <- if ( !is.null( test.label ) ) test.label else rownames( test.spectrum )
+  if ( !is.null( test.label ) && length( test.label ) != n.test )
+    stop( "`test.label` must have one label per test spectrum.", call. = FALSE )
+  profile.names <- make.unique( as.character( c(
+    if ( !is.null( ref.label ) ) ref.label else rownames( ref.spectrum ),
+    if ( !is.null( test.label ) ) test.label else rownames( test.spectrum )
+  ) ) )
+  test.names <- profile.names[ -1 ]
 
   # --- normalisation, over all detectors ---
-  normalize <- function( v ) switch(
+  profiles <- rbind( ref.spectrum, test.spectrum )
+  rownames( profiles ) <- profile.names
+  profiles <- profiles / switch(
     normalization,
-    none = v,
-    max  = v / max( v ),
-    L2   = v / sqrt( sum( v^2 ) )
+    none = 1,
+    max  = apply( profiles, 1, max ),
+    L2   = sqrt( rowSums( profiles^2 ) )
   )
-  ref.vals  <- normalize( stats::setNames( as.numeric( ref.spectrum[ 1, ] ), colnames( ref.spectrum ) ) )
-  test.vals <- normalize( stats::setNames( as.numeric( test.spectrum[ 1, ] ), colnames( test.spectrum ) ) )
-  detectors <- names( ref.vals )
+  detectors <- colnames( profiles )
 
   # --- lasers: display exclusion and key ---
   lasers <- NULL
@@ -207,7 +226,8 @@ spectral.mismatch.plot <- function(
 
   # --- cosine similarity ---
   cos.idx <- if ( cosine.on.plotted ) show else rep( TRUE, length( detectors ) )
-  cos.sim <- cosine.similarity( rbind( ref.vals[ cos.idx ], test.vals[ cos.idx ] ) )[ 1, 2 ]
+  cos.sim <- cosine.similarity( profiles[ , cos.idx, drop = FALSE ] )[ 1, -1 ]
+  names( cos.sim ) <- if ( n.test > 1 ) test.names else NULL
   # clamp for floating-point drift just outside [-1, 1] before acos()
   spec.angle <- acos( pmin( pmax( cos.sim, -1 ), 1 ) ) * 180 / pi
 
@@ -231,23 +251,29 @@ spectral.mismatch.plot <- function(
     plot.width <- max( ( ( length( pivot.cols ) ) / 64 * 12 ), 3 )
 
   if ( is.null( plot.height ) )
-    plot.height <- 5   # 5 + round( 2 spectra / 8 ) * 2
+    plot.height <- 5
 
   # --- long format (base R, no tidyr dependency) ---
-  spectra.long <- data.frame(
-    Fluorophore      = rep( c( ref.name, test.name ), times = length( pivot.cols ) ),
-    Detector         = rep( pivot.cols, each = 2 ),
-    Intensity        = as.vector( rbind( ref.vals[ pivot.cols ], test.vals[ pivot.cols ] ) ),
-    stringsAsFactors = FALSE
+  shown <- profiles[ , pivot.cols, drop = FALSE ]
+  to.long <- function( m ) data.frame(
+    Fluorophore = factor( rep( rownames( m ), times = ncol( m ) ), levels = rownames( m ) ),
+    Detector    = factor( rep( pivot.cols, each = nrow( m ) ), levels = pivot.cols, ordered = TRUE ),
+    Intensity   = as.vector( m )
   )
+  spectra.long <- to.long( shown )
 
-  spectra.long$Detector <- factor(
-    spectra.long$Detector,
-    levels  = pivot.cols,
-    ordered = TRUE
-  )
-  spectra.long$Fluorophore <- factor( spectra.long$Fluorophore,
-                                      levels = unique( c( ref.name, test.name ) ) )
+  # --- profile colours ---
+  profile.colors <- if ( !is.null( fluorophore.colors ) ) {
+    # a named vector is matched by label; otherwise reference first
+    if ( !is.null( names( fluorophore.colors ) ) && all( profile.names %in% names( fluorophore.colors ) ) )
+      fluorophore.colors <- fluorophore.colors[ profile.names ]
+    extra <- setdiff( .mismatch.extra.colors, fluorophore.colors )
+    rep_len( c( fluorophore.colors, extra ), length( profile.names ) )
+  } else if ( !is.null( color.palette ) ) {
+    viridisLite::viridis( length( profile.names ), option = color.palette )
+  }
+  if ( !is.null( profile.colors ) )
+    profile.colors <- stats::setNames( unname( profile.colors ), profile.names )
 
   # --- laser-coloured detector labels ---
   laser.labels <- .laser.axis.labels(
@@ -259,7 +285,9 @@ spectral.mismatch.plot <- function(
 
   if ( is.null( y.label ) )
     y.label <- if ( normalization == "L2" ) "Intensity (L2-normalized)" else "Normalized Intensity"
-  if ( is.null( diff.label ) ) diff.label <- "Spectral Difference (ref - test)"
+  if ( is.null( diff.label ) ) {
+    diff.label <- if ( trace.labels ) "Spectral Difference (ref - test)" else "Difference\n(ref - test)"
+  }
 
   x.text <- ggplot2::element_text( angle = label.angle, hjust = 1, vjust = label.vjust,
                                    size = axis.text.size )
@@ -293,32 +321,32 @@ spectral.mismatch.plot <- function(
   spectra.plot <- if ( trace.labels ) {
     spectra.plot + laser.labels$components
   } else {
-    spectra.plot + ggplot2::theme( axis.text.x = ggplot2::element_blank() )
+    spectra.plot + ggplot2::theme(
+      axis.text.x = ggplot2::element_blank(),
+      plot.margin = ggplot2::margin( 5.5, 5.5, 0, 5.5 )
+    )
   }
 
-  if ( show.cosine )
+  # cosine similarity and angle: one line each for a single test spectrum, one
+  # line per spectrum for several
+  stat.text <- cbind(
+    if ( show.cosine ) sprintf( "cosine similarity = %s",
+                                formatC( cos.sim, digits = cosine.digits, format = "f" ) ),
+    if ( show.angle ) sprintf( "spectral angle = %s deg",
+                               formatC( spec.angle, digits = angle.digits, format = "f" ) )
+  )
+  if ( !is.null( stat.text ) ) {
+    stat.lines <- if ( n.test == 1 ) stat.text[ 1, ] else
+      paste0( test.names, ": ", apply( stat.text, 1, paste, collapse = ", " ) )
     spectra.plot <- spectra.plot + ggplot2::annotate(
-      "text", x = Inf, y = Inf, hjust = 1.05, vjust = 1.6, size = base.size * 0.32,
-      label = sprintf( "cosine similarity = %s",
-                       formatC( cos.sim, digits = cosine.digits, format = "f" ) )
+      "text", x = Inf, y = Inf, hjust = 1.05, vjust = 1.6 * seq_along( stat.lines ),
+      size = base.size * 0.32, label = stat.lines
     )
-
-  if ( show.angle )
-    spectra.plot <- spectra.plot + ggplot2::annotate(
-      "text", x = Inf, y = Inf, hjust = 1.05, vjust = if ( show.cosine ) 3.2 else 1.6,
-      size = base.size * 0.32,
-      label = sprintf( "spectral angle = %s deg",
-                       formatC( spec.angle, digits = angle.digits, format = "f" ) )
-    )
+  }
 
   # apply color palette
-  if ( !is.null( fluorophore.colors ) ) {
-    spectra.plot <- spectra.plot +
-      ggplot2::scale_color_manual( values = fluorophore.colors )
-  } else if ( !is.null( color.palette ) ) {
-    spectra.plot <- spectra.plot +
-      ggplot2::scale_color_viridis_d( option = color.palette )
-  }
+  if ( !is.null( profile.colors ) )
+    spectra.plot <- spectra.plot + ggplot2::scale_color_manual( values = profile.colors )
 
   if ( !show.legend ) {
     spectra.plot <- spectra.plot +
@@ -327,28 +355,30 @@ spectral.mismatch.plot <- function(
 
   # --- lower panel: spectral difference ---
   # difference is always ref - test (after normalisation)
-  delta.long <- data.frame(
-    Detector         = pivot.cols,
-    Intensity        = unname( ref.vals[ pivot.cols ] - test.vals[ pivot.cols ] ),
-    stringsAsFactors = FALSE
-  )
-  delta.long$Detector <- factor(
-    delta.long$Detector,
-    levels  = pivot.cols,
-    ordered = TRUE
-  )
+  delta <- matrix( shown[ rep( 1, n.test ), ], nrow = n.test, dimnames = list( test.names, pivot.cols ) ) -
+    shown[ -1, , drop = FALSE ]
+  delta.long <- to.long( delta )
 
   delta.plot <- ggplot2::ggplot(
     delta.long,
     ggplot2::aes( x = Detector, y = Intensity )
-  ) +
-    ggplot2::geom_bar(
+  )
+  delta.plot <- if ( n.test == 1 ) {
+    delta.plot + ggplot2::geom_bar(
       stat  = "identity",
       fill  = bar.color,
       color = "black",
       alpha = 0.7,
       linewidth = bar.line.width
-    ) +
+    )
+  } else {
+    # grouped bars, no outline (it would hide the fill of thin bars)
+    delta.plot + ggplot2::geom_col(
+      ggplot2::aes( fill = Fluorophore ),
+      position = ggplot2::position_dodge( width = 0.9 ), width = 0.9, show.legend = FALSE
+    ) + if ( is.null( profile.colors ) ) NULL else ggplot2::scale_fill_manual( values = profile.colors )
+  }
+  delta.plot <- delta.plot +
     ggplot2::scale_x_discrete( breaks = label.breaks ) +
     ggplot2::labs( x = "Detector", y = diff.label ) +
     ggplot2::theme_minimal( base_size = base.size ) +
@@ -357,16 +387,34 @@ spectral.mismatch.plot <- function(
     ) +
     ggplot2::coord_cartesian( ylim = diff.limits, clip = label.clip ) +
     laser.labels$components
+  if ( !trace.labels )
+    delta.plot <- delta.plot + ggplot2::theme( plot.margin = ggplot2::margin( 2, 5.5, 5.5, 5.5 ) )
 
   # --- combine panels ---
+  # a bottom legend goes under the difference panel, so that nothing separates
+  # it from the traces
+  trace.legend <- NULL
+  if ( !trace.labels && show.legend && identical( legend.position, "bottom" ) ) {
+    trace.legend <- cowplot::get_plot_component(
+      spectra.plot + ggplot2::theme(
+        legend.margin = ggplot2::margin( 0, 0, 0, 0 ),
+        legend.key.spacing.x = ggplot2::unit( base.size, "pt" ) ),
+      "guide-box-bottom", return_all = TRUE )
+    spectra.plot <- spectra.plot + ggplot2::theme( legend.position = "none" )
+  }
+  if ( is.null( panel.heights ) ) panel.heights <- if ( trace.labels ) c( 2, 1 ) else c( 1.5, 1 )
+
   combined.plot <- cowplot::plot_grid(
     spectra.plot,
     delta.plot,
     ncol        = 1,
     align       = "v",
     axis        = "lr",
-    rel_heights = c( 2, 1 )
+    rel_heights = panel.heights
   )
+  if ( !is.null( trace.legend ) )
+    combined.plot <- cowplot::plot_grid( combined.plot, trace.legend, ncol = 1,
+                                         rel_heights = c( 1, 0.07 ) )
 
   if ( show.laser.key ) {
     if ( is.null( shown.lasers ) ) {
@@ -398,15 +446,17 @@ spectral.mismatch.plot <- function(
   invisible( combined.plot )
 }
 
-# One-row matrix with detector column names. A named vector becomes a row
-# named `default.name`; for a matrix or data frame the first row is used.
-.mismatch.as.row <- function( x, default.name ) {
-  if ( is.null( dim( x ) ) ) {
-    m <- matrix( as.numeric( x ), nrow = 1, dimnames = list( default.name, names( x ) ) )
-  } else {
-    m <- as.matrix( x )[ 1, , drop = FALSE ]
-    if ( is.null( rownames( m ) ) ) rownames( m ) <- default.name
-  }
+# Trace colours after the default black and red, for more than one test spectrum.
+.mismatch.extra.colors <- c( "#377EB8", "#FF7F00", "#4DAF4A", "#984EA3", "#A65628", "#F781BF" )
+
+# Matrix of spectra (rows) with detector column names. A named vector becomes
+# one row named `default.name`; rows without names are named after it.
+.mismatch.as.rows <- function( x, default.name ) {
+  if ( is.null( dim( x ) ) )
+    return( matrix( as.numeric( x ), nrow = 1, dimnames = list( default.name, names( x ) ) ) )
+  m <- as.matrix( x )
+  if ( is.null( rownames( m ) ) )
+    rownames( m ) <- if ( nrow( m ) == 1 ) default.name else paste( default.name, seq_len( nrow( m ) ) )
   m
 }
 
