@@ -112,8 +112,8 @@
 }
 
 # Writes the inputs, settings and script into the run folder and starts the
-# script in a separate R process that is not tied to the app. On macOS the
-# computer is kept from idle sleep while the process runs. Returns the
+# script in a separate R process that outlives the app (cleanup = FALSE). On
+# macOS the computer is kept from idle sleep while the process runs. Returns the
 # callr process.
 .app.start.run <- function( dir, settings, samples, unstained ) {
   inputs <- file.path( dir, "run_inputs" )
@@ -134,8 +134,8 @@
     cat( readLines( log, warn = FALSE ), sep = "\n", file = file.path( dir, "run_log_previous.txt" ), append = TRUE )
     unlink( log )
   }
-  proc <- callr::r_bg( function( script ) source( script, echo = FALSE ), args = list( script = normalizePath( script ) ),
-                       stdout = log, stderr = "2>&1", supervise = FALSE )
+  proc <- callr::rscript_process$new( callr::rscript_process_options(
+    script = normalizePath( script ), stdout = log, stderr = "2>&1", extra = list( supervise = FALSE, cleanup = FALSE ) ) )
   if ( Sys.info()[[ "sysname" ]] == "Darwin" && nzchar( Sys.which( "caffeinate" ) ) )
     system2( "caffeinate", c( "-i", "-w", proc$get_pid() ), wait = FALSE, stdout = FALSE, stderr = FALSE )
   proc
