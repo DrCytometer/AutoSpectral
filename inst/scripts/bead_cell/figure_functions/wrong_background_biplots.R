@@ -72,6 +72,7 @@ wrong.background.biplots <- function(
   )
 
   plots <- list()
+  plot.args <- list()          # inputs of every biplot, so that it can be redrawn
   for ( y in y.channels ) {
     y.all <- unlist( lapply( unmixed, function( u )
       c( u$unstained[ , y ], u$stained[ keep, y ] ) ) )
@@ -83,7 +84,7 @@ wrong.background.biplots <- function(
     )
     for ( e in names( matrices ) ) {
       s <- ssi$SSI[ ssi$matrix == e & ssi$channel == y ]
-      plots[[ paste( e, y, sep = "|" ) ]] <- create.brightness.biplot(
+      args <- list(
         populations = list(
           Negative = unmixed[[ e ]]$unstained,
           Positive = unmixed[[ e ]]$stained[ keep, , drop = FALSE ]
@@ -93,7 +94,7 @@ wrong.background.biplots <- function(
         asp = asp,
         population.colors = c( Negative = "black", Positive = positive.color ),
         legend.labels = c(
-          Negative = sprintf( "Unstained (%s gate)", marker ),
+          Negative = "Unstained",
           Positive = sprintf( "%s+  (SSI %s)", marker, formatC( s, digits = 1, format = "f" ) )
         ),
         spread = sp,
@@ -102,11 +103,15 @@ wrong.background.biplots <- function(
         y.lab = if ( y == "AF" ) "AF (unmixed)" else y,
         title = paste0( fluorophore, ", ", entry.title[[ e ]] )
       )
+      args$populations <- lapply( args$populations, function( m ) m[ , c( fluorophore, y ), drop = FALSE ] )
+      plot.args[[ paste( e, y, sep = "|" ) ]] <- args
+      plots[[ paste( e, y, sep = "|" ) ]] <- do.call( create.brightness.biplot, args )
     }
   }
 
   list(
     plots = plots,
+    plot.args = plot.args,
     ssi = ssi,
     spread = spread.fit,
     condition.number = vapply( matrices, calculate.condition.number, numeric( 1 ) ),

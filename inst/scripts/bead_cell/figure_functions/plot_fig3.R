@@ -45,7 +45,8 @@ plot.difference.heatmap <- function(
     base.size = 9,
     label.size = 6,
     rel.width.annot = 0.09,
-    low = "#2166AC", mid = "white", high = "#B2182B"
+    low = "#2166AC", mid = "white", high = "#B2182B",
+    label.every = 1
 ) {
 
   rows <- rownames( mat )
@@ -60,8 +61,9 @@ plot.difference.heatmap <- function(
     value    = as.vector( vals )
   )
 
+  shown <- dets[ seq( 1, length( dets ), by = label.every ) ]
   laser.labels <- .asp.internal( ".laser.axis.labels" )(
-    x = factor( dets, levels = dets ), labels = dets, asp = asp,
+    x = factor( shown, levels = dets ), labels = shown, asp = asp,
     color.by.laser = TRUE, angle = 90, hjust = 1, vjust = 0.5, size = label.size,
     verbose = FALSE
   )
@@ -78,7 +80,7 @@ plot.difference.heatmap <- function(
       low = low, mid = mid, high = high, midpoint = 0,
       limits = c( -limits, limits ), oob = scales::squish, name = fill.label
     ) +
-    ggplot2::scale_x_discrete( expand = c( 0, 0 ) ) +
+    ggplot2::scale_x_discrete( expand = c( 0, 0 ), breaks = shown ) +
     ggplot2::scale_y_discrete( expand = c( 0, 0 ) ) +
     ggplot2::coord_cartesian( clip = "off" ) +
     ggplot2::labs( x = NULL, y = NULL, title = title ) +
@@ -170,7 +172,7 @@ plot.af.collinearity <- function( stats, null, k, var.explained, base.size = 9,
       x = NULL,
       y = expression( "Fraction of " * "||" * Delta * "||"^2 * " in AF subspace" ),
       title = title,
-      subtitle = sprintf( "AF subspace: first %d uncentred PCs of unstained splenocytes (%s of AF variance)",
+      subtitle = sprintf( "AF subspace: first %d uncentered PCs of unstained splenocytes (%s of AF variance)",
                           k, paste0( formatC( 100 * sum( var.explained ), digits = 1, format = "f" ), "%" ) )
     ) +
     ggplot2::theme_bw( base_size = base.size ) +

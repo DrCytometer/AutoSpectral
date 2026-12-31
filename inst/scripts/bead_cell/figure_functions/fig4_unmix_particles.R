@@ -71,11 +71,10 @@ unmix.particle.spectra <- function(
   if ( !fluorophore %in% rownames( panel ) ) stop( fluorophore, " is not in the panel", call. = FALSE )
   if ( !reference %in% names( particle.spectra ) ) stop( "reference not in particle.spectra", call. = FALSE )
 
-  # read, drop saturated events, gate
+  # read, drop saturated events and doublets, gate
   read.gated <- function( f ) {
-    d <- readFCS( f, columns = union( scatter, spec.ch ) )
-    d <- d[ rowSums( d[ , spec.ch, drop = FALSE ] >= asp$expr.data.max ) == 0, , drop = FALSE ]
-    apply.gate( d, gate, scatter.param = scatter, asp = asp )
+    d <- read.events( f, spec.ch, asp )
+    d[ in.gate( d, gate, asp ), , drop = FALSE ]
   }
   raw <- list( stained = read.gated( stained.file ), unstained = read.gated( unstained.file ) )
   message( sprintf( "Gated events: stained %d, unstained %d", nrow( raw$stained ), nrow( raw$unstained ) ) )

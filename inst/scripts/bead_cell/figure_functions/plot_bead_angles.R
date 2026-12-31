@@ -36,6 +36,7 @@ default.bead.colors <- c(
             "9" = "\u2079" )
   vapply( p, function( x ) {
     if ( is.na( x ) ) return( paste0( prefix, "NA" ) )
+    if ( x < 2.2e-16 ) return( paste0( sub( "= $", "< ", prefix ), "2.2 \u00d7 10\u207b\u00b9\u2076" ) )
     if ( x >= 1e-3 )
       return( paste0( prefix, formatC( signif( x, digits ), digits = digits, format = "fg", flag = "#" ) ) )
     e <- floor( log10( x ) )

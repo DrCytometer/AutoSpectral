@@ -27,7 +27,7 @@ if ( !exists( "output.dir" ) )
 # TRUE: load AutoSpectral and the figure functions from asp.dir;
 # FALSE: use the installed package
 if ( !exists( "use.load.all" ) ) use.load.all <- FALSE
-if ( !exists( "asp.dir" ) ) asp.dir <- "/Users/oliverburton/dev/claude-sandboxes/AutoSpectral-sandbox"
+if ( !exists( "asp.dir" ) ) asp.dir <- "/Users/oliverburton/Bioinformatics/AutoSpectral"
 
 # Width basis of the biexponential scale. -1000 is create.biplot()'s default and
 # shows the Aurora and S8 negatives as one population. The ID7000 and A5 SE
@@ -48,7 +48,8 @@ if ( use.load.all ) {
   function.dir <- file.path( asp.dir, "inst/scripts/bead_cell/figure_functions" )
 } else {
   library( AutoSpectral )
-  function.dir <- system.file( "scripts/bead_cell/figure_functions", package = "AutoSpectral" )
+  function.dir <- Sys.getenv( "BEAD_CELL_FUNCTIONS",
+                              system.file( "scripts/bead_cell/figure_functions", package = "AutoSpectral" ) )
 }
 for ( f in c( "figure_palettes.R", "figure_helpers.R", "create_brightness_biplot.R", "plot_bead_angles.R",
               "instrument_comparison_data.R", "plot_instrument_comparison.R" ) )
@@ -119,4 +120,25 @@ save.panel( plot.brightness.regression( tiers, fits, colors ), "Fig3b_angle_vs_b
 
 # --- Supplementary: SSI -----------------------------------------------------
 save.panel( plot.instrument.ssi( results ), "Supp_SSI_heatmaps", output.dir, 7.2, 5.4 )
+
+# --- Objects for Manuscript_figures.R ----------------------------------------
+# (Figures 1a,b, 2a,b and 3, and the supplementary figure; no raw events)
+overlay.args <- function( cy, matrices, dye, colors, labels, y = worst.channel( lapply( matrices[ names( matrices ) != "Cells" ],
+                          function( m ) instrument.ssi( data[[ cy ]], m ) ), dye ) )
+  instrument.overlay.args( data[[ cy ]], matrices, dye, y, asp[[ cy ]], colors, labels, width.basis[[ cy ]] )
+per.cyto <- function( cy, f ) lapply( stats::setNames( cy, cy ), f )
+objects <- list(
+  asp = asp, width.basis = width.basis, colors = colors, labels = instrument.control.labels, bead.order = bead.order,
+  angles = angles, tiers = tiers, fits = fits, matrices = lapply( results, `[[`, "matrices" ), ssi = lapply( results, `[[`, "ssi" ),
+  pool = per.cyto( biplot.cyto, function( cy ) lapply( results[[ cy ]]$matrices[ c( "Cells", "BD" ) ], function( m ) unmix.ols( data[[ cy ]]$pool, m ) ) ),
+  beads = lapply( stats::setNames( overlay.dyes, overlay.dyes ), function( f ) per.cyto( cytometers, function( cy )
+    overlay.args( cy, results[[ cy ]]$matrices[ c( "Cells", "BD" ) ], f, colors, instrument.control.labels ) ) ),
+  dim.bright = per.cyto( biplot.cyto, function( cy ) overlay.args( cy, results[[ cy ]]$matrices[ dim.bright ], example.dye, colors, instrument.control.labels ) ),
+  histogram = per.cyto( biplot.cyto, function( cy ) list( settings = data[[ cy ]]$settings, gated = lapply( data[[ cy ]]$gated[ dim.bright ], function( g )
+    stats::setNames( list( g[[ example.dye ]][ , data[[ cy ]]$settings$peak[[ example.dye ]], drop = FALSE ] ), example.dye ) ) ) ),
+  gate.example = overlay.args( "ID7000", c( results$ID7000$matrices[ "Cells" ], gates$ID7000$matrices$SpectraCompDim ), gate.example[ 1 ],
+                               gate.colors, gate.labels, y = gate.example[ 2 ] ) )
+cache.dir <- file.path( Sys.getenv( "BEAD_CELL_OUT", output.dir ), "Instruments", "cache" )
+dir.create( cache.dir, recursive = TRUE, showWarnings = FALSE )
+saveRDS( objects, file.path( cache.dir, "Instruments_objects.rds" ) )
 writeLines( utils::capture.output( utils::sessionInfo() ), file.path( output.dir, "sessionInfo.txt" ) )

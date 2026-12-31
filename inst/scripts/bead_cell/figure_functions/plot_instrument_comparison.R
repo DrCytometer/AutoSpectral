@@ -60,16 +60,21 @@ worst.channel <- function( ssi, dye ) {
 #'   the label.
 plot.instrument.overlay <- function( d, matrices, dye, y, asp, colors, labels, title = NULL,
                                      width.basis = -1000, point.alpha = 0.6 ) {
+  args <- instrument.overlay.args( d, matrices, dye, y, asp, colors, labels, width.basis, point.alpha )
+  do.call( create.brightness.biplot, c( args, list( title = title, drop.linear.breaks = TRUE, legend.text.size = 6.5 ) ) ) +
+    ggplot2::theme( aspect.ratio = 1 )
+}
+
+#' Arguments for create.brightness.biplot(), so that Manuscript_figures.R can
+#' draw the same overlay at print size without the raw events
+instrument.overlay.args <- function( d, matrices, dye, y, asp, colors, labels, width.basis = -1000, point.alpha = 0.6 ) {
   u <- lapply( matrices, function( m ) unmix.ols( d$gated$Cells[[ dye ]], m ) )
   ssi <- vapply( matrices, function( m ) instrument.ssi( d, m )[ dye, y ], numeric( 1 ) )
-  labels <- stats::setNames( sprintf( "%s (SSI %.1f)", labels[ names( matrices ) ], ssi ), names( matrices ) )
-  create.brightness.biplot(
-    populations = u, x.dim = dye, y.dim = y, asp = asp, population.colors = colors, legend.labels = labels,
-    x.min = do.call( instrument.axis.min, unname( lapply( u, function( z ) z[ , dye ] ) ) ),
-    y.min = do.call( instrument.axis.min, unname( lapply( u, function( z ) z[ , y ] ) ) ),
-    x.width.basis = width.basis, y.width.basis = width.basis,
-    point.alpha = point.alpha, title = title, drop.linear.breaks = TRUE, legend.text.size = 6.5 ) +
-    ggplot2::theme( aspect.ratio = 1 )
+  list( populations = lapply( u, function( z ) z[ , c( dye, y ) ] ), x.dim = dye, y.dim = y, asp = asp, population.colors = colors,
+        legend.labels = stats::setNames( sprintf( "%s (SSI %.1f)", labels[ names( matrices ) ], ssi ), names( matrices ) ),
+        x.min = do.call( instrument.axis.min, unname( lapply( u, function( z ) z[ , dye ] ) ) ),
+        y.min = do.call( instrument.axis.min, unname( lapply( u, function( z ) z[ , y ] ) ) ),
+        x.width.basis = width.basis, y.width.basis = width.basis, point.alpha = point.alpha )
 }
 
 #' spectral.mismatch.plot() of one dye: every bead type against cells
@@ -111,7 +116,7 @@ plot.instrument.histogram <- function( d, dye, controls, asp, colors, title = NU
 }
 
 #' Angle against bead brightness, one facet per cytometer, with within-dye fits
-plot.brightness.regression <- function( table, fits, colors, base.size = 8 ) {
+plot.brightness.regression <- function( table, fits, colors, base.size = 8, nrow = 1 ) {
   lev <- unique( table$Cytometer )
   table$Cytometer <- factor( table$Cytometer, levels = lev ); fits$Cytometer <- factor( fits$Cytometer, levels = lev )
   table$Gate <- factor( table$Gate, levels = c( "Low", "Middle", "High" ) )
@@ -127,7 +132,7 @@ plot.brightness.regression <- function( table, fits, colors, base.size = 8 ) {
     ggplot2::geom_line( data = line, ggplot2::aes( x, y ), linewidth = 0.7 ) +
     ggplot2::geom_text( data = fits, ggplot2::aes( x = Inf, y = Inf, label = Label ), hjust = 1.05, vjust = 1.2,
                         size = 7 / ggplot2::.pt, lineheight = 0.95 ) +
-    ggplot2::facet_wrap( ~ Cytometer, nrow = 1 ) +
+    ggplot2::facet_wrap( ~ Cytometer, nrow = nrow ) +
     ggplot2::scale_x_log10( breaks = c( 0.01, 0.1, 1, 10 ), labels = c( "0.01", "0.1", "1", "10" ) ) +
     ggplot2::scale_y_log10( breaks = c( 0.3, 1, 3, 10 ), labels = c( "0.3", "1", "3", "10" ),
                             expand = ggplot2::expansion( mult = c( 0.05, 0.25 ) ) ) +

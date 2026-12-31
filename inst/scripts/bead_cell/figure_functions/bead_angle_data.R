@@ -10,6 +10,17 @@
 #                                and the bead reference spectrum (row 1 of
 #                                each fluorophore's spectral-variant matrix).
 
+#' Single controls left out of every analysis of Experiment 1
+#'
+#' PE on UltraComp Spectral beads (A8): the angle (23.6 degrees) is far above
+#' that of PE on any other bead type, and the tube is judged to have failed.
+excluded.controls <- function()
+  data.frame( Cytometer = "A8", Bead = "UltraCompSpectral", Fluorophore = "PE" )
+
+#' Rows of a table that belong to an excluded control
+is.excluded.control <- function( cytometer, bead, fluorophore, controls = excluded.controls() )
+  paste( cytometer, bead, fluorophore ) %in% paste( controls$Cytometer, controls$Bead, controls$Fluorophore )
+
 #' Read the spectral angles of one or more cytometers into one long table
 #'
 #' @param results.dir Root results folder (e.g. ".../results_density_20260901").
@@ -19,6 +30,8 @@
 #'   found in the results).
 #' @param exclude.fluorophores Optional character vector of fluorophores to drop
 #'   (on top of the exclusions already applied by run.bead.cell.comparison()).
+#' @param exclude.controls data.frame (Cytometer, Bead, Fluorophore) of single
+#'   controls to drop; NULL = none.
 #' @param recompute.check Logical. Recompute each angle from the stored
 #'   Extraction variants with AutoSpectral::assess.mismatch.angle() and stop if
 #'   any differs from the stored value by more than `check.tolerance` degrees.
@@ -30,6 +43,7 @@ load.bead.angles <- function(
     cytometers,
     beads = NULL,
     exclude.fluorophores = NULL,
+    exclude.controls = excluded.controls(),
     recompute.check = TRUE,
     check.tolerance = 1e-3,
     reference.type = "Cells"
@@ -74,6 +88,8 @@ load.bead.angles <- function(
   d <- do.call( rbind, out )
   if ( !is.null( exclude.fluorophores ) )
     d <- d[ !d$Fluorophore %in% exclude.fluorophores, , drop = FALSE ]
+  if ( !is.null( exclude.controls ) )
+    d <- d[ !is.excluded.control( d$Cytometer, d$Bead, d$Fluorophore, exclude.controls ), , drop = FALSE ]
   d <- d[ is.finite( d$Angle ) & d$Angle > 0, , drop = FALSE ]
   rownames( d ) <- NULL
   d

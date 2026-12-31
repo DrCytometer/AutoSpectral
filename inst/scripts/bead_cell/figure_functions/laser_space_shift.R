@@ -5,17 +5,17 @@
 # laser's bank of detectors is treated as one axis ("laser space"):
 #
 #   1. restrict both spectra to detectors on the lasers common to all
-#      instruments and normalise each to unit L2 norm over those detectors;
+#      instruments and normalize each to unit L2 norm over those detectors;
 #   2. bank norm n_L = || s_L ||_2, the length of the spectrum's projection onto
 #      the detectors of laser L. Because the spectrum has unit norm,
 #      sum_L n_L^2 = 1, so (n_L) is a unit vector in laser space;
 #   3. shift per laser, either
-#        "clr"   : centred log2 ratio  log2( n_L,beads / n_L,cells ) - mean_L( . )
+#        "clr"   : centered log2 ratio  log2( n_L,beads / n_L,cells ) - mean_L( . )
 #                  A per-laser gain (laser power, detector gain applied to a whole
 #                  bank) multiplies n_L for cells and beads alike, so it cancels
 #                  in the ratio, and any common scaling cancels in the centring.
 #                  This makes the shifts comparable between instruments.
-#        "delta" : n_L,beads - n_L,cells (in units of the unit-normalised spectrum).
+#        "delta" : n_L,beads - n_L,cells (in units of the unit-normalized spectrum).
 #
 # Angles (degrees) decompose the cell-bead mismatch:
 #   total   : spectral angle between the two unit spectra (common detectors);
@@ -60,9 +60,9 @@ coord.radar <- function( start = 0, direction = 1, clip = "off" ) {
 #' Spider chart of per-laser shifts, one unfilled trace per instrument
 #'
 #' @param shift.matrix Instruments x lasers.
-#' @param instrument.colors Named colour vector (names = instruments).
+#' @param instrument.colors Named color vector (names = instruments).
 #' @param laser.colors Colours for the laser axis labels.
-#' @param r.limits Radial limits; `NULL` = data range with padding (the centre
+#' @param r.limits Radial limits; `NULL` = data range with padding (the center
 #'   is below the most negative value, so negative shifts plot inside the
 #'   dashed zero ring).
 #' @param r.label Radial axis title.
@@ -103,7 +103,7 @@ plot.laser.radar <- function(
 
   label.cols <- unname( laser.colors[ lasers ] )
   label.cols[ is.na( label.cols ) ] <- "grey30"
-  # laser names drawn as a text layer at the outer radius (one colour per label)
+  # laser names drawn as a text layer at the outer radius (one color per label)
   label.df <- data.frame( pos = seq_len( n ), value = r.limits[ 2 ], label = lasers )
 
   ggplot2::ggplot( df, ggplot2::aes( x = pos, y = value ) ) +
