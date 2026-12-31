@@ -1,0 +1,79 @@
+name: Attribution check
+
+# Fails when a new commit message, or a file changed by a new commit, names an
+# AI assistant. Commits made before this check was added are skipped.
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Check commit messages and changed files
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # Letters in brackets keep this file from matching its own pattern.
+          PATTERN: 'cl[a]ude|anthropi[c]'
+          # People and other names that are allowed, as an extended regex.
+          ALLOWED: 'Cl[a]ude Chew'
+        shell: bash
+        run: |
+          set -euo pipefail
+          this=.github/workflows/attribution-check.yml
+          failed=0
+
+          mentions() {
+            tr -d '\0' | LC_ALL=C sed -E "s/${ALLOWED:-^\$}//g" |
+              LC_ALL=C grep -aoiE ".{0,60}($PATTERN).{0,60}"
+          }
+
+          # A new branch or a rewritten history has no usable starting commit.
+          if git merge-base "$BASE" HEAD >/dev/null 2>&1; then
+            commits=$(git rev-list "$BASE..HEAD")
+          else
+            commits=$(git rev-list HEAD)
+          fi
+
+          files=$(mktemp)
+          for commit in $commits; do
+            git cat-file -e "$commit:$this" 2>/dev/null || continue
+            if found=$(git log -1 --format='%an <%ae>%n%cn <%ce>%n%B' "$commit" | mentions); then
+              echo "::error::Commit ${commit:0:8} has a mention in its message or author"
+              echo "$found"
+              failed=1
+            fi
+            git diff-tree -r -c -z --root --no-commit-id --name-only "$commit" >> "$files"
+          done
+
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              .[c]laude/*|*.Rbuildignore|*.gitignore) continue ;;
+            esac
+            # Files deleted or renamed since are no longer there to check.
+            git cat-file -e "HEAD:$file" 2>/dev/null || continue
+            if echo "$file" | mentions >/dev/null; then
+              echo "::error::File name has a mention: $file"
+              failed=1
+            fi
+            if found=$(git cat-file -p "HEAD:$file" | mentions); then
+              echo "::error::File has a mention: $file"
+              echo "$found" | tr -cd '[:print:]\n' | cut -c1-200 | sed -n 1,5p
+              failed=1
+            fi
+          done < <(sort -zu "$files")
+
+          if [ "$failed" = 0 ]; then
+            echo "No mentions found."
+          fi
+          exit "$failed"
