@@ -607,10 +607,15 @@ correction.page.server <- function( id, cytometer, samples, unstained, run.dir, 
       ch <- chosen()
       if ( is.null( m ) ) return( p( "No prepared run yet: Start on the Run page prepares the run (spectra, AF",
                                      "profiles, spillover spread, noise model), then corrects." ) )
-      with.af <- if ( is.null( r ) ) 0 else sum( !is.na( r$af.profile[ r$file %in% ch ] ) )
+      no.af <- if ( is.null( r ) ) character( 0 ) else
+        basename( r$file[ r$file %in% ch & r$particle == "cells" & is.na( r$af.profile ) ] )
       lines <- list(
-        tags$b( "AF profiles: " ), sprintf( "%d stored; %d of %d chosen samples have AF profiles assigned (the others are unmixed without AF).",
-                                           length( m$af.profiles ), with.af, length( ch ) ), tags$br(),
+        tags$b( "AF profiles: " ), sprintf( "%d stored; ", length( m$af.profiles ) ),
+        if ( length( no.af ) )
+          tags$span( style = "color:#c0392b", paste0(
+            "no AF profile assigned to ", paste( no.af, collapse = ", " ), ". Spectral correction needs one for every ",
+            "cell sample, and the run stops without it: assign it on the Samples page, or untick the sample here." ) ) else
+              "every chosen cell sample has its AF profile.", tags$br(),
         tags$b( "Spillover spread: " ), if ( is.null( m$spread ) ) "none yet." else
           paste0( "measured on the controls", if ( is.null( m$spread$gating ) ) "" else paste0( " (event gating: ", m$spread$gating$type, ")" ),
                   "; it widens the positivity boundaries." ), tags$br(),
