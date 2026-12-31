@@ -37,14 +37,16 @@ settled. Phase two takes each changed dye's spectrum again from the raw
 events it dominates
 ([`extract.raw.signature()`](https://drcytometer.github.io/AutoSpectral/reference/extract.raw.signature.md),
 fitted jointly with the dyes present on those events) and adopts it only
-when it passes every gate: a plausible size (a detector may at most
+when it passes its gates: a plausible size (a detector may at most
 double, or gain 0.3% of the peak), no autofluorescence-like change, no
 worse conditioning, less leakage into the channels its cells are
 negative for, no second marker taken into the row (co-expression gate),
 and a lower residual on its own events held out from the fit (restricted
 residual gate). Phase one's own row, and for a tandem its row with only
 the parent fraction changed, are tried when the re-measured row fails a
-gate that says nothing against the row itself.
+gate that says nothing against the row itself. A row that misses some of
+the gates by a small margin is moved part of the way instead of being
+refused (`gate.ramp`, see Details).
 
 **The maths** (u: compensated abundances; T: per-event boundaries): T =
 margin x q(unstained) + kappa sqrt( u+ line + u+^2 square ), with the
@@ -57,7 +59,9 @@ in a target channel is sqrt( var_t + line_st x + square_st x^2 ).
 The events are read from the files in `gating` (an equal share of
 `max.events` from each, seeded), and every event is unmixed by per-cell
 AF with its own file's AF profile from the model's sample table (beads
-by least squares).
+by least squares). A cell file, or a cell unstained sample, without an
+AF profile stops the run: autofluorescence left in its events would be
+read as spectral error.
 
 ## Usage
 
@@ -150,8 +154,11 @@ fix.my.unmix(
   0.99, default 0.95), `unstained.margin` (1.3 to 2, default 1.3),
   `plausibility.floor` (0.003 to 0.01, default 0.003),
   `shared.direction` (shrink coefficients unrelated dyes share, default
-  `FALSE`), `smooth.rounds` (default 10), `smooth.mode` (`"damped"`, or
-  `"consensus"` to keep only the corrections the rounds agree on).
+  `FALSE`), `gate.ramp` (1.5 to 3, default 2, 0 for off; higher takes
+  more of a row that misses a gate), `row.shrink.trust` (0 to 16,
+  default 5; higher keeps rows nearer their controls), `smooth.rounds`
+  (default 10), `smooth.mode` (`"damped"`, or `"consensus"` to keep only
+  the corrections the rounds agree on).
 
 - true.spectra:
 
@@ -224,6 +231,40 @@ residual of a row's own events, which the gates use as a yes or no,
 scales the row's step instead: no step where the residual does not fall
 with the candidate row, the whole step from a fall of `restricted.min.z`
 standard errors, an S-curve between.
+
+`gate.ramp` (default 2, 0 for off) grades four of phase two's gates in
+the rounds that apply them. Without it a row that misses a gate by any
+margin is refused, and one that passes them all is moved the whole step
+to its candidate, so a row close to a cut is corrected in one run and
+not in the next. With it the gates scale the step. The fit
+(`max.resid`), the offset (`max.intercept`) and the share of the change
+outside the plausibility box (`plausibility.reject`) each allow the
+whole step at their cut and none at `gate.ramp` times it, where the row
+is refused, with an S-curve in the logarithm between: with t = log(
+value / cut ) / log( `gate.ramp` ), share = 1 - t^2 ( 3 - 2 t ). The
+leakage gate allows the whole step where the row's leakage falls to 1 +
+`leakage.margin` (0.9) of what it was and none where it does not fall.
+The row moves the product of the four shares of the way to its
+candidate. The remaining gates still refuse, and the candidates tried
+after a refusal are judged without the ramp. The columns `gate.share`
+and `gate.shares` of `signature.log` hold the share and the gates that
+lowered it.
+
+`row.shrink.trust` (default 5, 0 for off) decides how much of a row's
+correction is kept from how well the rounds of smooth updates agree on
+it. Every round that moves a row measures it on its own draw of the
+events, so the spectra the rounds returned show how uncertain their
+average is. The row is held at its control spectrum plus a trust times
+the averaged correction, trust = size / (size + `row.shrink.trust` x
+error), where `size` is the squared length of the averaged correction
+and `error` the squared standard error of the rounds' mean, both summed
+over the detectors. A correction many times larger than its uncertainty
+is kept almost whole, and one the rounds do not agree on stays near the
+control. The rounds of one run share events and each starts from the
+last, so they understate how far two runs with different seeds differ;
+the multiple of 5 makes up for that. A row moved by fewer than two
+rounds, or taken whole from a tandem's majority line, is not shrunk. The
+trust of each row is in the `shrink.trust` column of `signature.log`.
 
 With `use.rcpp` and AutoSpectralRcpp installed, two further parts of
 phase one run in compiled code: the proportion check and hypernegative

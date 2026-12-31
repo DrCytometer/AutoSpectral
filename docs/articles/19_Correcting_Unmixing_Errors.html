@@ -21,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">AutoSpectral</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.0.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.0.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -152,16 +152,21 @@ other.</p>
 every pair of dyes and turns it into a correction, as far as the
 evidence supports it. Phase two re-measures the spectrum of each dye
 phase one changed, from the raw detector values of the cells it
-dominates, and adopts it only if it passes a set of gates. The whole run
-is repeated in rounds on fresh halves of the cells, and the spectra move
-part of the way toward each round’s result.</p>
+dominates, and judges it by a set of gates. A spectrum that passes them
+is adopted, one that narrowly misses some of them is taken in part, and
+the rest are refused. The whole run is repeated in rounds on fresh
+halves of the cells, and the spectra move part of the way toward each
+round’s result.</p>
 <ol style="list-style-type: decimal">
 <li>
 <strong>Remove autofluorescence.</strong> Every cell is unmixed with
 its own AF spectrum from its sample’s AF profile (see <a href="10_Single_Cell_AutoFluorescence.html">Per-Cell
 Autofluorescence</a>), so cell-to-cell AF is not mistaken for dye error.
 Any remaining trend of each dye with the cells’ AF amount, measured on
-the unstained sample, is taken out too.</li>
+the unstained sample, is taken out too. Every cell sample, and every
+cell unstained sample, needs an AF profile: without one its
+autofluorescence would be read as dye error, so the correction stops and
+names the file. Bead samples are unmixed without AF.</li>
 </ol>
 <div class="figure" style="text-align: center">
 <img src="figures/Correction/per_cell_af_background.png" class="r-plt" alt="Synthetic sample: one average AF spectrum against each cell's best AF spectrum from the library" width="80%"><p class="caption">
@@ -191,15 +196,19 @@ one repeats, up to 20 times, until the trusted slopes have settled.</li>
 <strong>Phase two: re-measure the spectrum.</strong> For each dye
 phase one changed, the spectrum is measured afresh from the raw detector
 values of the cells that dye dominates, fitted jointly with the other
-dyes present on those cells. The new spectrum is adopted only if it
-passes every gate.</li>
+dyes present on those cells. The new spectrum then has to get through
+the gates below; one that narrowly misses certain gates is moved part of
+the way.</li>
 <li>
 <strong>Average over rounds.</strong> The whole run is repeated in
 10 rounds, each on a fresh random half of the cells. Each corrected row
 moves part of the way toward each round’s answer, so the noise of one
 draw averages out. From round 6, once the rows the gates accepted have
 settled, phase two’s gates are lifted so that corrections the gates held
-back early can be taken.</li>
+back early can be taken; the plausibility box stays, with a graded edge.
+A dye whose rounds disagree is held nearer its single-stained control
+(see <a href="#agreement-between-rounds">Agreement between
+rounds</a>).</li>
 </ol>
 <div class="figure" style="text-align: center">
 <img src="figures/Correction/phase_two_remeasure.png" class="r-plt" alt="Phase two: the dye's spectrum re-measured from the cells it dominates (synthetic)" width="90%"><p class="caption">
@@ -381,10 +390,11 @@ in its parent’s channel
 a dye’s implied spectrum change that is larger than the controls make
 plausible is taken back out: each detector may change by its own value
 or 0.3% of the peak, whichever is larger (a detector may at most
-double). If more than half of a change lies outside the box, the dye is
-not changed. For a tandem, the coefficient into its parent dye (PE-Cy7
-into PE, say) is left free, since tandem breakdown can genuinely move a
-lot of signal there.</p>
+double). In phase two, a dye with more than half of its change outside
+the box is moved only part of the way, less the more lies outside. For a
+tandem, the coefficient into its parent dye (PE-Cy7 into PE, say) is
+left free, since tandem breakdown can genuinely move a lot of signal
+there.</p>
 <div class="figure" style="text-align: center">
 <img src="figures/Correction/plausibility_box.png" class="r-plt" alt="The plausibility box around a reference spectrum" width="70%"><p class="caption">
 The plausibility box around a reference spectrum
@@ -401,8 +411,8 @@ iterations.</p>
 fixed dyes (for example FlowCode tags) are never changed. The new
 spectrum is fitted from the raw detector values of the cells the dye
 dominates, binned by abundance, jointly with the other dyes present on
-those cells (any dye positive on at least 2% of them). It is adopted
-only if it passes every gate:</p>
+those cells (any dye positive on at least 2% of them). It is judged by
+these gates:</p>
 <table class="table">
 <colgroup>
 <col width="33%">
@@ -499,6 +509,42 @@ The restricted residual gate on held-out cells
 phase one’s own result (leakage, conditioning, no fit, a fit that was
 not joint), phase one’s row is tried instead; for a tandem, its row with
 only the parent fraction changed is tried too.</p>
+<p><strong>Four of the gates are graded.</strong> With a hard cut, a dye
+close to the cut is corrected in full in one run and not at all in the
+next. The fit, offset, plausibility and leakage gates therefore scale
+the step instead (<code>gate.ramp</code>, default 2):</p>
+<ul>
+<li>
+<strong>Fit, offset and plausibility:</strong> the whole step up to
+the cut, none at twice the cut, and a smooth fall between. A fit with
+4.5% leftover error (1.5 times its cut) moves the dye 37% of the way.
+For plausibility the cut is half of the change lying outside the
+box.</li>
+<li>
+<strong>Leakage:</strong> the whole step where leakage falls by 10%
+or more, none where it does not fall.</li>
+</ul>
+<p>The dye moves the product of the four shares of the way to its new
+spectrum. The other gates still pass or refuse. A higher
+<code>gate.ramp</code> takes more of a spectrum that misses a gate; 0
+brings back the hard cuts.</p>
+</div>
+<div class="section level2">
+<h2 id="agreement-between-rounds">Agreement between rounds<a class="anchor" aria-label="anchor" href="#agreement-between-rounds"></a>
+</h2>
+<p>Each round measures a dye’s spectrum on its own random half of the
+cells. Where the rounds agree, the correction is well measured and is
+kept almost whole. Where they scatter, it is mostly noise, and the dye
+is held nearer its single-stained control.</p>
+<p>The share kept is the shrink trust: the size of the averaged
+correction against its uncertainty between rounds
+(<code>row.shrink.trust</code>, default 5). A trust near 1 keeps the
+correction and one near 0 keeps the control’s spectrum. A higher
+<code>row.shrink.trust</code> stays closer to the controls; 0 turns it
+off. A dye moved in fewer than two rounds has no such measure and is not
+held back, nor is a tandem whose breakdown was read from the line most
+of its cells lie on. Runs with different seeds agree better with it
+on.</p>
 </div>
 <div class="section level2">
 <h2 id="running-it">Running it<a class="anchor" aria-label="anchor" href="#running-it"></a>
@@ -513,15 +559,14 @@ group’s corrected spectra. Bead files and the unstained samples are
 never in a group.</p>
 <ul>
 <li>
-<strong>In the app</strong>, on the Run page, choose the
-<strong>Correction groups</strong>: as set on the Samples page (each
-file’s correction group column), one group of all cell samples, one
-group per sample folder, or none. <strong>Correction settings</strong>
-offers the settings worth changing (below). The Review page shows each
-group’s corrected rows, with what phase two decided for every row phase
-one changed, the spectra before and after, and a tick per row: unticked
-rows keep their base spectrum. <strong>Save the ticks</strong>, then
-Start on the same run folder to unmix again with them.</li>
+<strong>In the app</strong>, set it up on the <strong>Spectral
+correction</strong> page before the run: turn on <strong>Correct the
+spectra in this run</strong> and tick the fully stained samples,
+corrected as one group or each sample folder on its own. Start on the
+Run page then stops after the correction stage, and the Spectral
+correction page shows each group’s corrected rows, the spectra before
+and after, and an Active tick per row: unticked rows keep their base
+spectrum. Start again unmixes with the corrected spectra. See <a href="AutoSpectral_App.html">the app guide</a>.</li>
 <li>
 <strong>In R</strong>, <code>run.autospectral( correction = )</code>
 takes <code>"table"</code> (the default: the sample table’s
@@ -614,6 +659,19 @@ peak (0.003 to 0.01).</td>
 co-expression).</td>
 </tr>
 <tr class="even">
+<td><code>gate.ramp</code></td>
+<td>2</td>
+<td>How far past its cut a graded gate still lets part of the step
+through (1.5 to 3, 0 for hard cuts). Higher takes more of a spectrum
+that misses a gate.</td>
+</tr>
+<tr class="odd">
+<td><code>row.shrink.trust</code></td>
+<td>5</td>
+<td>How strongly a dye the rounds disagree on is held at its control (0
+to 16, 0 for off). Higher stays closer to the controls.</td>
+</tr>
+<tr class="even">
 <td>
 <code>smooth.rounds</code>, <code>smooth.mode</code>
 </td>
@@ -628,6 +686,16 @@ the rounds agree on.</td>
 <td>Events per group, an equal share from each file.</td>
 </tr>
 <tr class="even">
+<td><code>gating</code></td>
+<td><code>"automated"</code></td>
+<td>Events used: <code>"automated"</code> removes doublets and events at
+the scatter maxima; <code>"none"</code> uses every event; or a
+<code>flow.control</code> for its own gates. Set it in
+<code><a href="../reference/fix.my.unmix.html">fix.my.unmix()</a></code>; a run and
+<code><a href="../reference/set.model.corrections.html">set.model.corrections()</a></code> use the gating the spillover spread
+was measured in.</td>
+</tr>
+<tr class="odd">
 <td><code>fixed.fluorophores</code></td>
 <td>none</td>
 <td>Dyes never corrected (they still count as targets).</td>
@@ -636,9 +704,12 @@ the rounds agree on.</td>
 </table>
 <p>Pass them as <code>settings = list( spread.kappa = 4 )</code> (with
 <code>correction.args = list( settings = ... )</code> in
-<code><a href="../reference/run.autospectral.html">run.autospectral()</a></code>), or set them on the app’s Run page.
-Every setting of Honeychrome’s Spectral Correction is available under
-its name with dots; see <code><a href="../reference/fix.my.unmix.html">?fix.my.unmix</a></code>.</p>
+<code><a href="../reference/run.autospectral.html">run.autospectral()</a></code>), or set the main ones on the app’s
+Spectral correction page. <code>max.events</code> and
+<code>fixed.fluorophores</code> are arguments of their own, not part of
+<code>settings</code>. Honeychrome’s other Spectral Correction settings
+are available under their names with dots, except a few experimental
+ones that are off there; see <code><a href="../reference/fix.my.unmix.html">?fix.my.unmix</a></code>.</p>
 </div>
 <div class="section level3">
 <h3 id="what-it-will-not-fix">What it will not fix<a class="anchor" aria-label="anchor" href="#what-it-will-not-fix"></a>
@@ -648,8 +719,8 @@ its name with dots; see <code><a href="../reference/fix.my.unmix.html">?fix.my.u
 sample’s rate are left alone.</li>
 <li>A target expressed on most of a source’s bright cells is
 indistinguishable from spillover, so that pair is not corrected.</li>
-<li>Changes larger than the plausibility box allows are never made, even
-if real.</li>
+<li>Changes much larger than the plausibility box allows are held back
+to about the size of the box, even if real.</li>
 <li>Pairs with very similar spectra can turn a small slope into a large
 spectrum change; the gates limit this but do not remove it.</li>
 <li>Better controls remain the most reliable fix: cells rather than
@@ -670,10 +741,11 @@ and after Spectral Correction, with the spectra before and after
 <h3 id="limits-of-this-version">Limits of this version<a class="anchor" aria-label="anchor" href="#limits-of-this-version"></a>
 </h3>
 <ul>
-<li>Files are read whole for their share of events, without a scatter
-gate.</li>
-<li>A group’s unstained sample follows the group’s AF profiles; it is
-not matched by scatter.</li>
+<li>The default gating removes doublets and events at the scatter
+maxima, but does not select a cell population such as lymphocytes by
+scatter.</li>
+<li>In R, a group’s unstained sample follows the group’s AF profiles
+unless you name one; only the app matches it by scatter.</li>
 <li>With corrected spectra, the noise model, settled spread, AF shape
 bends and variant terms are used as they were learnt on the base
 spectra; the AF envelopes and AF priors are measured again.</li>
@@ -799,6 +871,18 @@ spectrum, peak-normalised. The restricted residual gate compares, on
 held-out events of <span class="math inline">f</span> (5 folds), the
 residual of the joint fit with the new and the current <span class="math inline">\mathbf{s}_f</span>, accepting when the decrease is
 at least 3 standard errors.</p>
+<p>A graded gate with value <span class="math inline">v</span> and cut
+<span class="math inline">c</span> allows the share</p>
+<p><span class="math display">g(v) = 1 - t^2\,(3 - 2t), \qquad t =
+\min\!\left(1, \max\!\left(0, \frac{\log(v / c)}{\log
+\gamma}\right)\right), \qquad \gamma = 2,</span></p>
+<p>with <span class="math inline">c</span> = 0.03 for the fit and the
+offset and 0.5 for the share of the change outside the plausibility box.
+For leakage <span class="math inline">L</span> before and <span class="math inline">L'</span> after, <span class="math inline">t =
+(L'/L - 0.9)/0.1</span>, held between 0 and 1. The candidate becomes
+<span class="math inline">\mathbf{s}_f + G\,(\mathbf{s}_f^{\mathrm{new}}
+- \mathbf{s}_f)</span>, with <span class="math inline">G</span> the
+product of the four shares, and is refused where a share is 0.</p>
 </div>
 <div class="section level3">
 <h3 id="rounds">Rounds<a class="anchor" aria-label="anchor" href="#rounds"></a>
@@ -811,7 +895,18 @@ accepted row moves</p>
 \mathbf{s}_f\right),</span></p>
 <p><span class="math inline">n_f</span> the steps the row has already
 taken, so each row is the running mean of the rounds that accepted it.
-From round 6 phase two’s gates are lifted.</p>
+From round 6 phase two’s gates are lifted, and the plausibility box is
+kept with a graded edge.</p>
+<p>The spectrum the next round starts from, and the result, is held
+toward the control spectrum <span class="math inline">\mathbf{s}_f^{(0)}</span>:</p>
+<p><span class="math display">\mathbf{s}_f^{\mathrm{kept}} =
+\mathbf{s}_f^{(0)} + \omega_f\,(\mathbf{s}_f - \mathbf{s}_f^{(0)}),
+\qquad \omega_f = \frac{\lVert \mathbf{s}_f - \mathbf{s}_f^{(0)}
+\rVert^2}{\lVert \mathbf{s}_f - \mathbf{s}_f^{(0)} \rVert^2 +
+5\,E_f},</span></p>
+<p>with <span class="math inline">E_f</span> the squared standard error
+of the mean of the rounds’ spectra <span class="math inline">\mathbf{s}_f^{(r)}</span>, summed over the
+detectors.</p>
 </div>
 <div class="section level3">
 <h3 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a>

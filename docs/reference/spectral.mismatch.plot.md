@@ -1,11 +1,12 @@
 # Spectral Mismatch Plot
 
-Produces a two-panel diagnostic figure comparing two fluorophore
-spectra. The upper panel overlays the normalised spectral traces for a
-reference and a test spectrum across all detectors. The lower panel
-shows the per-detector spectral difference (reference minus test) as a
-bar chart, making it easy to identify channels where the spectra
-diverge.
+Produces a two-panel diagnostic figure comparing one or more test
+spectra with a reference spectrum. The upper panel overlays the
+normalised spectral traces across all detectors. The lower panel,
+directly below it on the same detector axis, shows the per-detector
+spectral difference (reference minus test) as a bar chart, making it
+easy to identify channels where the spectra diverge. With several test
+spectra the bars are grouped by detector and coloured like the traces.
 
 By default the combined figure is saved as a JPEG to `plot.dir` and
 returned invisibly as a `ggplot` / cowplot object so it can be embedded
@@ -43,7 +44,8 @@ spectral.mismatch.plot(
   angle.digits = 1,
   label.every = 1,
   label.angle = 45,
-  trace.labels = TRUE,
+  trace.labels = FALSE,
+  panel.heights = NULL,
   y.label = NULL,
   diff.label = NULL,
   diff.limits = NULL,
@@ -67,9 +69,9 @@ spectral.mismatch.plot(
 
 - test.spectrum:
 
-  A named numeric vector (or single-row matrix) of normalised spectral
-  intensities for the test spectrum. Must have the same names as
-  `ref.spectrum`.
+  A named numeric vector of normalised spectral intensities for the test
+  spectrum, or a matrix with one test spectrum per row. Must have the
+  same (column) names as `ref.spectrum`.
 
 - ref.label:
 
@@ -80,10 +82,9 @@ spectral.mismatch.plot(
 
 - test.label:
 
-  Character string used as the legend label for the test spectrum. If
-  `NULL` (default), the
-  [`rownames()`](https://rdrr.io/r/base/colnames.html) of
-  `test.spectrum` is used (`"Test"` for a vector).
+  Character vector of legend labels, one per test spectrum. If `NULL`
+  (default), the [`rownames()`](https://rdrr.io/r/base/colnames.html) of
+  `test.spectrum` are used (`"Test"` for a vector).
 
 - title:
 
@@ -92,14 +93,16 @@ spectral.mismatch.plot(
 
 - bar.color:
 
-  Fill color for the spectral-difference bar chart. Default is
-  `"lightblue"`.
+  Fill color for the spectral-difference bar chart with one test
+  spectrum. Default is `"lightblue"`. With several, the bars take the
+  colors of the traces.
 
 - fluorophore.colors:
 
-  Character vector of length 2 giving the line colors for the reference
-  and test spectra respectively. Overrides `color.palette` when
-  non-`NULL`. Default is `c("black", "red")`.
+  Character vector giving the line colors for the reference and then
+  each test spectrum. Overrides `color.palette` when non-`NULL`. Default
+  is `c("black", "red")`, continued with further colors when there is
+  more than one test spectrum.
 
 - plot.dir:
 
@@ -165,8 +168,8 @@ spectral.mismatch.plot(
 
 - show.cosine:
 
-  Logical, default `FALSE`. Print the cosine similarity of the two
-  spectra in the upper panel.
+  Logical, default `FALSE`. Print the cosine similarity of the reference
+  and each test spectrum in the upper panel.
 
 - cosine.on.plotted:
 
@@ -202,9 +205,15 @@ spectral.mismatch.plot(
 
 - trace.labels:
 
-  Logical, default `TRUE`. Show detector labels under the upper panel as
-  well as under the difference panel. `FALSE` labels the difference
-  panel only.
+  Logical, default `FALSE`: the detectors are labelled once, under the
+  difference panel. `TRUE` repeats the labels under the upper panel,
+  which moves the difference panel further down.
+
+- panel.heights:
+
+  Optional numeric vector of length 2, the relative heights of the upper
+  and the difference panel (including their axis labels). Default
+  `NULL`: `c( 1.5, 1 )`, or `c( 2, 1 )` with `trace.labels = TRUE`.
 
 - y.label:
 
@@ -225,7 +234,8 @@ spectral.mismatch.plot(
 
 - legend.position:
 
-  Position of the trace legend. Default `"bottom"`.
+  Position of the trace legend. Default `"bottom"`, below the difference
+  panel (below the upper panel with `trace.labels = TRUE`).
 
 - legend.title:
 
@@ -259,7 +269,8 @@ spectral.mismatch.plot(
 
 The combined cowplot object is returned invisibly, with the cosine
 similarity as `attr(x, "cosine.similarity")`, the spectral angle in
-degrees as `attr(x, "spectral.angle")` and the lasers of the displayed
+degrees as `attr(x, "spectral.angle")` (both named by test label when
+there are several test spectra) and the lasers of the displayed
 detectors as `attr(x, "lasers")` (`NULL` if the lasers could not be
 assigned). With `save = TRUE` (default) the figure is also saved to disk
 as `<plot.dir>/<title>.jpg`.

@@ -160,7 +160,8 @@ run.autospectral(
   `correction.group` column (none set: no correction); `"all"` one group
   of every cell sample file without one; `"folder"` one group per sample
   folder for files without one; `"none"` no correction. Bead files and
-  the run's unstained samples are never in a group.
+  the run's unstained samples are never in a group. A cell file in a
+  group needs an AF profile.
 
 - use.variants, prior.lambda:
 
