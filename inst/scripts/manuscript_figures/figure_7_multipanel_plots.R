@@ -141,14 +141,18 @@ fig7b.unmixed.autospectral <- unmix.autospectral.joint(
 
 fig7b.left <- create.biplot(
   fig7b.unmixed.ols, x.dim = "APC", y.dim = "BUV661", asp,
-  x.lab = "Foxp3 APC", y.lab = "CD19 BUV661", save = FALSE
+  x.lab = "Foxp3 APC", y.lab = "CD19 BUV661", save = FALSE,
+  x.width.basis = -1000,
+  y.width.basis = -1000
 )
 fig7b.left <- apply.fig7.panel.style( fig7b.left )
 fig7b.left <- apply.fig7.subtitle( fig7b.left, "Standard unmixing (OLS)", asp )
 
 fig7b.right <- create.biplot(
   fig7b.unmixed.autospectral, x.dim = "APC", y.dim = "BUV661", asp,
-  x.lab = "Foxp3 APC", y.lab = "CD19 BUV661", save = FALSE
+  x.lab = "Foxp3 APC", y.lab = "CD19 BUV661", save = FALSE,
+  x.width.basis = -1000,
+  y.width.basis = -1000
 )
 fig7b.right <- apply.fig7.panel.style( fig7b.right )
 fig7b.right <- apply.fig7.subtitle( fig7b.right, "Per-cell fluorophore (AutoSpectral)", asp )
@@ -188,7 +192,9 @@ fig7c.channels.autospectral <- resolve.fluorophore.channels(
 fig7c.left <- create.biplot(
   fig7c.ols.data,
   x.dim = fig7c.channels.ols[[ "BUV615" ]], y.dim = fig7c.channels.ols[[ "SBB615" ]], asp,
-  x.lab = "Siglec F BUV615", y.lab = "Ly-6C SBB615", save = FALSE
+  x.lab = "Siglec F BUV615", y.lab = "Ly-6C SBB615", save = FALSE,
+  x.width.basis = -1000,
+  y.width.basis = -1000
 )
 fig7c.left <- apply.fig7.panel.style( fig7c.left )
 fig7c.left <- apply.fig7.subtitle( fig7c.left, "OLS", asp )
@@ -196,7 +202,9 @@ fig7c.left <- apply.fig7.subtitle( fig7c.left, "OLS", asp )
 fig7c.right <- create.biplot(
   fig7c.autospectral.data,
   x.dim = fig7c.channels.autospectral[[ "BUV615" ]], y.dim = fig7c.channels.autospectral[[ "SBB615" ]], asp,
-  x.lab = "Siglec F BUV615", y.lab = "Ly-6C SBB615", save = FALSE
+  x.lab = "Siglec F BUV615", y.lab = "Ly-6C SBB615", save = FALSE,
+  x.width.basis = -1000,
+  y.width.basis = -1000
 )
 fig7c.right <- apply.fig7.panel.style( fig7c.right )
 fig7c.right <- apply.fig7.subtitle( fig7c.right, "AutoSpectral", asp )
@@ -236,7 +244,9 @@ fig7d.channels.autospectral <- resolve.fluorophore.channels(
 fig7d.left <- create.biplot(
   fig7d.chorus.data,
   x.dim = fig7d.channels.chorus[[ "PE" ]], y.dim = fig7d.channels.chorus[[ "PE-Fire 810" ]], asp,
-  x.lab = "CD57 PE", y.lab = "HLA-DR PE-Fire 810", save = FALSE
+  x.lab = "CD57 PE", y.lab = "HLA-DR PE-Fire 810", save = FALSE,
+  x.width.basis = -1000,
+  y.width.basis = -1000
 )
 fig7d.left <- apply.fig7.panel.style( fig7d.left )
 fig7d.left <- apply.fig7.subtitle( fig7d.left, "Chorus Original", asp )
@@ -244,7 +254,9 @@ fig7d.left <- apply.fig7.subtitle( fig7d.left, "Chorus Original", asp )
 fig7d.right <- create.biplot(
   fig7d.autospectral.data,
   x.dim = fig7d.channels.autospectral[[ "PE" ]], y.dim = fig7d.channels.autospectral[[ "PE-Fire 810" ]], asp,
-  x.lab = "CD57 PE", y.lab = "HLA-DR PE-Fire 810", save = FALSE
+  x.lab = "CD57 PE", y.lab = "HLA-DR PE-Fire 810", save = FALSE,
+  x.width.basis = -1000,
+  y.width.basis = -1000
 )
 fig7d.right <- apply.fig7.panel.style( fig7d.right )
 fig7d.right <- apply.fig7.subtitle( fig7d.right, "AutoSpectral", asp )
@@ -283,7 +295,9 @@ build.fig7e.panel <- function( data ) {
   channels <- resolve.fluorophore.channels( data, c( "GFP", "BV510" ), fig7.fluorophore.database )
   biplot <- create.biplot(
     data, x.dim = channels[[ "GFP" ]], y.dim = channels[[ "BV510" ]], asp,
-    x.lab = "iCas9 GFP", y.lab = "CD4 BV510", save = FALSE
+    x.lab = "iCas9 GFP", y.lab = "CD4 BV510", save = FALSE,
+    x.width.basis = -1000,
+    y.width.basis = -1000
   )
   biplot <- apply.fig7.panel.style( biplot )
   add.biplot.gridlines( biplot, asp )

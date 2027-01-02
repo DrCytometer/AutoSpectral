@@ -100,19 +100,25 @@ build.figure2.row <- function(
     plot.data = data.1, x.dim = x.dim.1, y.dim = y.dim.1, asp = asp,
     x.lab = x.lab.1, y.lab = y.lab.1,
     x.min = x.min, x.max = x.max, y.min = y.min, y.max = y.max,
-    save = FALSE
+    save = FALSE,
+    x.width.basis = -1000,
+    y.width.basis = -1000
   )
   plot.2 <- create.biplot(
     plot.data = data.2, x.dim = x.dim.2, y.dim = y.dim.2, asp = asp,
     x.lab = x.lab.2, y.lab = y.lab.2,
     x.min = x.min, x.max = x.max, y.min = y.min, y.max = y.max,
-    save = FALSE
+    save = FALSE,
+    x.width.basis = -1000,
+    y.width.basis = -1000
   )
   plot.3 <- create.biplot(
     plot.data = data.3, x.dim = x.dim.2, y.dim = y.dim.2, asp = asp,
     x.lab = x.lab.2, y.lab = y.lab.2,
     x.min = x.min, x.max = x.max, y.min = y.min, y.max = y.max,
-    save = FALSE
+    save = FALSE,
+    x.width.basis = -1000,
+    y.width.basis = -1000
   )
 
   if ( metric.mode == "whole" ) {

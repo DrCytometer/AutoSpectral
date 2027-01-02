@@ -161,7 +161,9 @@ build.supp1a.panel <- function( plot.data, panel.title ) {
 
   biplot <- create.biplot(
     plot.data, x.dim = "APC", y.dim = "BUV661", asp,
-    x.min = -2e4, save = FALSE, title = panel.title
+    x.min = -2e4, save = FALSE, title = panel.title,
+    x.width.basis = -1000,
+    y.width.basis = -1000
   )
   biplot <- biplot + theme( aspect.ratio = 1, plot.margin = margin( 8, 8, 8, 8 ) )
   biplot$coordinates$clip <- "off"

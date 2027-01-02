@@ -529,17 +529,23 @@ af.identification.plot <- function(
   # -- 5. Panel C: assignment-method biplots
   panel.c1 <- create.biplot(
     unmixed.residuals, panel.c.x.dim, panel.c.y.dim, asp,
-    max.points = max.points, color.palette = "turbo", save = FALSE
+    max.points = max.points, color.palette = "turbo", save = FALSE,
+    x.width.basis = -1000,
+    y.width.basis = -1000
   ) + ggplot2::labs( title = "Assignment: residuals" )
   
   panel.c2 <- create.biplot(
     unmixed.fluorophores, panel.c.x.dim, panel.c.y.dim, asp,
-    max.points = max.points, color.palette = "turbo", save = FALSE
+    max.points = max.points, color.palette = "turbo", save = FALSE,
+    x.width.basis = -1000,
+    y.width.basis = -1000
   ) + ggplot2::labs( title = "Assignment: fluorophores" )
   
   panel.c3 <- create.biplot(
     unmixed.joint, panel.c.x.dim, panel.c.y.dim, asp,
-    max.points = max.points, color.palette = "turbo", save = FALSE
+    max.points = max.points, color.palette = "turbo", save = FALSE,
+    x.width.basis = -1000,
+    y.width.basis = -1000
   ) + ggplot2::labs( title = "Assignment: joint" )
   
   panel.c <- cowplot::plot_grid( panel.c1, panel.c2, panel.c3, ncol = 3 )

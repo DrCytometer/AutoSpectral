@@ -68,7 +68,9 @@ fig.3a <- create.biplot(
   asp = asp,
   x.lab = "BB700",
   y.lab = "Autofluorescence",
-  save = FALSE
+  save = FALSE,
+  x.width.basis = -1000,
+  y.width.basis = -1000
 )
 
 # Positive/negative gate boxes for 3B. Coordinates are function arguments,
@@ -89,7 +91,9 @@ fig.3b <- create.biplot(
   asp = asp,
   x.lab = "BB700",
   y.lab = "Autofluorescence",
-  save = FALSE
+  save = FALSE,
+  x.width.basis = -1000,
+  y.width.basis = -1000
 )
 
 fig.3b <- add.biplot.gate.boxes(
@@ -164,7 +168,9 @@ fig.3g.posneg <- create.biplot(
   x.lab = "PD-1 BV711",
   y.lab = "PDCA-1 BB700",
   title = "Figure_3G_posneg",
-  output.dir = output.dir
+  output.dir = output.dir,
+  x.width.basis = -1000,
+  y.width.basis = -1000
 )
 
 fig.3g.rlm <- create.biplot(
@@ -175,7 +181,9 @@ fig.3g.rlm <- create.biplot(
   x.lab = "PD-1 BV711",
   y.lab = "PDCA-1 BB700",
   title = "Figure_3G_rlm",
-  output.dir = output.dir
+  output.dir = output.dir,
+  x.width.basis = -1000,
+  y.width.basis = -1000
 )
 
 
@@ -214,7 +222,9 @@ fig.4e.unmatched <- create.biplot(
   x.lab = "CD25 BV480",
   y.lab = "XCR1 BV650",
   title = "Figure_4E_unmatched",
-  output.dir = output.dir
+  output.dir = output.dir,
+  x.width.basis = -1000,
+  y.width.basis = -1000
 )
 
 fig.4e.matched <- create.biplot(
@@ -225,7 +235,9 @@ fig.4e.matched <- create.biplot(
   x.lab = "CD25 BV480",
   y.lab = "XCR1 BV650",
   title = "Figure_4E_matched",
-  output.dir = output.dir
+  output.dir = output.dir,
+  x.width.basis = -1000,
+  y.width.basis = -1000
 )
 
 
@@ -247,7 +259,9 @@ fig.5a.plots <- lapply( fig.5a.detector.pairs, function( pair ) {
     y.dim = pair[ 2 ],
     asp = asp,
     title = paste0( "Figure_5A_", pair[ 1 ], "_vs_", pair[ 2 ] ),
-    output.dir = output.dir
+    output.dir = output.dir,
+    x.width.basis = -1000,
+    y.width.basis = -1000
   )
 } )
 
@@ -274,7 +288,9 @@ fig.5g.posneg <- create.biplot(
   x.lab = "CD24 Alexa Fluor 532",
   y.lab = "IgE BV605",
   title = "Figure_5G_posneg",
-  output.dir = output.dir
+  output.dir = output.dir,
+  x.width.basis = -1000,
+  y.width.basis = -1000
 )
 
 fig.5g.cleaned <- create.biplot(
@@ -285,5 +301,7 @@ fig.5g.cleaned <- create.biplot(
   x.lab = "CD24 Alexa Fluor 532",
   y.lab = "IgE BV605",
   title = "Figure_5G_cleaned",
-  output.dir = output.dir
+  output.dir = output.dir,
+  x.width.basis = -1000,
+  y.width.basis = -1000
 )

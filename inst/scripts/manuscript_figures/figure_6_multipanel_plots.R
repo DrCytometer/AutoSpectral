@@ -147,11 +147,15 @@ build.figure6.panel.pair <- function(
 
   plot.1 <- create.biplot(
     data.1, x.dim = channels.1[[ fluor.x ]], y.dim = channels.1[[ fluor.y ]], asp = asp,
-    x.lab = x.lab, y.lab = y.lab, save = FALSE
+    x.lab = x.lab, y.lab = y.lab, save = FALSE,
+    x.width.basis = -1000,
+    y.width.basis = -1000
   )
   plot.2 <- create.biplot(
     data.2, x.dim = channels.2[[ fluor.x ]], y.dim = channels.2[[ fluor.y ]], asp = asp,
-    x.lab = x.lab, y.lab = y.lab, save = FALSE
+    x.lab = x.lab, y.lab = y.lab, save = FALSE,
+    x.width.basis = -1000,
+    y.width.basis = -1000
   )
 
   plot.1 <- apply.fig6.panel.style( plot.1 ) + labs( subtitle = subtitle.1 ) + fig6.subtitle.theme
@@ -333,7 +337,9 @@ fig6e.plots <- Map(
     )
     biplot <- create.biplot(
       d, x.dim = channels[[ "BUV563" ]], y.dim = channels[[ "BUV615" ]], asp = asp,
-      x.lab = "CD103 BUV563", y.lab = "Siglec F BUV615", save = FALSE
+      x.lab = "CD103 BUV563", y.lab = "Siglec F BUV615", save = FALSE,
+      x.width.basis = -1000,
+      y.width.basis = -1000
     )
     apply.fig6.panel.style( biplot ) + labs( subtitle = plot.title ) + fig6.subtitle.theme
   },
