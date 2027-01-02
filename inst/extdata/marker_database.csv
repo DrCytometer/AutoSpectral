@@ -603,7 +603,7 @@ IRF3,Interferon regulatory factor 3,,,,,,,,,,,,FALSE
 IRF4,IRF.4,IRF-4,,,,,,,,,,,FALSE
 IRF7,Interferon regulatory factor 7,,,,,,,,,,,,FALSE
 IRF8,Interferon regulatory factor 8,ICSBP,,,,,,,,,,,FALSE
-ivCD45,intravenous*CD45,i.v.*CD45,intravenousCD45,i.v.CD45,injectedCD45,injCD45,CD45iv,CD45i.v,,,,,FALSE
+ivCD45,intravenous CD45,i.v. CD45,i.v CD45,iv CD45,injected CD45,inj CD45,CD45 iv,CD45 i.v,CD45 injected,,,,FALSE
 Jagged-2,JAG2,Jagged2,,,,,,,,,,,FALSE
 JNK,MAPK8,c-Jun N-terminal kinase,SAPK,,,,,,,,,,FALSE
 Ki67,Ki_67,Ki-67,,,,,,,,,,,FALSE
