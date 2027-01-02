@@ -916,7 +916,9 @@ get.af.spectra <- function(
               asp        = asp,
               title      = paste0( file.name, "_", title, "_No_AF_Extraction" ),
               output.dir = plot.dir,
-              save       = FALSE
+              save       = FALSE,
+              x.width.basis = -1000,
+              y.width.basis = -1000
             ) + ggplot2::ggtitle( "No AF extraction" ),
             create.biplot(
               unmixed,
@@ -925,7 +927,9 @@ get.af.spectra <- function(
               asp        = asp,
               title      = paste0( file.name, "_", title, "_PerCell_AF_Extraction_First_Pass" ),
               output.dir = plot.dir,
-              save       = FALSE
+              save       = FALSE,
+              x.width.basis = -1000,
+              y.width.basis = -1000
             ) + ggplot2::ggtitle( "First pass" )
           )
 
@@ -938,7 +942,9 @@ get.af.spectra <- function(
                 asp        = asp,
                 title      = paste0( file.name, "_", title, "_PerCell_AF_Extraction_Second_Pass" ),
                 output.dir = plot.dir,
-                save       = FALSE
+                save       = FALSE,
+                x.width.basis = -1000,
+                y.width.basis = -1000
               ) + ggplot2::ggtitle( "Second pass" )
             ) )
           }

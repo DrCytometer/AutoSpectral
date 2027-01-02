@@ -40,16 +40,20 @@
 #' `NULL`), the column name specified by `x.dim` will be used.
 #' @param y.lab An optional label for the y-axis. If none is given (default
 #' `NULL`), the column name specified by `y.dim` will be used.
-#' @param x.min Minimum value for the x-axis. Default is `-5000`.
+#' @param x.min Minimum value for the x-axis. Default `NULL` sets it with the
+#' estimated width basis, low enough to show the spread of the negatives. It is
+#' `-5000` when `x.width.basis` is given or cannot be estimated.
 #' @param x.max Maximum value for the x-axis. Default is the value specified by
 #' asp$expr.data.max, which will be the maximum for the cytometer.
-#' @param y.min Minimum value for the y-axis. Default is `-5000`.
+#' @param y.min Minimum value for the y-axis. Default `NULL`, as for `x.min`.
 #' @param y.max Maximum value for the y-axis. Default is the value specified by
 #' asp$expr.data.max, which will be the maximum for the cytometer.
 #' @param x.width.basis Width basis for the biexponential transform for the
-#' x-axis. Default is `-1000`.
+#' x-axis. Default `NULL` estimates it from the negative events in `plot.data`,
+#' as [estimate.biexp()] does, and uses `-1000` where that is not possible. Give
+#' a number to fix the scale, for example to compare several plots.
 #' @param y.width.basis Width basis for the biexponential transform for the
-#' x-axis. Default is `-1000`.
+#' y-axis. Default `NULL`, as for `x.width.basis`.
 #' @param max.points Number of points to plot (speeds up plotting). Default is
 #' `5e6`.
 #' @param color.palette Optional character string defining the viridis color
@@ -83,12 +87,12 @@ create.biplot <- function(
     spread.kappa = 2,
     x.lab = NULL,
     y.lab = NULL,
-    x.min = -5000,
+    x.min = NULL,
     x.max = asp$expr.data.max,
-    y.min = -5000,
+    y.min = NULL,
     y.max = asp$expr.data.max,
-    x.width.basis = -1000,
-    y.width.basis = -1000,
+    x.width.basis = NULL,
+    y.width.basis = NULL,
     max.points = 5e5,
     color.palette = "rainbow",
     save = TRUE,
@@ -105,7 +109,7 @@ create.biplot <- function(
     stop( "Either `xdim` or `y.dim` is not present in the data. See printed channels." )
   }
 
-  # check inputs
+  # check inputs (NULL limits and width bases are set from the data below)
   args <- list(
     x.min, x.max, y.min, y.max,
     x.width.basis, y.width.basis,
@@ -118,7 +122,10 @@ create.biplot <- function(
     "max.points", "width", "height"
   )
 
+  auto.args <- c( "x.min", "y.min", "x.width.basis", "y.width.basis" )
+
   for ( i in seq_along( args ) ) {
+    if ( is.null( args[[ i ]] ) && arg.names[ i ] %in% auto.args ) next
     if ( !is.numeric( args[[ i ]] ) ) {
       stop( paste( "Argument", arg.names[ i ], "must be numeric." ) )
     }
@@ -140,6 +147,14 @@ create.biplot <- function(
 
   x.pos.log <- log10( x.max ) - 1
   y.pos.log <- log10( y.max ) - 1
+
+  # scale each axis on its own data where the caller has not
+  x.scale <- .biplot.axis.scale( plot.data[ , x.dim ], x.dim, x.min, x.max, x.pos.log, x.width.basis )
+  y.scale <- .biplot.axis.scale( plot.data[ , y.dim ], y.dim, y.min, y.max, y.pos.log, y.width.basis )
+  x.min <- x.scale$min
+  y.min <- y.scale$min
+  x.width.basis <- x.scale$width.basis
+  y.width.basis <- y.scale$width.basis
 
   # set defaults
   if ( is.null( title ) )
@@ -464,4 +479,54 @@ create.biplot <- function(
   fluor <- sub( "-A$", "", channel )
   marker <- if ( is.null( markers ) ) NA_character_ else unname( markers[ fluor ] )
   ifelse( !is.na( marker ) & nzchar( marker ) & marker != fluor, paste( marker, channel ), channel )
+}
+
+
+#' @title Scale of a Biplot Axis
+#'
+#' @description
+#' Fills in the lower limit and the width basis of a `create.biplot()` axis
+#' where they are `NULL`. The width basis is estimated from the negative events
+#' (`.estimate.width.basis()`). The lower limit then shows the room which that
+#' width leaves below zero, or all but the lowest 0.1% of the events if they
+#' reach further. Without an estimate the axis gets the fixed scale: a width
+#' basis of -1000 and a lower limit of -5000.
+#'
+#' @param x Numeric vector, the events on this axis.
+#' @param channel The name of the channel, for the message.
+#' @param axis.min,width.basis The caller's values, or `NULL`.
+#' @param axis.max Maximum value for the axis.
+#' @param pos.log Number of decades of the transform.
+#'
+#' @return A list with `min` and `width.basis`.
+#'
+#' @noRd
+
+.biplot.axis.scale <- function( x, channel, axis.min, axis.max, pos.log, width.basis ) {
+
+  estimated <- FALSE
+
+  if ( is.null( width.basis ) ) {
+    width.basis <- tryCatch(
+      .estimate.width.basis( list( x ), axis.max, pos.log ),
+      error = function( e ) NA_real_ )
+    estimated <- is.finite( width.basis )
+
+    if ( !estimated ) {
+      message( "The scale of ", channel, " could not be estimated from its negative events; ",
+               "using a width basis of -1000." )
+      width.basis <- -1000
+    }
+  }
+
+  if ( is.null( axis.min ) ) {
+    axis.min <- -5000
+    if ( estimated ) {
+      display.zero <- biexp.transform(
+        maxValue = axis.max, pos = pos.log, widthBasis = width.basis, inverse = TRUE )( 0 )
+      axis.min <- min( display.zero, stats::quantile( x, 0.001, na.rm = TRUE, names = FALSE ) )
+    }
+  }
+
+  list( min = axis.min, width.basis = width.basis )
 }

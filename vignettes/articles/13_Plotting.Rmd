@@ -142,7 +142,9 @@ create.biplot( omip102.data,
 ```
 ![OMIP102 biplot](figures/OMIP102_biplot2.jpg)
 
-Change the width basis parameter to compress the data more or less around zero. As we're using a replica of the FlowJo biexponential transform in R, the width basis caps out at -1000. I've rigged it so that putting in values less than -1000 will increase compression by altering the positive log decades, the other parameter you can use in FlowJo.
+By default, `create.biplot()` scales each axis automatically: the width basis comes from the channel's negative events, and the lower limit follows from it. Where there are too few negative events, it uses a width basis of -1000. The figures on this page were made with the fixed -1000.
+
+Set the width basis parameter yourself to compress the data more or less around zero, or to put several plots on the same scale. More negative values compress more.
 
 ```{r, eval=FALSE}
 create.biplot( omip102.data,
@@ -168,6 +170,13 @@ create.biplot( omip102.data,
                title = "OMIP102_biplot4" )
 ```
 ![OMIP102 biplot](figures/OMIP102_biplot4.jpg)
+
+To get the automatic scales as transforms for your own analysis, use `estimate.biexp()`. It works like `flowCore::estimateLogicle()`, with the top of the scale and the number of decades set for your cytometer. Gate to viable single cells first, because debris and dead cells make the widths too large.
+```{r, eval=FALSE}
+biexp <- estimate.biexp( omip102.data, cytometer = "s8" )
+biexp$parameters
+omip102.scaled <- biexp$transform( omip102.data )
+```
 
 
 # Plotting the results of a 2.0 run

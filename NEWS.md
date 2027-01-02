@@ -1,3 +1,23 @@
+# AutoSpectral 2.0.1
+
+## New features
+
+- `estimate.biexp()`: sets a biexponential transform for each channel from the
+data, in the way of `flowCore::estimateLogicle()`. The top of the scale and the
+number of decades come from `cytometer` or `asp`, and the width from the
+channel's negative events (Parks, Roederer & Moore 2006). Pass in viable single
+cells: debris and dead cells make the widths too large.
+
+## Changes
+
+- `create.biplot()` scales each axis on its own data by default, with the width
+rule of `estimate.biexp()`, and sets the lower limit to match. Where a width
+cannot be estimated it uses the previous fixed scale (a width basis of `-1000`
+and a lower limit of `-5000`), with a message. Give `x.width.basis` and
+`y.width.basis` to fix the scale, for example to compare plots or to draw on
+top of one. The AF extraction plots of `get.af.spectra()` and
+`test.af.accuracy()` stay on the fixed scale, so their panels can be compared.
+
 # AutoSpectral 2.0.0
 
 ## New features

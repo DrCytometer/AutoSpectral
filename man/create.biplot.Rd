@@ -13,12 +13,12 @@ create.biplot(
   spread.kappa = 2,
   x.lab = NULL,
   y.lab = NULL,
-  x.min = -5000,
+  x.min = NULL,
   x.max = asp$expr.data.max,
-  y.min = -5000,
+  y.min = NULL,
   y.max = asp$expr.data.max,
-  x.width.basis = -1000,
-  y.width.basis = -1000,
+  x.width.basis = NULL,
+  y.width.basis = NULL,
   max.points = 5e+05,
   color.palette = "rainbow",
   save = TRUE,
@@ -68,21 +68,25 @@ Default \code{2}.}
 \item{y.lab}{An optional label for the y-axis. If none is given (default
 \code{NULL}), the column name specified by \code{y.dim} will be used.}
 
-\item{x.min}{Minimum value for the x-axis. Default is \code{-5000}.}
+\item{x.min}{Minimum value for the x-axis. Default \code{NULL} sets it with the
+estimated width basis, low enough to show the spread of the negatives. It is
+\code{-5000} when \code{x.width.basis} is given or cannot be estimated.}
 
 \item{x.max}{Maximum value for the x-axis. Default is the value specified by
 asp$expr.data.max, which will be the maximum for the cytometer.}
 
-\item{y.min}{Minimum value for the y-axis. Default is \code{-5000}.}
+\item{y.min}{Minimum value for the y-axis. Default \code{NULL}, as for \code{x.min}.}
 
 \item{y.max}{Maximum value for the y-axis. Default is the value specified by
 asp$expr.data.max, which will be the maximum for the cytometer.}
 
 \item{x.width.basis}{Width basis for the biexponential transform for the
-x-axis. Default is \code{-1000}.}
+x-axis. Default \code{NULL} estimates it from the negative events in \code{plot.data},
+as \code{\link[=estimate.biexp]{estimate.biexp()}} does, and uses \code{-1000} where that is not possible. Give
+a number to fix the scale, for example to compare several plots.}
 
 \item{y.width.basis}{Width basis for the biexponential transform for the
-x-axis. Default is \code{-1000}.}
+y-axis. Default \code{NULL}, as for \code{x.width.basis}.}
 
 \item{max.points}{Number of points to plot (speeds up plotting). Default is
 \code{5e6}.}

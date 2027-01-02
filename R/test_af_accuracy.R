@@ -310,7 +310,9 @@ test.af.accuracy <- function(
         asp        = asp,
         title      = label,
         output.dir = plot.dir,
-        save       = FALSE
+        save       = FALSE,
+        x.width.basis = -1000,
+        y.width.basis = -1000
       ),
       error = function( e ) {
         message( "Biplot failed for '", label, "': ", e$message )
